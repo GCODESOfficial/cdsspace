@@ -22,6 +22,7 @@ import { getUnifiedClientDirectory } from "@/lib/client-directory-server";
 import { logActivity } from "@/lib/activity-log";
 import { deliverClientDeliveryEmail } from "@/lib/client-delivery-email";
 import { replaceClientDeliveryCover, scrubClientDeliveryCoverObject } from "@/lib/delivery-covers";
+import { openNextVersion } from "@/lib/client-delivery-folders";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -136,6 +137,11 @@ export async function GET(req: NextRequest) {
                 d.project_id, d.client_user_id, d.manual_client_id,
                 d.external_url, d.delivery_group_id, d.created_at,
                 d.published_at, d.public_token,
+                d.folder_id, fo.title as folder_title, fo.kind as folder_kind, fo.period_month as folder_period,
+                d.current_version, d.published_version, d.revision_note,
+                d.source_design_request_id, dr.display_id as order_code,
+                (select count(*)::int from public.client_delivery_comments cc where cc.delivery_id = d.id and cc.author_kind = 'client') as client_comment_count,
+                (select cc.kind from public.client_delivery_comments cc where cc.delivery_id = d.id and cc.kind in ('approval', 'revision_request') order by cc.created_at desc limit 1) as last_client_review,
                 case when d.cover_storage_path is not null
                   then (extract(epoch from d.cover_updated_at) * 1000)::bigint::text
                   else null
@@ -149,6 +155,8 @@ export async function GET(req: NextRequest) {
            left join public.profiles p on p.id = d.client_user_id
            left join public.clients c on c.id = d.manual_client_id
            left join public.finance_projects fp on fp.id = d.project_id
+           left join public.client_delivery_folders fo on fo.id = d.folder_id
+           left join public.design_requests dr on dr.id = d.source_design_request_id
            left join lateral (
              select count(*)::int as file_count,
                     array_agg(coalesce(nullif(f.relative_path, ''), f.file_name) order by f.position, f.created_at) as file_names,
@@ -164,7 +172,7 @@ export async function GET(req: NextRequest) {
                       order by f.position, f.created_at
                     ) as attached_files
                from public.client_delivery_files f
-              where f.delivery_id = d.id
+              where f.delivery_id = d.id and f.version = d.current_version
            ) files on true
           order by d.created_at desc
           limit 200`,
@@ -314,8 +322,23 @@ export async function POST(req: NextRequest) {
       await assertProjectExists();
       const existing = await getClientDelivery(existingId);
       if (!existing) throw new DeliveryWorkflowError("Delivery was not found.", 404);
-      if (!["published", "awaiting_account"].includes(existing.status)) {
+      if (!["published", "awaiting_account", "revision_requested"].includes(existing.status)) {
         throw new DeliveryWorkflowError("Only an active client delivery can be edited here.", 409);
+      }
+      // Sent as a new version: the files the client already reviewed are kept
+      // as the previous version, and the new files become the version they see.
+      const asNewVersion = form.get("as_new_version") === "1";
+      if (asNewVersion && !files.length && !externalUrl) {
+        throw new DeliveryWorkflowError("Add the new version's files before sending it.");
+      }
+      if (asNewVersion) {
+        const note = cleanDeliveryText(form.get("version_note"), 1000) || null;
+        // A change request already opened the next version; send into that one.
+        if (Number(existing.current_version || 1) <= Number(existing.published_version || 0)) {
+          await openNextVersion(existing.id, note, adminName);
+        } else if (note) {
+          await glashQuery(`update public.client_delivery_versions set note = $3 where delivery_id = $1 and version = $2`, [existing.id, existing.current_version, note]);
+        }
       }
       if (existing.delivery_type !== deliveryType) {
         throw new DeliveryWorkflowError("The delivery type cannot be changed after a handover has been sent.", 409);
@@ -358,7 +381,22 @@ export async function POST(req: NextRequest) {
           projectId,
         });
       }
-      const removedFiles = await removeClientDeliveryFiles(updated.id, removalPlan);
+      const removedFiles = asNewVersion ? [] : await removeClientDeliveryFiles(updated.id, removalPlan);
+      if (asNewVersion) {
+        const released = await glashMaybeOne<{ current_version: number; client_user_id: string | null }>(
+          `update public.client_deliveries
+              set published_version = current_version, status = case when status = 'awaiting_account' then status else 'published' end,
+                  revision_note = null, updated_at = now()
+            where id = $1 returning current_version, client_user_id`,
+          [updated.id],
+        );
+        if (released?.client_user_id) {
+          await glashQuery(
+            `insert into public.notifications (user_id, type, title, message, link) values ($1, 'new_delivery', $2, $3, '/dashboard/deliveries')`,
+            [released.client_user_id, "New version ready", `Version ${released.current_version} of ${title} is ready for your review.`],
+          );
+        }
+      }
       await logFileRemoval({
         deliveryId: updated.id,
         title,

@@ -23,11 +23,13 @@ import {
   UserRoundCheck,
   Users,
   X,
+  MessageSquare,
 } from "lucide-react";
 import { ClientRecipientPicker } from "@/components/deliveries/ClientRecipientPicker";
 import { DeliveryFilePicker } from "@/components/deliveries/DeliveryFilePicker";
 import { ProjectDriveManager } from "@/components/deliveries/ProjectDriveManager";
 import { UniversalShareButton } from "@/components/share/UniversalShareButton";
+import { AdminDeliveryThread } from "@/components/deliveries/AdminDeliveryThread";
 import { CLIENT_BILLING_CURRENCY_OPTIONS } from "@/lib/client-billing";
 import {
   DELIVERY_COVER_ACCEPT,
@@ -66,6 +68,14 @@ interface Delivery {
   published_at: string | null;
   public_token: string;
   cover_version: string | null;
+  folder_id?: string | null;
+  folder_title?: string | null;
+  current_version?: number;
+  published_version?: number;
+  source_design_request_id?: string | null;
+  order_code?: string | null;
+  client_comment_count?: number;
+  last_client_review?: string | null;
 }
 
 interface ClientOption {
@@ -293,6 +303,28 @@ export default function ClientDeliveriesPage() {
     () => (data?.deliveries || []).filter((delivery) => !["draft", "archived"].includes(delivery.status)),
     [data?.deliveries],
   );
+
+  // History reads as threads: a client's month (or order) folder holds its
+  // deliveries together; anything not in a folder stands on its own.
+  const historyGroups = useMemo(() => {
+    const groups: Array<{ key: string; label: string | null; deliveries: Delivery[] }> = [];
+    const byFolder = new Map<string, { key: string; label: string | null; deliveries: Delivery[] }>();
+    for (const delivery of historyDeliveries) {
+      if (delivery.folder_id) {
+        let group = byFolder.get(delivery.folder_id);
+        if (!group) {
+          group = { key: delivery.folder_id, label: [delivery.client_name, delivery.folder_title].filter(Boolean).join(" · "), deliveries: [] };
+          byFolder.set(delivery.folder_id, group);
+          groups.push(group);
+        }
+        group.deliveries.push(delivery);
+      } else {
+        groups.push({ key: delivery.id, label: null, deliveries: [delivery] });
+      }
+    }
+    return groups;
+  }, [historyDeliveries]);
+  const [threadFor, setThreadFor] = useState<Delivery | null>(null);
 
   const archivedDeliveries = useMemo(
     () => (data?.deliveries || []).filter((delivery) => delivery.status === "archived"),
@@ -925,7 +957,10 @@ export default function ClientDeliveriesPage() {
           <div className="grid min-h-52 place-items-center rounded-2xl border border-gray-100 bg-white px-6 text-center"><div><FolderKanban className="mx-auto mb-3 h-9 w-9 text-blue-200" /><p className="font-semibold text-[#07133B]">No client handovers yet</p><p className="mt-1 text-sm text-gray-500">Send the first finished project files above.</p></div></div>
         ) : (
           <div className="space-y-4">
-            {historyDeliveries.map((delivery) => (
+            {historyGroups.map((group) => (
+              <div key={group.key} className={group.label ? "space-y-3 rounded-2xl border border-blue-100 bg-blue-50/30 p-3" : undefined}>
+                {group.label && <p className="flex items-center gap-2 px-1 text-sm font-semibold text-[#07133B]"><FolderKanban className="h-4 w-4 text-[#0A4FE8]" /> {group.label} <span className="font-normal text-gray-400">· {group.deliveries.length} deliver{group.deliveries.length === 1 ? "y" : "ies"}</span></p>}
+            {group.deliveries.map((delivery) => (
               <article key={delivery.id} className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0 flex-1">
@@ -943,6 +978,12 @@ export default function ClientDeliveriesPage() {
                       <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusStyles[delivery.status] || statusStyles.draft}`}>{deliveryStatusLabel(delivery.status)}</span>
                       <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[10px] font-semibold text-violet-700">{delivery.delivery_type === "brand_identity" ? "Brand identity" : "Design"}</span>
                       {delivery.delivery_group_id && <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-[#0A4FE8]"><Users className="h-3 w-3" /> Multi-client</span>}
+                      {delivery.order_code && delivery.source_design_request_id && <Link href={`/admin/orders/${delivery.source_design_request_id}`} className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-200">{delivery.order_code}</Link>}
+                      {(delivery.current_version || 1) > 1 && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">Version {delivery.current_version}</span>}
+                      {delivery.status === "revision_requested"
+                        ? <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">Changes requested</span>
+                        : delivery.last_client_review === "approval" ? <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">Approved by client</span> : null}
+                      {(delivery.client_comment_count || 0) > 0 && <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-[#0A4FE8]">{delivery.client_comment_count} client comment{delivery.client_comment_count === 1 ? "" : "s"}</span>}
                     </div>
                     <h3 className="mt-3 text-lg font-bold text-[#07133B]">{delivery.title}</h3>
                     {delivery.description && <p className="mt-1 max-w-3xl text-sm leading-relaxed text-gray-500">{delivery.description}</p>}
@@ -954,9 +995,16 @@ export default function ClientDeliveriesPage() {
                     </div>
                     {delivery.file_names?.length > 0 && <p className="mt-2 line-clamp-1 text-[11px] text-gray-400">{delivery.file_names.join(" · ")}</p>}
                   </div>
-                  {delivery.status === "published" || delivery.status === "awaiting_account" ? (
+                  {delivery.status === "published" || delivery.status === "awaiting_account" || (delivery.status === "revision_requested" && (delivery.published_version || 0) > 0) ? (
                     <div className="flex max-w-xl flex-wrap items-center justify-end gap-2">
-                      {delivery.status === "published" ? (
+                      {delivery.status !== "awaiting_account" && (
+                        <button type="button" onClick={() => setThreadFor(delivery)} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#0A4FE8] px-3 py-2 text-xs font-bold text-white">
+                          <MessageSquare className="h-4 w-4" /> Thread and new version
+                        </button>
+                      )}
+                      {delivery.status === "revision_requested" ? (
+                        <div className="inline-flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800"><CircleAlert className="h-4 w-4" /> Waiting on the next version</div>
+                      ) : delivery.status === "published" ? (
                         <div className="inline-flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Available in the client account</div>
                       ) : (
                         <Link href="/admin/clients/list" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"><CircleAlert className="h-4 w-4" /> Invite or merge client account</Link>
@@ -993,9 +1041,13 @@ export default function ClientDeliveriesPage() {
                 </div>
               </article>
             ))}
+              </div>
+            ))}
           </div>
         )}
       </section>
+
+      {threadFor && <AdminDeliveryThread delivery={threadFor} onClose={() => setThreadFor(null)} onChanged={() => void load()} />}
 
       {archivedDeliveries.length > 0 && (
         <section className="mt-8 rounded-2xl border border-slate-200 bg-slate-50/70 p-5">

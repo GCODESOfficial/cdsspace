@@ -16,7 +16,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import Link from "next/link";
-import { ArrowLeft, Save, RefreshCw, ClipboardList, FolderKanban, Loader2, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Save, RefreshCw, ClipboardList, FolderKanban, FolderOpen, Loader2, ShieldCheck } from "lucide-react";
 import { appAlert } from "@/lib/app-notify";
 
 interface OrderProfile {
@@ -85,6 +85,14 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 const DESIGN_STATUSES = ["PENDING", "IN_REVIEW", "ACTIVE", "COMPLETED"];
+
+/** "IN_REVIEW" reads as "In review": statuses are labels, not identifiers. */
+function statusText(value: string | null | undefined) {
+	const text = String(value || "").replace(/_/g, " ").toLowerCase();
+	return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+type DeliveryFolderInfo = { id: string; title: string; kind: string; delivery_count: number; open_reviews: number } | null;
 const BANNER_STATUSES = ["AWAITING_QUOTE", "AWAITING_PAYMENT", "PENDING", "ACTIVE", "DRAFT", "SCHEDULED", "ARCHIVED", "COMPLETED"];
 
 function formatDate(dateStr: string) {
@@ -150,6 +158,9 @@ export default function AdminOrderDetailPage() {
 	const [teamTitle, setTeamTitle] = useState("");
 	const [teamBrief, setTeamBrief] = useState("");
 	const [isRouting, setIsRouting] = useState(false);
+	// Where this order's work is delivered: the client's month, or its own folder.
+	const [deliveryFolder, setDeliveryFolder] = useState<DeliveryFolderInfo>(null);
+	const [creatingFolder, setCreatingFolder] = useState(false);
 
 	const fetchOrder = async () => {
 		try {
@@ -158,6 +169,7 @@ export default function AdminOrderDetailPage() {
 			if (res.ok) {
 				const data = await res.json();
 				setOrder(data.order);
+				setDeliveryFolder(data.delivery_folder || null);
 				setNewStatus(data.order.status);
 				setAdminNotes(data.order.admin_notes || "");
 			}
@@ -171,6 +183,23 @@ export default function AdminOrderDetailPage() {
 	useEffect(() => {
 		if (orderId) fetchOrder();
 	}, [orderId]);
+
+	const createDeliveryFolder = async () => {
+		setCreatingFolder(true);
+		try {
+			const res = await fetch(`/api/admin/orders/${orderId}`, {
+				method: "PATCH", headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ action: "create_folder" }),
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok) throw new Error(data.error || "The delivery folder could not be created.");
+			setDeliveryFolder(data.delivery_folder || null);
+		} catch (error) {
+			appAlert(error instanceof Error ? error.message : "The delivery folder could not be created.");
+		} finally {
+			setCreatingFolder(false);
+		}
+	};
 
 	useEffect(() => {
 		if (!order || order.type !== "design" || order.workflow_type) return;
@@ -341,7 +370,7 @@ export default function AdminOrderDetailPage() {
 							{order.type === "design" ? "Design" : order.type === "merch" ? "Merch" : "Banner"}
 						</Badge>
 						<Badge className={STATUS_COLORS[order.status] || "bg-gray-500/20 text-gray-300"}>
-							{order.status.replace("_", " ")}
+							{statusText(order.status)}
 						</Badge>
 					</div>
 					<h2 className="text-xl text-gray-300">{order.title}</h2>
@@ -357,22 +386,22 @@ export default function AdminOrderDetailPage() {
 						<h3 className="text-lg font-semibold text-white mb-4">Client Information</h3>
 						<div className="space-y-3">
 							<div>
-								<p className="text-xs text-gray-400 uppercase tracking-wide">Name</p>
+								<p className="text-xs text-gray-400">Name</p>
 								<p className="text-white">{order.profile?.full_name || "Unknown"}</p>
 							</div>
 							<div>
-								<p className="text-xs text-gray-400 uppercase tracking-wide">Email</p>
+								<p className="text-xs text-gray-400">Email</p>
 								<p className="text-white">{order.profile?.email || "N/A"}</p>
 							</div>
 							{order.profile?.company && (
 								<div>
-									<p className="text-xs text-gray-400 uppercase tracking-wide">Company</p>
+									<p className="text-xs text-gray-400">Company</p>
 									<p className="text-white">{order.profile.company}</p>
 								</div>
 							)}
 							{order.profile?.phone && (
 								<div>
-									<p className="text-xs text-gray-400 uppercase tracking-wide">Phone</p>
+									<p className="text-xs text-gray-400">Phone</p>
 									<p className="text-white">{order.profile.phone}</p>
 								</div>
 							)}
@@ -386,7 +415,7 @@ export default function AdminOrderDetailPage() {
 							<div className="space-y-3">
 								{detailFields.map((field) => (
 									<div key={field.label}>
-										<p className="text-xs text-gray-400 uppercase tracking-wide">
+										<p className="text-xs text-gray-400">
 											{field.label}
 										</p>
 										{/* Briefs arrive as the editor's HTML, so they are rendered
@@ -400,6 +429,24 @@ export default function AdminOrderDetailPage() {
 						)}
 					</Card>
 				</div>
+
+				{order.type === "design" && (
+					<Card className="mb-6 border-blue-200 bg-white p-6 text-[#0D1B39]">
+						<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+							<div>
+								<h3 className="flex items-center gap-2 text-lg font-semibold"><FolderOpen className="h-5 w-5 text-[#0A4FE8]" /> Delivery folder</h3>
+								<p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">
+									{deliveryFolder
+										? `${deliveryFolder.kind === "subscription_month" ? "Subscription work for" : "Order folder"} ${deliveryFolder.title}: ${deliveryFolder.delivery_count} deliver${deliveryFolder.delivery_count === 1 ? "y" : "ies"}${deliveryFolder.open_reviews ? `, ${deliveryFolder.open_reviews} with changes requested` : ""}. The client sees this folder as one thread and can comment, approve or ask for changes.`
+										: "Create the folder this order is delivered into. Subscription orders share one folder per month, so the client reviews a month of designs as one thread."}
+								</p>
+							</div>
+							{deliveryFolder
+								? <Link href="/admin/clients/deliveries" className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8]"><FolderOpen className="h-4 w-4" /> Open deliveries</Link>
+								: <Button onClick={createDeliveryFolder} disabled={creatingFolder} className="shrink-0 bg-[#0A4FE8] text-white hover:bg-[#0846cf]">{creatingFolder ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FolderOpen className="mr-2 h-4 w-4" />} Create delivery folder</Button>}
+						</div>
+					</Card>
+				)}
 
 				{order.type === "design" && (
 					<Card className="mb-6 border-blue-200 bg-white p-6 text-[#0D1B39]">
@@ -452,8 +499,8 @@ export default function AdminOrderDetailPage() {
 												return (
 													<div key={group.name} className="mb-1 last:mb-0">
 														<div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
-															<span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-																{group.name} <span className="font-medium normal-case tracking-normal text-slate-400">({selected.length}/{ids.length})</span>
+															<span className="text-[11px] font-semibold text-slate-500">
+																{group.name} <span className="font-medium text-slate-400">({selected.length}/{ids.length})</span>
 															</span>
 															<button
 																type="button"
@@ -511,7 +558,7 @@ export default function AdminOrderDetailPage() {
 					<div className="flex items-center gap-2 mb-4">
 						<span className="text-sm text-gray-400">Current Status:</span>
 						<Badge className={STATUS_COLORS[order.status] || "bg-gray-500/20 text-gray-300"}>
-							{order.status.replace("_", " ")}
+							{statusText(order.status)}
 						</Badge>
 					</div>
 					<div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -524,7 +571,7 @@ export default function AdminOrderDetailPage() {
 								<SelectContent className="bg-[#151D48] border-gray-600 text-white">
 									{availableStatuses.map((s) => (
 										<SelectItem key={s} value={s} className="hover:bg-[#5BA8FF]/20">
-											{s.replace("_", " ")}
+											{statusText(s)}
 										</SelectItem>
 									))}
 								</SelectContent>
@@ -612,7 +659,7 @@ export default function AdminOrderDetailPage() {
 															"bg-gray-500/20 text-gray-300"
 														}
 													>
-														{update.previous_status.replace("_", " ")}
+														{statusText(update.previous_status)}
 													</Badge>
 													<span className="text-gray-400 text-sm">→</span>
 													<Badge
@@ -621,7 +668,7 @@ export default function AdminOrderDetailPage() {
 															"bg-gray-500/20 text-gray-300"
 														}
 													>
-														{update.new_status.replace("_", " ")}
+														{statusText(update.new_status)}
 													</Badge>
 												</div>
 												{update.note && (

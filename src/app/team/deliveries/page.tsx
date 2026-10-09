@@ -9,6 +9,8 @@ interface DeliveryFile { id: string; file_name: string; relative_path: string; f
 interface DeliveryDraft {
   id: string; title: string; description: string | null; status: string; external_url: string | null;
   updated_at: string; work_code: string; category: string | null; file_count: number; files: DeliveryFile[];
+  revision_note?: string | null; current_version?: number; folder_title?: string | null;
+  client_feedback?: Array<{ author: string; kind: string; body: string; at: string }>;
 }
 
 function readableSize(bytes: number) {
@@ -131,7 +133,17 @@ export default function TeamDeliveriesPage() {
             {selected && <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold text-[#0A4FE8]">{selected.work_code} · {selected.category?.replaceAll("_", " ") || "Design"}</p><h2 className="mt-1 text-xl font-bold text-[#0D1B39]">Prepare internal delivery</h2></div><span className="inline-flex items-center gap-1.5 text-xs text-slate-400">{saveState === "saving" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}{saveState === "saving" ? "Saving" : saveState === "error" ? "Save needs attention" : "Draft saved"}</span></div>
               {selected.status === "submitted" ? <div className="mt-5 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm font-medium text-[#0A4FE8]">Submitted for internal review. An admin can now approve, request changes, and package it for the client.</div> : <div className="mt-5 space-y-4">
-                {selected.status === "revision_requested" && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-800">Changes were requested. Update the files or notes, then submit again.</div>}
+                {(selected.folder_title || (selected.current_version || 1) > 1) && <p className="text-xs text-slate-500">{[selected.folder_title, (selected.current_version || 1) > 1 ? `Version ${selected.current_version}` : ""].filter(Boolean).join(" · ")}</p>}
+                {selected.status === "revision_requested" && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                  <p className="font-semibold">The client asked for changes. Upload the new version, then submit again.</p>
+                  {selected.revision_note && <p className="mt-1 whitespace-pre-wrap">{selected.revision_note}</p>}
+                </div>}
+                {(selected.client_feedback || []).length > 0 && <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+                  <p className="text-xs font-semibold text-slate-600">What the client said</p>
+                  <ul className="mt-1.5 space-y-1.5">{(selected.client_feedback || []).map((entry, index) => (
+                    <li key={index} className="text-slate-700"><span className="font-semibold">{entry.author}</span>{entry.kind === "approval" ? " approved it" : entry.kind === "revision_request" ? " asked for changes" : ""}{entry.body ? `: ${entry.body}` : ""}</li>
+                  ))}</ul>
+                </div>}
                 <label className="block text-sm font-semibold text-[#0D1B39]">Delivery title<input disabled={!editable} value={title} onChange={(event) => updateField(setTitle, event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal outline-none focus:border-[#0A4FE8] disabled:bg-slate-50" /></label>
                 <label className="block text-sm font-semibold text-[#0D1B39]">Internal handover notes<textarea disabled={!editable} value={description} onChange={(event) => updateField(setDescription, event.target.value)} rows={5} className="mt-1.5 w-full rounded-xl border border-slate-200 p-3 text-sm font-normal leading-6 outline-none focus:border-[#0A4FE8] disabled:bg-slate-50" /></label>
                 <label className="block text-sm font-semibold text-[#0D1B39]">Google Drive or Docs link <span className="font-normal text-slate-400">(optional)</span><input disabled={!editable} value={externalUrl} onChange={(event) => updateField(setExternalUrl, event.target.value)} placeholder="https://drive.google.com/..." className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal outline-none focus:border-[#0A4FE8] disabled:bg-slate-50" /></label>

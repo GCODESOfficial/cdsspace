@@ -61,7 +61,7 @@ export const getPublicDeliverySummary = cache(async (reference: string): Promise
        left join public.clients c on c.id = d.manual_client_id
        left join public.finance_projects fp on fp.id = d.project_id
       where d.public_token = $1::uuid
-        and d.status in ('awaiting_account', 'published')
+        and (d.status = 'awaiting_account' or (d.published_version > 0 and d.status not in ('archived', 'rejected')))
         and d.public_access_revoked_at is null
       limit 1`,
     [token],
@@ -90,6 +90,9 @@ export const getPublicDeliveryFiles = cache(async (deliveryId: string): Promise<
             substr(md5(storage_path), 1, 16) as preview_version
        from public.client_delivery_files
       where delivery_id = $1
+        -- Only the version released to the client; a revision in progress stays hidden.
+        and version = (select case when published_version > 0 then published_version else current_version end
+                         from public.client_deliveries where id = $1)
       order by position, created_at`,
     [deliveryId],
   );

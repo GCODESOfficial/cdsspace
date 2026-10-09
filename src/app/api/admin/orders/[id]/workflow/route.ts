@@ -3,6 +3,7 @@ import sanitizeHtml from "sanitize-html";
 import { htmlToReadableText, richTextToSingleLine } from "@/lib/rich-text";
 import { verifyAdmin } from "@/lib/admin-auth";
 import { glashPool, glashQuery } from "@/lib/glashdb/postgres";
+import { fileDeliveryForOrder } from "@/lib/client-delivery-folders";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -195,6 +196,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       [memberIds, `${order.display_id} is ready in Delivery drafts.`],
     );
     await client.query("commit");
+    // The delivery joins the order's folder: its month for subscription work,
+    // or the order's own folder. A folder hiccup must not undo the routing.
+    await fileDeliveryForOrder(deliveryId, order.id, "admin").catch((error) => console.error("[orders/workflow] folder", error));
 
     return NextResponse.json({ ok: true, route, task_id: taskId, project_id: projectId, delivery_id: deliveryId });
   } catch (error) {

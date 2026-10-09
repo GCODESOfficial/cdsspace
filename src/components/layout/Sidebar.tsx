@@ -6,7 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
-import { LogOut, LayoutDashboard, Newspaper, FileText, Image as ImageIcon, Package, MessageSquare, ShoppingBag, Settings, ReceiptText, FolderOpen, Palette, CalendarRange, ChevronDown, PenLine, Gift, Video, GraduationCap } from "lucide-react";
+import { LogOut, LayoutDashboard, Newspaper, FileText, Image as ImageIcon, Package, MessageSquare, ShoppingBag, Settings, ReceiptText, FolderOpen, Palette, CalendarRange, ChevronDown, PenLine, Gift, Video, GraduationCap, Users, PackageCheck } from "lucide-react";
 import { useClientAccount, type ClientAccountSnapshot } from "@/components/dashboard/ClientAccountProvider";
 import type { ClientModuleKey, ClientModuleVisibility } from "@/lib/client-modules";
 
@@ -57,6 +57,7 @@ const navigationSections: { name: string; items: NavigationItem[] }[] = [
         name: "Orders & billing",
         items: [
             { name: "Orders", href: "/dashboard/orders", icon: ShoppingBag, module: "orders" },
+            { name: "Deliveries", href: "/dashboard/deliveries", icon: PackageCheck, module: "orders" },
             { name: "Invoices", href: "/dashboard/invoices", icon: ReceiptText, module: "invoices" },
         ],
     },
@@ -64,6 +65,7 @@ const navigationSections: { name: string; items: NavigationItem[] }[] = [
         name: "Account",
         items: [
             { name: "Account Config", href: "/dashboard/settings", icon: Settings, module: "settings" },
+            { name: "Your team", href: "/dashboard/team", icon: Users, module: "settings" },
         ],
     },
 ];

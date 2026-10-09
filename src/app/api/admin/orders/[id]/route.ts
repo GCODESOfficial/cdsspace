@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyAdmin } from "@/lib/admin-auth";
 import { supabaseAdmin } from "@/lib/supabase";
+import { ensureOrderFolder, folderForOrder } from "@/lib/client-delivery-folders";
 
 export const dynamic = "force-dynamic";
 
@@ -110,7 +111,11 @@ export async function GET(
       ...resolvedProfile,
       company: resolvedProfile.company_name || undefined,
     } : null;
+    // Design orders deliver into a folder: the client's month for subscription
+    // work, or the order's own folder.
+    const deliveryFolder = orderType === "design_request" ? await folderForOrder(id).catch(() => null) : null;
     return NextResponse.json({
+      delivery_folder: deliveryFolder,
       order: {
         ...order,
         displayId: order.display_id || `${orderType === "merch_order" ? "MR" : orderType === "banner_request" ? "BN" : "DS"}-${String(order.id).slice(0, 6).toUpperCase()}`,
@@ -142,6 +147,16 @@ export async function PATCH(
 
     const { id } = await params;
     const body = await request.json();
+
+    if (body?.action === "create_folder") {
+      try {
+        await ensureOrderFolder(id, "admin");
+        return NextResponse.json({ delivery_folder: await folderForOrder(id) });
+      } catch (error) {
+        return NextResponse.json({ error: error instanceof Error ? error.message : "The delivery folder could not be created." }, { status: 400 });
+      }
+    }
+
     const { status, admin_notes } = body;
     const statusNote = typeof body.note === "string" ? body.note.trim() : "";
 

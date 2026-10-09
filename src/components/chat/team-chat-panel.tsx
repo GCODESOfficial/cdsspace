@@ -69,6 +69,7 @@ import { ChatSidebarPreview } from "@/components/chat/chat-sidebar-preview";
 import { UniversalShareButton } from "@/components/share/UniversalShareButton";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
 import { PlatformMediaViewer } from "@/components/media/PlatformMediaViewer";
+import { ChatAttachmentCard, ChatAttachmentDownload } from "@/components/chat/ChatAttachment";
 import {
   MeetingModeModal,
   type MeetingRequest,
@@ -2754,6 +2755,13 @@ export function TeamChatPanel({
                                                     className="max-h-72 max-w-full rounded-[18px] object-contain bg-black/5"
                                                   />
                                                 </PlatformMediaViewer>
+                                                <ChatAttachmentDownload
+                                                  messageId={message.id}
+                                                  scope="team"
+                                                  url={message.attachment_url}
+                                                  fileName={message.file_name || inlineImageMarker?.[1]}
+                                                  tone={mine ? "mine" : currentTheme.dark ? "dark" : "light"}
+                                                />
                                                 {message.body &&
                                                   !inlineImageMarker && (
                                                     <div
@@ -2864,105 +2872,18 @@ export function TeamChatPanel({
                                                 })()}
                                                 {!inlineImage &&
                                                   !voiceNote &&
-                                                  message.attachment_url &&
-                                                  (() => {
-                                                    const ageMs =
-                                                      Date.now() -
-                                                      new Date(
-                                                        message.created_at,
-                                                      ).getTime();
-                                                    const expired =
-                                                      ageMs >
-                                                      7 * 24 * 60 * 60 * 1000;
-                                                    return (
-                                                      <div
-                                                        className={cn(
-                                                          "mt-3 rounded-2xl p-3 border flex items-center gap-3",
-                                                          mine
-                                                            ? "bg-white/10 border-white/15"
-                                                            : currentTheme.dark
-                                                              ? "bg-slate-900/55"
-                                                              : "bg-slate-50/85",
-                                                          expired &&
-                                                            "opacity-60",
-                                                        )}
-                                                        style={{
-                                                          borderColor: mine
-                                                            ? "rgba(255,255,255,0.14)"
-                                                            : currentTheme.otherBorder,
-                                                        }}
-                                                      >
-                                                        <div
-                                                          className={cn(
-                                                            "w-10 h-10 rounded-2xl flex items-center justify-center",
-                                                            mine
-                                                              ? "bg-white/15 text-white"
-                                                              : currentTheme.dark
-                                                                ? "bg-slate-800 text-white"
-                                                                : "bg-white text-[#0A4FE8]",
-                                                          )}
-                                                        >
-                                                          {isInlineImageBody(
-                                                            message.body,
-                                                          ) ? (
-                                                            <ImageIcon className="w-4 h-4" />
-                                                          ) : (
-                                                            <Paperclip className="w-4 h-4" />
-                                                          )}
-                                                        </div>
-                                                        <div className="min-w-0 flex-1">
-                                                          <p
-                                                            className={cn(
-                                                              "text-[11px] font-semibold",
-                                                              mine
-                                                                ? "text-white"
-                                                                : currentTheme.dark
-                                                                  ? "text-white"
-                                                                  : "text-[#0D1B39]",
-                                                            )}
-                                                          >
-                                                            {expired
-                                                              ? "Attachment expired"
-                                                              : "Shared attachment"}
-                                                          </p>
-                                                          {expired ? (
-                                                            <p
-                                                              className={cn(
-                                                                "text-[10px] mt-0.5",
-                                                                mine
-                                                                  ? "text-white/65"
-                                                                  : currentTheme.dark
-                                                                    ? "text-slate-400"
-                                                                    : "text-slate-500",
-                                                              )}
-                                                            >
-                                                              Attachments stay
-                                                              available in chat
-                                                              for 7 days.
-                                                            </p>
-                                                          ) : (
-                                                            <a
-                                                              href={
-                                                                message.attachment_url
-                                                              }
-                                                              target="_blank"
-                                                              rel="noreferrer"
-                                                              className={cn(
-                                                                "text-[10px] mt-0.5 font-semibold uppercase tracking-[0.22em]",
-                                                                mine
-                                                                  ? "text-white/80"
-                                                                  : currentTheme.dark
-                                                                    ? "text-sky-300"
-                                                                    : "text-[#0A4FE8]",
-                                                              )}
-                                                            >
-                                                              Open attachment
-                                                            </a>
-                                                          )}
-                                                        </div>
-                                                      </div>
-                                                    );
-                                                  })()}
+                                                  message.attachment_url && (
+                                                    <ChatAttachmentCard
+                                                      messageId={message.id}
+                                                      scope="team"
+                                                      url={message.attachment_url}
+                                                      fileName={message.file_name}
+                                                      mimeType={message.mime_type}
+                                                      sizeBytes={message.file_size_bytes}
+                                                      tone={mine ? "mine" : currentTheme.dark ? "dark" : "light"}
+                                                      expired={Date.now() - new Date(message.created_at).getTime() > 7 * 24 * 60 * 60 * 1000}
+                                                    />
+                                                  )}
                                               </>
                                             )}
 

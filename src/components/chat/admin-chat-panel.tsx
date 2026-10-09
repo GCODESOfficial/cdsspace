@@ -48,6 +48,7 @@ import { Linkified, LinkPreview, firstUrl } from "@/components/chat/message-link
 import { useAdminSession } from "@/hooks/use-admin-session";
 import { ChatSidebarPreview } from "@/components/chat/chat-sidebar-preview";
 import { PlatformMediaViewer } from "@/components/media/PlatformMediaViewer";
+import { ChatAttachmentCard, ChatAttachmentDownload } from "@/components/chat/ChatAttachment";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -1484,26 +1485,28 @@ export function AdminChatPanel() {
                                 ))}
                               </div>
                             )}
-                            {msg.file_url && !isStickerMessage && (
-                              isVoiceNote(msg.file_url, msg.mime_type) ? (
-                                <VoiceNotePlayer url={msg.file_url} caption={msg.message} mine={isOwn} />
-                              ) : isChatImageUrl(msg.file_url) ? (
+                            {msg.file_url && !isStickerMessage && isVoiceNote(msg.file_url, msg.mime_type) && (
+                              <VoiceNotePlayer url={msg.file_url} caption={msg.message} mine={isOwn} />
+                            )}
+                            {msg.file_url && !isStickerMessage && !isVoiceNote(msg.file_url, msg.mime_type) && isChatImageUrl(msg.file_url) && (
+                              <>
                                 <PlatformMediaViewer url={msg.file_url} title="Message visual" triggerClassName="mt-2 block w-full overflow-hidden rounded-xl border border-white/20 bg-white/10">
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
                                   <img src={msg.file_url} alt="Message visual" className="max-h-80 w-full object-contain" />
                                 </PlatformMediaViewer>
-                              ) : (
-                                <a
-                                  href={msg.file_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className={`text-xs underline mt-1 block ${
-                                    isOwn ? "text-blue-100" : "text-[#5BA8FF]"
-                                  }`}
-                                >
-                                  Attachment
-                                </a>
-                              )
+                                <ChatAttachmentDownload messageId={msg.id} scope="direct" url={msg.file_url} tone={isOwn ? "mine" : "dark"} />
+                              </>
+                            )}
+                            {msg.file_url && !isStickerMessage && !isVoiceNote(msg.file_url, msg.mime_type) && !isChatImageUrl(msg.file_url) && (
+                              <ChatAttachmentCard
+                                messageId={msg.id}
+                                scope="direct"
+                                url={msg.file_url}
+                                fileName={(msg as { file_name?: string | null }).file_name || (msg.message || "").match(/\u{1F4CE}\s*(.+)$/u)?.[1]}
+                                mimeType={msg.mime_type}
+                                sizeBytes={(msg as { file_size_bytes?: number | null }).file_size_bytes}
+                                tone={isOwn ? "mine" : "dark"}
+                              />
                             )}
                             <p
                               className={`text-[10px] mt-1 ${

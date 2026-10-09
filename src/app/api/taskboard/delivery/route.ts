@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
+import { fileDeliveryForOrder } from "@/lib/client-delivery-folders";
 import { getTaskboardViewer, type TaskboardPortal } from "@/lib/taskboard/server";
 
 export const runtime = "nodejs";
@@ -93,6 +94,9 @@ export async function POST(request: Request) {
       taskId,
     ],
   );
+
+  // Work for a client order joins that order's delivery folder.
+  if (order?.id) await fileDeliveryForOrder(created[0].id, order.id, viewer.name || "team").catch(() => null);
 
   return NextResponse.json({ ok: true, delivery_id: created[0].id, status: created[0].status, existing: false }, { status: 201 });
 }

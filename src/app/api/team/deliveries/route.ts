@@ -53,10 +53,17 @@ export async function GET() {
     const deliveries = await glashQuery(
       `select d.id, d.title, d.description, d.status, d.external_url, d.updated_at,
               r.display_id as work_code, r.category,
+              d.revision_note, d.current_version, fo.title as folder_title,
+              coalesce((
+                select jsonb_agg(jsonb_build_object('author', c.author_name, 'kind', c.kind, 'body', c.body, 'at', c.created_at) order by c.created_at desc)
+                  from (select * from public.client_delivery_comments c where c.delivery_id = d.id and c.author_kind = 'client' order by c.created_at desc limit 5) c
+              ), '[]'::jsonb) as client_feedback,
               coalesce(files.file_count, 0)::int as file_count,
               coalesce(files.files, '[]'::jsonb) as files
          from public.client_deliveries d
-         join public.design_requests r on r.id = d.source_design_request_id
+         -- Work raised straight from a task has no order, and must still show.
+         left join public.design_requests r on r.id = d.source_design_request_id
+         left join public.client_delivery_folders fo on fo.id = d.folder_id
          left join lateral (
            select count(*)::int as file_count,
                   jsonb_agg(jsonb_build_object(
@@ -64,11 +71,12 @@ export async function GET() {
                     'relative_path', coalesce(f.relative_path, f.file_name),
                     'file_size', f.file_size, 'file_kind', f.file_kind
                   ) order by f.position, f.created_at) as files
-             from public.client_delivery_files f where f.delivery_id = d.id
+             from public.client_delivery_files f where f.delivery_id = d.id and f.version = d.current_version
          ) files on true
-        where d.assigned_team_lead_id = $1
-           or exists (select 1 from public.task_board_task_assignees a where a.task_id = r.task_id and a.team_member_id = $1)
-           or exists (select 1 from public.project_assignments a where a.project_id = r.project_id and a.team_member_id = $1)
+        where (r.id is not null or d.source_task_id is not null)
+          and (d.assigned_team_lead_id = $1
+           or exists (select 1 from public.task_board_task_assignees a where a.task_id = coalesce(r.task_id, d.source_task_id) and a.team_member_id = $1)
+           or exists (select 1 from public.project_assignments a where a.project_id = coalesce(r.project_id, d.project_id) and a.team_member_id = $1))
         order by case d.status when 'revision_requested' then 0 when 'assigned' then 1 when 'draft' then 2 when 'submitted' then 3 else 4 end,
                  d.updated_at desc`,
       [member.id],

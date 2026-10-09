@@ -85,6 +85,7 @@ import { WriteConfirmations } from "@/components/WriteConfirmations";
 import { AccessibilityWidget } from "@/components/a11y/AccessibilityWidget";
 import { TranslationEngine } from "@/components/a11y/TranslationEngine";
 import { DashboardGuide } from "@/components/assistant/DashboardGuide";
+import { AdminChatFab } from "@/components/chat/AdminChatFab";
 import { DashboardSearchableSelects } from "@/components/forms/DashboardSearchableSelects";
 
 export default function RootLayout({
@@ -137,6 +138,7 @@ export default function RootLayout({
         <DashboardSearchableSelects />
         <AccessibilityWidget />
         <DashboardGuide />
+        <AdminChatFab />
         <TranslationEngine />
       </body>
     </html>

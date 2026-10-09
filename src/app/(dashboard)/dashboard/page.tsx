@@ -314,8 +314,8 @@ export default function DashboardPage() {
                         <h2 className="text-[17px] font-semibold text-brand-navy">Recent deliveries</h2>
                         <p className="mt-1 text-[12px] text-brand-body/55">Your newest finished work from CDS Space.</p>
                     </div>
-                    <Link href={dashboardPath("/dashboard/cdrive")} className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-semibold text-brand-blue hover:underline">
-                        Open cDrive <ArrowRight className="h-3.5 w-3.5" />
+                    <Link href={dashboardPath("/dashboard/deliveries")} className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-semibold text-brand-blue hover:underline">
+                        All deliveries <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                 </div>
                 {isLoading ? (

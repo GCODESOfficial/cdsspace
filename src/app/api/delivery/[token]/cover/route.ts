@@ -22,7 +22,7 @@ export async function GET(
     `select title, cover_storage_bucket, cover_storage_path, cover_mime_type
        from public.client_deliveries
       where public_token = $1::uuid
-        and status in ('awaiting_account', 'published')
+        and (status = 'awaiting_account' or (published_version > 0 and status not in ('archived', 'rejected')))
         and public_access_revoked_at is null
         and cover_storage_bucket is not null
         and cover_storage_path is not null

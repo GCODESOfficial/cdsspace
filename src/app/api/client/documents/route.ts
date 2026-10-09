@@ -41,8 +41,7 @@ export async function GET() {
                 d.public_token::text
            from public.client_deliveries d
           where d.client_user_id = $1
-            and d.status = 'published'
-            and d.published_at is not null
+            and d.published_version > 0 and d.status not in ('archived', 'rejected')
             and d.public_access_revoked_at is null
           order by d.published_at desc`,
         [account.user.id],

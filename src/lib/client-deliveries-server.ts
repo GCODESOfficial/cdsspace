@@ -24,6 +24,10 @@ import { scrubClientDeliveryCoverObject } from "@/lib/delivery-covers";
 export interface ClientDeliveryRow {
   id: string;
   delivery_type: ClientDeliveryType;
+  /** The version being prepared, and the one the client can see. */
+  current_version?: number;
+  published_version?: number;
+  folder_id?: string | null;
   title: string;
   description: string | null;
   status: string;
@@ -274,6 +278,7 @@ export async function completeClientDeliveryChunkUpload(
 export async function getClientDelivery(id: string) {
   return glashMaybeOne<ClientDeliveryRow>(
     `select id, delivery_type, title, description, status, project_id,
+            current_version, published_version, folder_id,
             client_user_id, manual_client_id, assigned_team_lead_id,
             submitted_by_team_member_id, submitted_by_admin,
             external_url, cover_storage_bucket, cover_storage_path,
@@ -778,6 +783,7 @@ export async function publishClientDelivery(input: {
               approval_note = $4,
               approved_at = now(),
               published_at = now(),
+              published_version = current_version,
               brand_identity_delivery_id = $5,
               updated_at = now()
         where id = $1`,
@@ -787,15 +793,19 @@ export async function publishClientDelivery(input: {
     const notificationType = delivery.delivery_type === "brand_identity" ? "brand_identity" : "new_delivery";
     const notificationLink = delivery.delivery_type === "brand_identity"
       ? "/dashboard/brand-identity"
-      : "/dashboard/documents";
+      : "/dashboard/deliveries";
+    // A delivery the client has seen before is coming back as a new version.
+    const isNewVersion = Number(delivery.published_version || 0) > 0 && Number(delivery.current_version || 1) > Number(delivery.published_version || 0);
     await client.query(
       `insert into public.notifications (user_id, type, title, message, link)
        values ($1,$2,$3,$4,$5)`,
       [
         profile.id,
         notificationType,
-        delivery.delivery_type === "brand_identity" ? "New brand identity" : "New design deliverable",
-        `${delivery.title} is now available in your account.`,
+        delivery.delivery_type === "brand_identity" ? "New brand identity" : isNewVersion ? "New version ready" : "New design deliverable",
+        isNewVersion
+          ? `Version ${delivery.current_version} of ${delivery.title} is ready for your review.`
+          : `${delivery.title} is now available in your account.`,
         notificationLink,
       ],
     );

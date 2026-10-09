@@ -27,11 +27,10 @@ export async function GET() {
          left join lateral (
            select count(*)::int as file_count
              from public.client_delivery_files f
-            where f.delivery_id = d.id
+            where f.delivery_id = d.id and f.version = d.published_version
          ) files on true
         where d.client_user_id = $1
-          and d.status = 'published'
-          and d.published_at is not null
+          and d.published_version > 0 and d.status not in ('archived', 'rejected')
           and d.public_access_revoked_at is null
         order by d.published_at desc
         limit 6`,

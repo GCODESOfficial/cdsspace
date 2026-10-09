@@ -76,7 +76,9 @@ export async function GET(
        join public.client_deliveries d on d.id = f.delivery_id
       where f.id = $1::uuid
         and d.public_token = $2::uuid
-        and d.status in ('awaiting_account', 'published')
+        and (d.status = 'awaiting_account' or (d.published_version > 0 and d.status not in ('archived', 'rejected')))
+        -- Earlier versions stay viewable; an unreleased one does not.
+        and f.version <= case when d.published_version > 0 then d.published_version else d.current_version end
         and d.public_access_revoked_at is null
       limit 1`,
     [fileId, token],

@@ -76,7 +76,7 @@ export async function GET(
     `select id, title
        from public.client_deliveries
       where public_token = $1::uuid
-        and status in ('awaiting_account', 'published')
+        and (status = 'awaiting_account' or (published_version > 0 and status not in ('archived', 'rejected')))
         and public_access_revoked_at is null
       limit 1`,
     [token],
@@ -88,6 +88,8 @@ export async function GET(
             storage_bucket, storage_path, file_kind
        from public.client_delivery_files
       where delivery_id = $1
+        and version = (select case when published_version > 0 then published_version else current_version end
+                         from public.client_deliveries where id = $1)
       order by position, created_at`,
     [delivery.id],
   );

@@ -28,6 +28,7 @@ import { useClientAccount } from "@/components/dashboard/ClientAccountProvider";
 import { Linkified, LinkPreview, firstUrl } from "@/components/chat/message-links";
 import { ChatSidebarPreview } from "@/components/chat/chat-sidebar-preview";
 import { PlatformMediaViewer } from "@/components/media/PlatformMediaViewer";
+import { ChatAttachmentCard, ChatAttachmentDownload } from "@/components/chat/ChatAttachment";
 import { validateChatUpload } from "@/lib/chat-upload-limits";
 import { appAlert } from "@/lib/app-notify";
 import { initials } from "@/lib/utils";
@@ -68,6 +69,7 @@ interface ClientMessage {
   id: string;
   text: string;
   attachmentUrl: string | null;
+  sizeBytes?: number | null;
   fileName: string | null;
   createdAt: string;
   isMine: boolean;
@@ -211,7 +213,8 @@ export default function ClientMessagesPage() {
           id: message.id,
           text: message.message || "",
           attachmentUrl: message.file_url || null,
-          fileName: null,
+          fileName: message.file_name || null,
+          sizeBytes: message.file_size_bytes || null,
           createdAt: message.created_at,
           isMine: message.sender_role === "client" && message.sender_id === account.userId,
           senderName: message.sender_role === "client" ? account.fullName || "You" : "CDS Space",
@@ -267,6 +270,7 @@ export default function ClientMessagesPage() {
           text: message.body || "",
           attachmentUrl: message.attachment_url || null,
           fileName: message.file_name || null,
+          sizeBytes: message.file_size_bytes || null,
           createdAt: message.created_at,
           isMine: message.client_user_id === account.userId,
           senderName: message.client_user_id === account.userId ? account.fullName || "You" : message.sender_name || "CDS Space",
@@ -779,11 +783,19 @@ export default function ClientMessagesPage() {
                                   <img src={message.attachmentUrl} alt={displayFileName(message)} className="max-h-80 w-full object-contain" />
                                 </PlatformMediaViewer>
                               ) : (
-                                <a href={message.attachmentUrl} target="_blank" rel="noopener noreferrer" className={`mt-2 flex items-center gap-2 rounded-xl border px-3 py-2 ${message.isMine ? "border-white/25 bg-white/10" : "border-slate-200 bg-slate-50"}`}>
-                                  <FileText className="h-4 w-4 shrink-0" />
-                                  <span className="min-w-0 truncate text-[11px] font-semibold">{displayFileName(message)}</span>
-                                </a>
+                                <ChatAttachmentCard
+                                  messageId={message.id}
+                                  scope={selectedKind === "direct" ? "direct" : "team"}
+                                  url={message.attachmentUrl}
+                                  fileName={displayFileName(message)}
+                                  mimeType={message.mimeType}
+                                  sizeBytes={message.sizeBytes}
+                                  tone={message.isMine ? "mine" : "light"}
+                                />
                               )
+                            )}
+                            {message.attachmentUrl && !isStickerMessage && !isVoiceNote(message.attachmentUrl, message.mimeType) && isImageAttachment(message.attachmentUrl) && (
+                              <ChatAttachmentDownload messageId={message.id} scope={selectedKind === "direct" ? "direct" : "team"} url={message.attachmentUrl} fileName={displayFileName(message)} tone={message.isMine ? "mine" : "light"} />
                             )}
                             <div className={`mt-1.5 flex items-center justify-end gap-1 text-[9px] ${message.isMine && !isStickerMessage ? "text-blue-100" : "text-slate-400"}`}>
                               {timeLabel(message.createdAt)}
