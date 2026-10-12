@@ -2,7 +2,8 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { renderPageAsImage } from "unpdf";
-import { createActorCanUseLetterheadScope, getCreateActorFromRequest } from "@/lib/create-platform/session";
+import { getCreateActorFromRequest } from "@/lib/create-platform/session";
+import { canUseLetterheadScope } from "@/lib/executive-board-letterhead-access";
 import { clearLetterheadAsset, createPrivateAssetPrefix, getLetterhead, getLetterheadAssetReplacement, LETTERHEAD_BUCKET, LETTERHEAD_MAX_BYTES, updateLetterheadAsset } from "@/lib/create-platform/letterheads";
 import { getGlashDbAdmin } from "@/lib/glashdb";
 import { assertSafeUpload, UploadSecurityError } from "@/lib/upload-security";
@@ -44,7 +45,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!UUID.test(id)) return NextResponse.json({ error: "Invalid letterhead ID." }, { status: 400 });
   const existing = await getLetterhead(actor, id);
   if (!existing) return NextResponse.json({ error: "Letterhead not found." }, { status: 404 });
-  if (!createActorCanUseLetterheadScope(actor, existing.scope, "manage")) {
+  if (!(await canUseLetterheadScope(actor, existing.scope, "manage"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -111,7 +112,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   try {
     const existing = await getLetterhead(actor, id);
     if (!existing) return NextResponse.json({ error: "Letterhead not found." }, { status: 404 });
-    if (!createActorCanUseLetterheadScope(actor, existing.scope, "manage")) {
+    if (!(await canUseLetterheadScope(actor, existing.scope, "manage"))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const { letterhead, previous } = await clearLetterheadAsset(actor, id, kind as AssetKind);

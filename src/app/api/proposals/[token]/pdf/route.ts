@@ -4,11 +4,13 @@ import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { buildDealProposalPdf, dealProposalFileName, type DealProposalDocument } from "@/lib/deal-proposal-pdf";
 import { normalizeDeck } from "@/lib/proposal-deck";
+import { translateDeck, translateProposalHeading } from "@/lib/proposal-translate";
+import { normalizeLang } from "@/lib/translate-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: Request, { params }: { params: Promise<{ token: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(token)) return new NextResponse("Proposal not found", { status: 404 });
   const proposal = await glashMaybeOne<DealProposalDocument & { cover_storage_path: string | null; cover_mime_type: string | null }>(
@@ -27,7 +29,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
      select id,'downloaded','Client downloaded the PDF' from public.deal_proposals where public_token=$1`,
     [token],
   ).catch(() => undefined);
-  const pdf = await buildDealProposalPdf({ ...proposal, deck }, cover);
+  // The download is produced in the language the reader is viewing in, so a
+  // client never saves a document in a language they did not choose.
+  const lang = normalizeLang(new URL(req.url).searchParams.get("lang"));
+  const [localisedDeck, heading] = await Promise.all([
+    translateDeck(deck, lang),
+    translateProposalHeading({ title: proposal.title, focus_area: proposal.focus_area }, lang),
+  ]);
+  const pdf = await buildDealProposalPdf({ ...proposal, ...heading, deck: localisedDeck }, cover);
   return new NextResponse(new Uint8Array(pdf), {
     headers: {
       "Content-Type": "application/pdf",

@@ -64,6 +64,7 @@ import {
   PanelLeftOpen,
   PackageCheck,
   GitBranch,
+  Globe2,
   Radar,
   Rocket,
   Handshake,
@@ -225,6 +226,12 @@ const dealsNavItems = [
     href: "/admin/deals/proposals",
     icon: FileText,
     permission: "deals.proposals",
+  },
+  {
+    label: "Outreach training",
+    href: "/admin/deals/outreach-training",
+    icon: Globe2,
+    permission: "deals.prospects",
   },
   {
     label: "Prospect pipeline",

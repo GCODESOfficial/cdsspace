@@ -14,11 +14,14 @@ interface FileWithPreview extends File {
 const TOPICS = ["Brand identity", "Website / App", "Content & Social", "Print & Merch", "Strategy & Consulting", "Something else"];
 const HOW_HEARD = ["X / Twitter", "Instagram", "Referral", "Google search", "LinkedIn", "Friend", "Other"];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const MORNING = "Morning (8am - 12pm)";
-const TIME_WINDOWS = [MORNING, "Afternoon (12 - 4pm)", "Evening (4 - 8pm)"];
-// We do not run morning sessions on Sundays.
-const SUNDAY_TIME_WINDOWS = TIME_WINDOWS.filter((t) => t !== MORNING);
-const timeWindowsFor = (day: string) => (day === "Sun" ? SUNDAY_TIME_WINDOWS : TIME_WINDOWS);
+const EVENING = "Evening (4 - 8pm)";
+const TIME_WINDOWS = ["Morning (8am - 12pm)", "Afternoon (12 - 4pm)", EVENING];
+// Every time on this form is West Africa Time, which is where the team sits.
+const BOOKING_TIMEZONE = "UTC+1 (West Africa Time)";
+// Weekends run the evening session only.
+const WEEKEND_TIME_WINDOWS = [EVENING];
+const isWeekend = (day: string) => day === "Sat" || day === "Sun";
+const timeWindowsFor = (day: string) => (isWeekend(day) ? WEEKEND_TIME_WINDOWS : TIME_WINDOWS);
 
 export const ConsultationForm = () => {
     const [uploadedFiles, setUploadedFiles] = useState<FileWithPreview[]>([]);
@@ -228,7 +231,7 @@ export const ConsultationForm = () => {
                         {/* Preferred meeting windows */}
                         <div className="space-y-3">
                             <label className={labelClass}>Preferred meeting window</label>
-                            <p className="text-sm text-brand-body/50 -mt-1">Pick one day, then the times that work best for you.</p>
+                            <p className="text-sm text-brand-body/50 -mt-1">Pick one day, then the times that work best for you. All times are {BOOKING_TIMEZONE}.</p>
                             <div className="flex flex-wrap gap-2.5">
                                 {DAYS.map((d) => (
                                     <Chip
@@ -248,8 +251,8 @@ export const ConsultationForm = () => {
                                     <Chip key={t} active={prefTimes.includes(t)} onClick={() => toggle(prefTimes, setPrefTimes, t)}>{t}</Chip>
                                 ))}
                             </div>
-                            {prefDay === "Sun" && (
-                                <p className="text-sm text-brand-body/50">Sunday sessions run in the afternoon and evening only.</p>
+                            {isWeekend(prefDay) && (
+                                <p className="text-sm text-brand-body/50">Weekend sessions run in the evening only, 4 - 8pm {BOOKING_TIMEZONE}.</p>
                             )}
                         </div>
 

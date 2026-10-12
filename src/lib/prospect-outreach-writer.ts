@@ -12,6 +12,7 @@ import {
   findBannedPhrases,
   friendlyCompanyName,
 } from "@/lib/ai/cds-voice";
+import { outreachGuidanceFor } from "@/lib/prospect-country-norms";
 
 export { friendlyCompanyName };
 
@@ -94,10 +95,15 @@ export async function writeFirstEmail(input: {
     input.strengths?.length ? `What they already do well:\n- ${input.strengths.slice(0, 6).join("\n- ")}` : "",
   ].filter(Boolean).join("\n");
 
+  // How a stranger properly introduces themselves where this company sits,
+  // plus anything our team has taught the writer about that country.
+  const guidance = await outreachGuidanceFor(company.country).catch(() => ({ instruction: "" }));
+
   const system = [
     CDS_VOICE,
     MATERIALITY_RULE,
     FIRST_EMAIL_PRINCIPLES,
+    guidance.instruction,
     `You are writing as ${sender.name}, ${sender.title}, in the first person singular.`,
     "Everything you say about the company must come from the supplied evidence. Never invent a statistic, a client, a result, or a finding.",
     "Write the body only: no greeting line and no sign-off. They are added for you.",
@@ -106,10 +112,11 @@ export async function writeFirstEmail(input: {
     "purpose: what its website and channels need to achieve for a business like this.",
     "material_findings: the findings that genuinely affect that purpose, each in a few words. Leave out the rest.",
     "observation: the single most useful observation, phrased as an opportunity.",
+    "standing: the sentences that make clear this is not a judgement on whoever built what they have, but care enough to bring global brand communication standards to them, with CDS Space as living proof of that standard.",
     "why_it_matters: one sentence linking it to their purpose.",
     "subject and body: the email itself.",
-    'Return only JSON: {"essence":"","purpose":"","material_findings":[],"observation":"","why_it_matters":"","subject":"","body":""}',
-  ].join("\n");
+    'Return only JSON: {"essence":"","purpose":"","material_findings":[],"observation":"","why_it_matters":"","standing":"","subject":"","body":""}',
+  ].filter(Boolean).join("\n");
 
   const ask = async (extra?: string) => {
     const { text } = await chatComplete([
@@ -127,7 +134,7 @@ export async function writeFirstEmail(input: {
     const banned = findBannedPhrases(`${candidate.subject || ""}\n${body}`);
     if (banned.length) issues.push(`It uses phrases that read as a template: ${banned.join(", ")}. Say the same thing in your own words.`);
     const words = wordCount(body);
-    if (words < 80 || words > 160) issues.push(`The body is ${words} words; keep it between 90 and 150.`);
+    if (words < 110 || words > 200) issues.push(`The body is ${words} words; keep it between 120 and 190.`);
     if (/\b(call|meeting|schedule|calendar)\b/i.test(body)) issues.push("It asks for a call or meeting. End instead on a small permission question, such as whether it would be useful if you sent the observations.");
     if (String(candidate.subject || "").length > 60) issues.push("The subject is longer than 60 characters.");
     const jargon = `${candidate.subject || ""} ${body}`.match(JARGON);

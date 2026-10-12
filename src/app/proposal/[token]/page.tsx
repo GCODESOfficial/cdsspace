@@ -1,11 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { CalendarCheck, Download } from "lucide-react";
+import { CalendarCheck } from "lucide-react";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { normalizeDeck } from "@/lib/proposal-deck";
-import ProposalDeckView from "@/components/proposal/ProposalDeck";
+import { LocalisedProposalDeck, LocalisedProposalDownload } from "@/components/proposal/LocalisedProposal";
 
 export const dynamic = "force-dynamic";
 
@@ -75,15 +75,13 @@ export default async function PublicDealProposalPage({ params }: { params: Promi
               <CalendarCheck className="h-4 w-4" />
               Kickoff Meet
             </Link>
-            <a href={`/api/proposals/${proposal.public_token}/pdf`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 text-sm font-semibold text-white">
-              <Download className="h-4 w-4" /> Download PDF
-            </a>
+            <LocalisedProposalDownload token={proposal.public_token} />
           </div>
         </div>
       </nav>
 
       <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-10">
-        <ProposalDeckView deck={deck} brandName={proposal.brand_name} createdAt={proposal.created_at} coverUrl={coverUrl || null} />
+        <LocalisedProposalDeck deck={deck} token={proposal.public_token} brandName={proposal.brand_name} createdAt={proposal.created_at} coverUrl={coverUrl || null} />
         <footer className="py-10 text-center text-sm text-slate-500">
           Prepared by CDS Space Branding Agency · cdsspace.pro
         </footer>

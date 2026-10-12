@@ -251,21 +251,68 @@ export function letterheadScope(value: unknown): LetterheadScope {
   return value === "executive_board" ? "executive_board" : "create";
 }
 
+/**
+ * Who may see an Executive Board document.
+ *
+ * The super admin sees every one of them, because the board's correspondence
+ * is the company's. Everyone else sees the documents they created plus those
+ * explicitly shared with them by name; a sub-admin never sees the super
+ * admin's letters by default.
+ *
+ * Outside the Executive Board the old rule stands: a CREATE document belongs
+ * to the workspace that made it and to nobody else.
+ *
+ * Parameters are numbered as they are added. An earlier version always passed
+ * the owner pair even when the super admin's query never mentioned it, and
+ * Postgres rejected the unused placeholder with "could not determine data type
+ * of parameter $1".
+ */
+function visibilityClause(actor: CreateActor, scope: LetterheadScope, params: unknown[]) {
+  const add = (value: unknown) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  if (scope !== "executive_board") {
+    return `owner_kind = ${add(actor.kind)} and owner_id = ${add(actor.id)}`;
+  }
+  if (actor.isSuperAdmin) return "true";
+  const ownerKind = add(actor.kind);
+  const ownerId = add(actor.id);
+  const subjectKey = add(actor.id);
+  const subjectEmail = add(actor.email);
+  return `(
+      (owner_kind = ${ownerKind} and owner_id = ${ownerId})
+      or exists (
+        select 1 from public.create_letterhead_shares share
+         where share.letterhead_id = create_letterheads.id
+           and (share.subject_key = ${subjectKey} or lower(share.subject_email) = lower(${subjectEmail}))
+      )
+    )`;
+}
+
 export async function listLetterheads(actor: CreateActor, scope: LetterheadScope = "create") {
+  const params: unknown[] = [];
+  const visibility = visibilityClause(actor, scope, params);
+  params.push(scope);
+  const scopeParam = `$${params.length}`;
   const rows = await glashQuery<Record<string, unknown>>(
     `select ${RETURNING} from public.create_letterheads
-      where owner_kind = $1 and owner_id = $2 and scope = $3 and deleted_at is null and status <> 'archived'
+      where ${visibility} and scope = ${scopeParam} and deleted_at is null and status <> 'archived'
       order by updated_at desc limit 60`,
-    [actor.kind, actor.id, scope],
+    params,
   );
   return Promise.all(rows.map((row) => fromRow(actor, row)));
 }
 
-export async function getLetterhead(actor: CreateActor, id: string) {
+export async function getLetterhead(actor: CreateActor, id: string, scope: LetterheadScope = "create") {
+  const params: unknown[] = [];
+  const visibility = visibilityClause(actor, scope, params);
+  params.push(id);
+  const idParam = `$${params.length}`;
   const row = await glashMaybeOne<Record<string, unknown>>(
     `select ${RETURNING} from public.create_letterheads
-      where id = $3::uuid and owner_kind = $1 and owner_id = $2 and deleted_at is null`,
-    [actor.kind, actor.id, id],
+      where id = ${idParam}::uuid and ${visibility} and deleted_at is null`,
+    params,
   );
   return row ? fromRow(actor, row) : null;
 }
@@ -299,14 +346,28 @@ export async function updateLetterhead(actor: CreateActor, id: string, input: Re
     stampWidth: numberInRange(input.stampWidth, 5, 80, 20),
     stampPage: input.stampPage === "first" ? "first" : "last",
   };
+  // A document shared with this admin is theirs to work on, so the same
+  // visibility rule that lets them open it lets them save it. Placeholders are
+  // numbered as they are added so none is ever sent without being used.
+  const params: unknown[] = [];
+  const add = (value: unknown) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  const setClause = `title = ${add(patch.title)}, body_html = ${add(patch.bodyHtml)}, paper_size = ${add(patch.paperSize)},
+       bottom_margin = ${add(patch.bottomMargin)}, has_second_page = ${add(patch.hasSecondPage)},
+       signature_x = ${add(patch.signatureX)}, signature_y = ${add(patch.signatureY)},
+       signature_width = ${add(patch.signatureWidth)}, signature_page = ${add(patch.signaturePage)},
+       stamp_x = ${add(patch.stampX)}, stamp_y = ${add(patch.stampY)}, stamp_width = ${add(patch.stampWidth)},
+       stamp_page = ${add(patch.stampPage)}, line_spacing = ${add(patch.lineSpacing)}`;
+  const idParam = add(id);
+  const updateVisibility = visibilityClause(actor, scope, params);
   const row = await glashMaybeOne<Record<string, unknown>>(
     `update public.create_letterheads set
-       title = $4, body_html = $5, paper_size = $6, bottom_margin = $7, has_second_page = $8,
-       signature_x = $9, signature_y = $10, signature_width = $11, signature_page = $12,
-       stamp_x = $13, stamp_y = $14, stamp_width = $15, stamp_page = $16, line_spacing = $17
-     where id = $3::uuid and owner_kind = $1 and owner_id = $2 and deleted_at is null
+       ${setClause}
+     where id = ${idParam}::uuid and ${updateVisibility} and deleted_at is null
      returning ${RETURNING}`,
-    [actor.kind, actor.id, id, patch.title, patch.bodyHtml, patch.paperSize, patch.bottomMargin, patch.hasSecondPage, patch.signatureX, patch.signatureY, patch.signatureWidth, patch.signaturePage, patch.stampX, patch.stampY, patch.stampWidth, patch.stampPage, patch.lineSpacing],
+    params,
   );
   if (!row) throw new Error("This letterhead could not be saved.");
   if (Array.isArray(input.signatures)) {

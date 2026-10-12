@@ -21,6 +21,7 @@ import {
   Upload,
 } from "lucide-react";
 import { LetterheadStudio } from "@/components/create/LetterheadStudio";
+import { LetterheadPageAccess } from "@/components/admin/executive-board/LetterheadPageAccess";
 import { appConfirm } from "@/lib/app-notify";
 
 type LetterheadPage = "first" | "second";
@@ -211,6 +212,8 @@ export function CompanyLetterheadStudio() {
           <span>{error || notice}</span>
         </div>
       )}
+
+      <LetterheadPageAccess />
 
       <div className="my-6 h-px bg-slate-200" />
 

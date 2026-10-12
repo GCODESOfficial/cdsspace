@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createActorHasAdminPermission, getCreateActorFromRequest, type CreateActor } from "@/lib/create-platform/session";
 import { createLetterhead, letterheadScope, listLetterheads } from "@/lib/create-platform/letterheads";
 import { applyCompanyLetterhead, getCompanyLetterhead } from "@/lib/create-platform/company-letterhead";
+import { canOpenLetterheadPage } from "@/lib/executive-board-letterhead-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,19 +15,25 @@ async function actorOrResponse(request: Request) {
 }
 
 /** Executive Board documents are company correspondence, so only admins keep them. */
-function scopeOrResponse(request: NextRequest, actor: CreateActor, permission: "view" | "manage") {
+async function scopeOrResponse(request: NextRequest, actor: CreateActor, permission: "view" | "manage") {
   const scope = letterheadScope(new URL(request.url).searchParams.get("scope"));
   if (scope === "executive_board" && actor.kind !== "admin") {
     return { response: NextResponse.json({ error: "Executive Board letterheads are admin only." }, { status: 403 }) } as const;
   }
-  if (
-    scope === "executive_board"
-    && !createActorHasAdminPermission(
+  if (scope === "executive_board") {
+    const hasPermission = createActorHasAdminPermission(
       actor,
       permission === "manage" ? "executive_board.letterhead_manage" : "executive_board.letterhead_view",
-    )
-  ) {
-    return { response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) } as const;
+    );
+    // Being picked on the page is access in its own right, so a sub-admin
+    // granted there can write their own letters without a roles change.
+    const allowed = await canOpenLetterheadPage({
+      isSuperAdmin: actor.isSuperAdmin === true,
+      hasPermission,
+      memberKey: actor.id,
+      email: actor.email,
+    });
+    if (!allowed) return { response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) } as const;
   }
   return { scope } as const;
 }
@@ -34,7 +41,7 @@ function scopeOrResponse(request: NextRequest, actor: CreateActor, permission: "
 export async function GET(request: NextRequest) {
   const auth = await actorOrResponse(request);
   if ("response" in auth) return auth.response;
-  const scoped = scopeOrResponse(request, auth.actor, "view");
+  const scoped = await scopeOrResponse(request, auth.actor, "view");
   if ("response" in scoped) return scoped.response;
   try {
     return NextResponse.json(
@@ -49,7 +56,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const auth = await actorOrResponse(request);
   if ("response" in auth) return auth.response;
-  const scoped = scopeOrResponse(request, auth.actor, "manage");
+  const scoped = await scopeOrResponse(request, auth.actor, "manage");
   if ("response" in scoped) return scoped.response;
   try {
     const letterhead = await createLetterhead(auth.actor, scoped.scope);

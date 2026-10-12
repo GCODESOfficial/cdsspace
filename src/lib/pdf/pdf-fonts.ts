@@ -47,8 +47,14 @@ export function winAnsiSafe<T extends string | string[]>(text: T): T {
  *
  * With the FULL licensed font (complete glyph coverage) the fallback simply
  * never triggers and every string renders in Neue Campton.
+ *
+ * `mixedRuns` narrows the fallback to the missing characters themselves: a
+ * left-aligned line is drawn run by run, so "Brand & Experience" keeps Neue
+ * Campton everywhere except the "&". Opt-in, because it draws a line in
+ * pieces, which documents with tight measured layouts have not been checked
+ * against.
  */
-export function installBrandFont(doc: jsPDF) {
+export function installBrandFont(doc: jsPDF, options: { mixedRuns?: boolean } = {}) {
   const d = doc as any;
 
   for (const style of STYLES) {
@@ -63,11 +69,46 @@ export function installBrandFont(doc: jsPDF) {
   };
 
   const origText = d.text.bind(d);
+
+  /** Splits a line into runs the brand font can draw and runs it cannot. */
+  const runsOf = (line: string) => {
+    const runs: Array<{ brand: boolean; text: string }> = [];
+    for (const ch of line) {
+      const cp = ch.codePointAt(0) ?? 0;
+      const brand = WHITESPACE.has(cp) || SUPPORTED.has(cp);
+      const last = runs[runs.length - 1];
+      if (last && last.brand === brand) last.text += ch;
+      else runs.push({ brand, text: ch });
+    }
+    return runs;
+  };
+
+  /** Draws left-aligned lines run by run; returns false when it cannot. */
+  const drawMixed = (text: any, x: unknown, y: unknown, opts: any, style: string) => {
+    if (typeof x !== "number" || typeof y !== "number") return false;
+    if (opts && ((opts.align && opts.align !== "left") || opts.maxWidth || opts.angle || opts.rotationDirection)) return false;
+    const lines = (Array.isArray(text) ? text : String(text ?? "").split("\n")).map((line: unknown) => String(line ?? ""));
+    const size = d.getFontSize();
+    const leading = size * d.getLineHeightFactor();
+    lines.forEach((line: string, index: number) => {
+      let cursor = x;
+      for (const run of runsOf(line)) {
+        const piece = run.brand ? run.text : winAnsiSafe(run.text);
+        d.setFont(run.brand ? BRAND_FONT : "helvetica", style);
+        origText(piece, cursor, y + index * leading, opts);
+        cursor += (d.getStringUnitWidth(piece) * size) / d.internal.scaleFactor;
+      }
+    });
+    d.setFont(BRAND_FONT, style);
+    return true;
+  };
+
   d.text = (text: any, ...rest: any[]) => {
     const cur = d.getFont?.();
     if (cur?.fontName === BRAND_FONT) {
       const style = cur.fontStyle || "normal";
       const str = Array.isArray(text) ? text.join("\n") : String(text ?? "");
+      if (options.mixedRuns && !allSupported(str) && drawMixed(text, rest[0], rest[1], rest[2], style)) return d;
       applyFor(str, style);
       // Helvetica is WinAnsi-only; a single character outside it (₦, a narrow
       // space from Intl) makes jsPDF print the whole string as spaced-out

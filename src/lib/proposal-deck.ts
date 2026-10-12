@@ -7,13 +7,30 @@ export interface DeckPoint {
   detail: string;
 }
 
+/** One stage column of the "Our Process" table. */
+export interface ProcessStage {
+  step: string;
+  caption: string;
+  summary: string;
+  list_label: string;
+  items: string[];
+  output: string;
+}
+
 export interface ProposalDeck {
   cover: { title: string; subtitle: string; prepared_for: string };
   who_we_are: { heading: string; body: string[] };
   big_picture: { heading: string; intro: string; outcomes: DeckPoint[] };
   rewind: { heading: string; intro: string; problems: string[] };
   opportunities: { heading: string; intro: string; items: Array<DeckPoint & { value: string }> };
-  process: { heading: string; intro: string; duration_note: string };
+  process: {
+    heading: string;
+    intro: string;
+    duration_note: string;
+    problems: string[];
+    stages: ProcessStage[];
+    payoff: string[];
+  };
   payoff: { heading: string; intro: string; items: string[] };
   kickoff: { heading: string; intro: string; steps: DeckPoint[] };
   cta: { heading: string; body: string; primary_label: string; primary_url: string; email: string };
@@ -27,7 +44,6 @@ export const PROCESS_PROBLEMS = [
   "Inconsistent brand experience",
   "Fragmented systems",
   "Poor customer experience",
-  "Slow market growth",
   "Weak digital presence",
   "Difficult expansion",
   "Brand inconsistency",
@@ -108,23 +124,69 @@ function paragraph(value: unknown, max: number, fallback = "") {
   return cleaned || fallback;
 }
 
+// Lists are edited in place, so a list the editor emptied stays empty: the
+// defaults only fill in when the list is missing altogether.
 function stringList(value: unknown, max: number, itemMax: number, fallback: string[] = []) {
-  const list = Array.isArray(value)
-    ? value.map((item) => text(item, itemMax)).filter(Boolean).slice(0, max)
-    : [];
-  return list.length ? list : fallback;
+  if (!Array.isArray(value)) return fallback;
+  return value.map((item) => text(item, itemMax)).filter(Boolean).slice(0, max);
 }
 
 function pointList(value: unknown, max: number, fallback: DeckPoint[] = []) {
-  const list = Array.isArray(value)
-    ? value.flatMap((entry) => {
-      const item = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
-      const title = text(item.title, 160);
-      if (!title) return [];
-      return [{ title, detail: paragraph(item.detail, 900) }];
-    }).slice(0, max)
-    : [];
-  return list.length ? list : fallback;
+  if (!Array.isArray(value)) return fallback;
+  return value.flatMap((entry) => {
+    const item = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
+    const title = text(item.title, 160);
+    if (!title) return [];
+    return [{ title, detail: paragraph(item.detail, 900) }];
+  }).slice(0, max);
+}
+
+/**
+ * How many entries each editable list may hold, so a slide never runs out of
+ * room. The editor hides "Add" once a list is full.
+ */
+export const DECK_LIST_LIMITS: Record<string, number> = {
+  "who_we_are.body": 4,
+  "big_picture.outcomes": 4,
+  "rewind.problems": 6,
+  "opportunities.items": 4,
+  "process.problems": 10,
+  "process.stages.items": 10,
+  "process.payoff": 10,
+  "payoff.items": 10,
+  "kickoff.steps": 5,
+};
+
+/** The limit for a list path; stage item lists share one limit. */
+export function deckListLimit(path: string) {
+  return DECK_LIST_LIMITS[path.replace(/^process\.stages\.\d+\.items$/, "process.stages.items")] ?? 10;
+}
+
+function defaultProcessStages(): ProcessStage[] {
+  return PROCESS_STAGES.map((stage) => ({
+    step: stage.step,
+    caption: stage.caption,
+    summary: stage.summary,
+    list_label: stage.listLabel,
+    items: [...stage.items],
+    output: stage.output,
+  }));
+}
+
+function processStages(value: unknown, fallback: ProcessStage[]): ProcessStage[] {
+  if (!Array.isArray(value) || value.length !== fallback.length) return fallback;
+  return value.map((entry, index) => {
+    const item = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
+    const base = fallback[index];
+    return {
+      step: text(item.step, 60, base.step),
+      caption: text(item.caption, 80, base.caption),
+      summary: paragraph(item.summary, 300, base.summary),
+      list_label: text(item.list_label, 60, base.list_label),
+      items: stringList(item.items, DECK_LIST_LIMITS["process.stages.items"], 80, base.items),
+      output: text(item.output, 120, base.output),
+    };
+  });
 }
 
 export function emptyDeck(brandName: string, focusArea: string, title: string): ProposalDeck {
@@ -175,6 +237,9 @@ export function emptyDeck(brandName: string, focusArea: string, title: string): 
       heading: "Our Process",
       intro: `A structured path from ${projectFocus} to implementation and adoption.`,
       duration_note: DEFAULT_PROCESS_NOTE,
+      problems: [...PROCESS_PROBLEMS],
+      stages: defaultProcessStages(),
+      payoff: [...PROCESS_PAYOFF],
     },
     payoff: {
       heading: "The Payoff",
@@ -228,7 +293,7 @@ export function normalizeDeck(value: unknown, context: { brandName: string; focu
       const title = text(item.title, 160);
       if (!title) return [];
       return [{ title, detail: paragraph(item.detail, 900), value: text(item.value, 120) }];
-    }).slice(0, 6)
+    }).slice(0, DECK_LIST_LIMITS["opportunities.items"])
     : [];
 
   return {
@@ -239,37 +304,40 @@ export function normalizeDeck(value: unknown, context: { brandName: string; focu
     },
     who_we_are: {
       heading: text(who.heading, 90, base.who_we_are.heading),
-      body: stringList(who.body, 4, 1200, base.who_we_are.body),
+      body: stringList(who.body, DECK_LIST_LIMITS["who_we_are.body"], 1200, base.who_we_are.body),
     },
     big_picture: {
       heading: text(big.heading, 90, base.big_picture.heading),
       intro: paragraph(big.intro, 1200, base.big_picture.intro),
-      outcomes: pointList(big.outcomes, 4, base.big_picture.outcomes),
+      outcomes: pointList(big.outcomes, DECK_LIST_LIMITS["big_picture.outcomes"], base.big_picture.outcomes),
     },
     rewind: {
       heading: text(rewind.heading, 90, base.rewind.heading),
       intro: paragraph(rewind.intro, 1600, base.rewind.intro),
-      problems: stringList(rewind.problems, 6, 600, base.rewind.problems),
+      problems: stringList(rewind.problems, DECK_LIST_LIMITS["rewind.problems"], 600, base.rewind.problems),
     },
     opportunities: {
       heading: text(opportunities.heading, 90, base.opportunities.heading),
       intro: paragraph(opportunities.intro, 1200, base.opportunities.intro),
-      items: opportunityItems.length ? opportunityItems : base.opportunities.items,
+      items: Array.isArray(opportunities.items) ? opportunityItems : base.opportunities.items,
     },
     process: {
       heading: text(process.heading, 90, base.process.heading),
       intro: paragraph(process.intro, 600, base.process.intro),
       duration_note: paragraph(process.duration_note, 600, base.process.duration_note),
+      problems: stringList(process.problems, DECK_LIST_LIMITS["process.problems"], 80, base.process.problems),
+      stages: processStages(process.stages, base.process.stages),
+      payoff: stringList(process.payoff, DECK_LIST_LIMITS["process.payoff"], 80, base.process.payoff),
     },
     payoff: {
       heading: text(payoff.heading, 90, base.payoff.heading),
       intro: paragraph(payoff.intro, 900, base.payoff.intro),
-      items: stringList(payoff.items, 8, 200, base.payoff.items),
+      items: stringList(payoff.items, DECK_LIST_LIMITS["payoff.items"], 200, base.payoff.items),
     },
     kickoff: {
       heading: text(kickoff.heading, 90, base.kickoff.heading),
       intro: paragraph(kickoff.intro, 900, base.kickoff.intro),
-      steps: pointList(kickoff.steps, 5, base.kickoff.steps),
+      steps: pointList(kickoff.steps, DECK_LIST_LIMITS["kickoff.steps"], base.kickoff.steps),
     },
     cta: {
       heading: text(cta.heading, 120, base.cta.heading),
@@ -340,6 +408,20 @@ export const PROPOSAL_ART = {
   keyhole: { src: "proposal-svg/Assets 04.svg", w: 602, h: 915 },
 } as const satisfies Record<string, ProposalArtSource>;
 
+/**
+ * Colours of the "Our Process" table, from the approved design
+ * (public/transform.svg): one header and body fill per column, The Problem
+ * first and The Payoff last. The table is set as live text rather than the
+ * artwork itself, because the artwork's outlined type is too small to read
+ * once the table is fitted to a slide.
+ */
+export const PROCESS_TABLE_COLORS = {
+  headers: ["#0050DB", "#B3CAFF", "#FFFFFF", "#E6EEFB", "#CCDCF8", "#B3CAFF", "#0050DB"],
+  bodies: ["#E6EEFB", "#FFFFFF", "#E6EEFB", "#FFFFFF", "#E6EEFB", "#FFFFFF", "#E6EEFB"],
+  text: "#1E1E1E",
+  accent: "#407BFF",
+} as const;
+
 export type ProposalArtKey = keyof typeof PROPOSAL_ART;
 
 /**
@@ -349,7 +431,7 @@ export type ProposalArtKey = keyof typeof PROPOSAL_ART;
  * value without knowing the shape around it. Every level is copied rather than
  * mutated, so React sees a new object and the autosave notices the change.
  */
-export function setDeckValue(deck: ProposalDeck, path: string, value: string): ProposalDeck {
+export function setDeckValue(deck: ProposalDeck, path: string, value: unknown): ProposalDeck {
   const keys = path.split(".").filter(Boolean);
   if (!keys.length) return deck;
 
@@ -372,4 +454,27 @@ export function setDeckValue(deck: ProposalDeck, path: string, value: string): P
   };
 
   return write(deck, 0) as ProposalDeck;
+}
+
+/** The value at a dotted path, or undefined. */
+export function getDeckValue(deck: ProposalDeck, path: string): unknown {
+  return path.split(".").filter(Boolean).reduce<unknown>((node, key) => {
+    if (Array.isArray(node)) return node[Number(key)];
+    return node && typeof node === "object" ? (node as Record<string, unknown>)[key] : undefined;
+  }, deck);
+}
+
+/** Inserts `item` into the list at `path` at `index`, within the list's limit. */
+export function insertDeckItem(deck: ProposalDeck, path: string, index: number, item: unknown): ProposalDeck {
+  const list = getDeckValue(deck, path);
+  if (!Array.isArray(list) || list.length >= deckListLimit(path)) return deck;
+  const position = Math.max(0, Math.min(index, list.length));
+  return setDeckValue(deck, path, [...list.slice(0, position), item, ...list.slice(position)]);
+}
+
+/** Removes the entry at `index` from the list at `path`. */
+export function removeDeckItem(deck: ProposalDeck, path: string, index: number): ProposalDeck {
+  const list = getDeckValue(deck, path);
+  if (!Array.isArray(list) || index < 0 || index >= list.length) return deck;
+  return setDeckValue(deck, path, list.filter((_, position) => position !== index));
 }

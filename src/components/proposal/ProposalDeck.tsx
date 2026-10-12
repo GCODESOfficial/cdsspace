@@ -11,14 +11,14 @@
  * /public/proposal-svg, with one window still cropped out of an approved deck
  * export in /public/proposal.
  */
-import { createContext, useContext, useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Plus, X } from "lucide-react";
 import {
-  PROCESS_PAYOFF,
-  PROCESS_PROBLEMS,
-  PROCESS_STAGES,
+  PROCESS_TABLE_COLORS,
   PROPOSAL_ART,
   SLIDE_SOURCE_HEIGHT,
   SLIDE_SOURCE_WIDTH,
+  deckListLimit,
   type ProposalArtKey,
   type ProposalDeck as Deck,
 } from "@/lib/proposal-deck";
@@ -31,12 +31,40 @@ import {
  * wrapped in <T>. With no provider above them (the public page) they render as
  * plain text; inside a ProposalEditProvider they become editable in place.
  */
-type EditContext = { editable: boolean; onChange: (path: string, value: string) => void };
-const ProposalEdit = createContext<EditContext>({ editable: false, onChange: () => {} });
+type ListRef = { path: string; index: number; make: () => unknown; focus?: string };
+type EditContext = {
+  editable: boolean;
+  onChange: (path: string, value: string) => void;
+  onInsert: (path: string, index: number, item: unknown, focus?: string) => void;
+  onRemove: (path: string, index: number, focusAfter?: string) => void;
+  focusPath: string | null;
+  clearFocus: () => void;
+};
+const noop = () => {};
+const ProposalEdit = createContext<EditContext>({ editable: false, onChange: noop, onInsert: noop, onRemove: noop, focusPath: null, clearFocus: noop });
 
-export function ProposalEditProvider({ onChange, children }: { onChange: (path: string, value: string) => void; children: React.ReactNode }) {
+/**
+ * Lists are edited in place too: `onInsert` and `onRemove` add or drop one
+ * entry of the list at a dotted path. They are applied to the latest deck by
+ * the page, because a field commit and an insert can land in the same tick.
+ */
+export function ProposalEditProvider({ onChange, onInsert, onRemove, children }: {
+  onChange: (path: string, value: string) => void;
+  onInsert: (path: string, index: number, item: unknown) => void;
+  onRemove: (path: string, index: number) => void;
+  children: React.ReactNode;
+}) {
+  const [focusPath, setFocusPath] = useState<string | null>(null);
+  const value = useMemo<EditContext>(() => ({
+    editable: true,
+    onChange,
+    onInsert: (path, index, item, focus) => { onInsert(path, index, item); setFocusPath(`${path}.${index}${focus || ""}`); },
+    onRemove: (path, index, focusAfter) => { onRemove(path, index); setFocusPath(focusAfter || null); },
+    focusPath,
+    clearFocus: () => setFocusPath(null),
+  }), [onChange, onInsert, onRemove, focusPath]);
   return (
-    <ProposalEdit.Provider value={{ editable: true, onChange }}>
+    <ProposalEdit.Provider value={value}>
       <EditStyles />
       <div className="cds-deck-editing">{children}</div>
     </ProposalEdit.Provider>
@@ -47,11 +75,15 @@ export function ProposalEditProvider({ onChange, children }: { onChange: (path: 
  * One editable text field. The node is left uncontrolled while it has focus,
  * because rewriting its content mid-edit would drop the caret to the start on
  * every keystroke; it is only synced back from props once the caret has left.
+ *
+ * A field inside a list (`list`) also adds and removes entries: Enter starts a
+ * new entry after it, and Backspace in an empty entry deletes it.
  */
-function T({ path, children, style, as = "span" }: { path: string; children: string; style?: React.CSSProperties; as?: "span" | "div" }) {
-  const { editable, onChange } = useContext(ProposalEdit);
+function T({ path, children, style, as = "span", list }: { path: string; children: string; style?: React.CSSProperties; as?: "span" | "div"; list?: ListRef }) {
+  const { editable, onChange, onInsert, onRemove, focusPath, clearFocus } = useContext(ProposalEdit);
   const ref = useRef<HTMLElement>(null);
   const focused = useRef(false);
+  const skipCommit = useRef(false);
   const value = children ?? "";
 
   useEffect(() => {
@@ -59,7 +91,26 @@ function T({ path, children, style, as = "span" }: { path: string; children: str
     if (ref.current && ref.current.textContent !== value) ref.current.textContent = value;
   }, [editable, value]);
 
+  // A newly added entry takes the caret with its placeholder selected, so
+  // typing replaces it straight away.
+  useEffect(() => {
+    if (!editable || focusPath !== path || !ref.current) return;
+    const node = ref.current;
+    node.focus();
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    clearFocus();
+  }, [editable, focusPath, path, clearFocus]);
+
   if (!editable) return <>{value}</>;
+
+  const commit = (node: HTMLElement) => {
+    const next = (node.textContent || "").replace(/\s+/g, " ").trim();
+    if (next !== value) onChange(path, next);
+  };
 
   const Tag = as as "span";
   return (
@@ -70,17 +121,31 @@ function T({ path, children, style, as = "span" }: { path: string; children: str
       spellCheck
       role="textbox"
       aria-label={path.replace(/[._]/g, " ")}
-      onFocus={() => { focused.current = true; }}
+      onFocus={() => { focused.current = true; skipCommit.current = false; }}
       onBlur={(event) => {
         focused.current = false;
-        const next = (event.currentTarget.textContent || "").replace(/\s+/g, " ").trim();
-        if (next !== value) onChange(path, next);
+        if (skipCommit.current) { skipCommit.current = false; return; }
+        commit(event.currentTarget);
       }}
       // Enter commits rather than opening a new line: every field here is one
-      // line of copy, and the lists have their own rows.
+      // line of copy. In a list it also starts the next entry.
       onKeyDown={(event) => {
-        if (event.key === "Enter") { event.preventDefault(); (event.currentTarget as HTMLElement).blur(); }
-        if (event.key === "Escape") { event.currentTarget.textContent = value; (event.currentTarget as HTMLElement).blur(); }
+        const node = event.currentTarget as HTMLElement;
+        if (event.key === "Enter") {
+          event.preventDefault();
+          commit(node);
+          skipCommit.current = true;
+          node.blur();
+          if (list) onInsert(list.path, list.index + 1, list.make(), list.focus);
+          return;
+        }
+        if (event.key === "Escape") { node.textContent = value; skipCommit.current = true; node.blur(); return; }
+        if (event.key === "Backspace" && list && !(node.textContent || "").length) {
+          event.preventDefault();
+          skipCommit.current = true;
+          node.blur();
+          onRemove(list.path, list.index, list.index > 0 ? `${list.path}.${list.index - 1}${list.focus || ""}` : undefined);
+        }
       }}
       style={{ outline: "none", cursor: "text", borderRadius: "0.25cqw", ...style }}
       className="cds-deck-field"
@@ -89,6 +154,50 @@ function T({ path, children, style, as = "span" }: { path: string; children: str
     </Tag>
   );
 }
+
+/** Wraps one list entry; in the editor it gets a remove button on hover. */
+function Entry({ list, dark = false, children, style }: { list: ListRef; dark?: boolean; children: React.ReactNode; style?: React.CSSProperties }) {
+  const { editable, onRemove } = useContext(ProposalEdit);
+  return (
+    <div className="cds-deck-entry" style={{ position: "relative", ...style }}>
+      {children}
+      {editable ? (
+        <button
+          type="button"
+          className="cds-deck-remove"
+          aria-label="Remove this point"
+          title="Remove"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onRemove(list.path, list.index)}
+          style={{ color: dark ? BLUE : "#FFFFFF", background: dark ? "#FFFFFF" : "#E11D48" }}
+        >
+          <X style={{ width: "70%", height: "70%" }} strokeWidth={2.6} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** "Add" at the end of a list in the editor, hidden once the list is full. */
+function AddEntry({ path, count, make, focus, label = "Add point", dark = false }: { path: string; count: number; make: () => unknown; focus?: string; label?: string; dark?: boolean }) {
+  const { editable, onInsert } = useContext(ProposalEdit);
+  if (!editable || count >= deckListLimit(path)) return null;
+  return (
+    <button
+      type="button"
+      className="cds-deck-add"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => onInsert(path, count, make(), focus)}
+      style={{ color: dark ? "#FFFFFF" : BLUE, borderColor: dark ? "rgba(255,255,255,0.55)" : "rgba(0,80,219,0.45)" }}
+    >
+      <Plus style={{ width: "1em", height: "1em" }} strokeWidth={2.4} /> {label}
+    </button>
+  );
+}
+
+const newText = () => "New point";
+const newPoint = () => ({ title: "New point", detail: "Add the detail" });
+const newOpportunity = () => ({ title: "New opportunity", detail: "Add the detail", value: "Outcome" });
 
 const BLUE = "#0050DB";
 const DEEP = "#003BA6";
@@ -142,7 +251,7 @@ function Slide({ children, dark = false, page, id, note }: { children: React.Rea
         border: dark ? "none" : `1px solid ${dark ? "transparent" : "#DCE7FB"}`,
         borderRadius: "1.2cqw",
         boxShadow: "0 18px 60px rgba(7,19,59,0.10)",
-        fontFamily: "var(--font-neue-campton, ui-sans-serif, system-ui, sans-serif)",
+        fontFamily: '"Neue Campton", ui-sans-serif, system-ui, sans-serif',
       }}
     >
       {children}
@@ -247,7 +356,11 @@ export function WhoWeAreSlide({ deck }: { deck: Deck }) {
       <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", width: "50%" }}>
         <Heading><T path="who_we_are.heading">{deck.who_we_are.heading}</T></Heading>
         <div style={{ marginTop: "2.4cqw", display: "grid", gap: "1.2cqw", fontSize: "1.35cqw", lineHeight: 1.55, color: "#1F2A44" }}>
-          {deck.who_we_are.body.map((paragraph, index) => <p key={index} style={{ margin: 0 }}><T path={`who_we_are.body.${index}`}>{paragraph}</T></p>)}
+          {deck.who_we_are.body.map((paragraph, index) => {
+            const list = { path: "who_we_are.body", index, make: () => "New paragraph" };
+            return <Entry key={index} list={list}><p style={{ margin: 0 }}><T path={`who_we_are.body.${index}`} list={list}>{paragraph}</T></p></Entry>;
+          })}
+          <AddEntry path="who_we_are.body" count={deck.who_we_are.body.length} make={() => "New paragraph"} label="Add paragraph" />
         </div>
       </div>
     </Slide>
@@ -262,15 +375,19 @@ export function BigPictureSlide({ deck }: { deck: Deck }) {
         <Heading><T path="big_picture.heading">{deck.big_picture.heading}</T></Heading>
         <p style={{ margin: "1.6cqw 0 0", fontSize: "1.35cqw", lineHeight: 1.55, color: "#1F2A44" }}><T path="big_picture.intro">{deck.big_picture.intro}</T></p>
         <div style={{ marginTop: "2cqw", display: "grid", gap: "1cqw" }}>
-          {deck.big_picture.outcomes.map((outcome, index) => (
-            <div key={index} style={{ display: "flex", gap: "1cqw", alignItems: "flex-start" }}>
-              <Bullet dark={false} />
-              <div>
-                <strong style={{ display: "block", fontSize: "1.4cqw", color: INK }}><T path={`big_picture.outcomes.${index}.title`}>{outcome.title}</T></strong>
-                <span style={{ display: "block", marginTop: "0.3cqw", fontSize: "1.2cqw", lineHeight: 1.5, color: "#5C6C8B" }}><T path={`big_picture.outcomes.${index}.detail`}>{outcome.detail}</T></span>
-              </div>
-            </div>
-          ))}
+          {deck.big_picture.outcomes.map((outcome, index) => {
+            const list = { path: "big_picture.outcomes", index, make: newPoint, focus: ".title" };
+            return (
+              <Entry key={index} list={list} style={{ display: "flex", gap: "1cqw", alignItems: "flex-start" }}>
+                <Bullet dark={false} />
+                <div>
+                  <strong style={{ display: "block", fontSize: "1.4cqw", color: INK }}><T path={`big_picture.outcomes.${index}.title`}>{outcome.title}</T></strong>
+                  <span style={{ display: "block", marginTop: "0.3cqw", fontSize: "1.2cqw", lineHeight: 1.5, color: "#5C6C8B" }}><T path={`big_picture.outcomes.${index}.detail`} list={list}>{outcome.detail}</T></span>
+                </div>
+              </Entry>
+            );
+          })}
+          <AddEntry path="big_picture.outcomes" count={deck.big_picture.outcomes.length} make={newPoint} focus=".title" />
         </div>
       </div>
     </Slide>
@@ -285,12 +402,16 @@ export function RewindSlide({ deck }: { deck: Deck }) {
         <Heading dark><T path="rewind.heading">{deck.rewind.heading}</T></Heading>
         <p style={{ margin: "1.6cqw 0 0", fontSize: "1.4cqw", lineHeight: 1.55, color: "rgba(255,255,255,0.92)" }}><T path="rewind.intro">{deck.rewind.intro}</T></p>
         <div style={{ marginTop: "1.8cqw", display: "grid", gap: "0.9cqw" }}>
-          {deck.rewind.problems.map((problem, index) => (
-            <div key={index} style={{ display: "flex", gap: "1cqw", alignItems: "flex-start", fontSize: "1.25cqw", lineHeight: 1.5, color: "rgba(255,255,255,0.95)" }}>
-              <Bullet dark />
-              <span><T path={`rewind.problems.${index}`}>{problem}</T></span>
-            </div>
-          ))}
+          {deck.rewind.problems.map((problem, index) => {
+            const list = { path: "rewind.problems", index, make: newText };
+            return (
+              <Entry key={index} list={list} dark style={{ display: "flex", gap: "1cqw", alignItems: "flex-start", fontSize: "1.25cqw", lineHeight: 1.5, color: "rgba(255,255,255,0.95)" }}>
+                <Bullet dark />
+                <span><T path={`rewind.problems.${index}`} list={list}>{problem}</T></span>
+              </Entry>
+            );
+          })}
+          <AddEntry path="rewind.problems" count={deck.rewind.problems.length} make={newText} dark />
         </div>
       </div>
     </Slide>
@@ -298,77 +419,107 @@ export function RewindSlide({ deck }: { deck: Deck }) {
 }
 
 export function OpportunitiesSlide({ deck }: { deck: Deck }) {
-  const tones = [BLUE, "#2C6BF0", "#5A8DF6", "#7FA8F8"];
   return (
     <Slide page={5}>
       <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", right: "7.2cqw" }}>
         <Heading><T path="opportunities.heading">{deck.opportunities.heading}</T></Heading>
         <p style={{ margin: "1.2cqw 0 0", width: "62%", fontSize: "1.3cqw", lineHeight: 1.5, color: "#1F2A44" }}><T path="opportunities.intro">{deck.opportunities.intro}</T></p>
         <div style={{ marginTop: "1.8cqw", display: "grid", gridTemplateColumns: deck.opportunities.items.length > 2 ? "repeat(2, 1fr)" : "1fr", gap: "0.5cqw", borderRadius: "0.9cqw", overflow: "hidden" }}>
-          {deck.opportunities.items.slice(0, 4).map((item, index) => (
-            <div key={index} style={{ background: tones[index % tones.length], color: "#FFFFFF", padding: "1.4cqw 1.6cqw" }}>
-              <strong style={{ display: "block", fontSize: "1.35cqw" }}><T path={`opportunities.items.${index}.title`}>{item.title}</T></strong>
-              <span style={{ display: "block", marginTop: "0.5cqw", fontSize: "1.1cqw", lineHeight: 1.5, color: "rgba(255,255,255,0.92)" }}><T path={`opportunities.items.${index}.detail`}>{item.detail}</T></span>
-              {item.value ? <span style={{ display: "inline-block", marginTop: "0.8cqw", padding: "0.35cqw 0.8cqw", borderRadius: "999px", background: "rgba(255,255,255,0.18)", fontSize: "0.95cqw", fontWeight: 700 }}><T path={`opportunities.items.${index}.value`}>{item.value}</T></span> : null}
-            </div>
-          ))}
+          {deck.opportunities.items.slice(0, deckListLimit("opportunities.items")).map((item, index) => {
+            const list = { path: "opportunities.items", index, make: newOpportunity, focus: ".title" };
+            return (
+              <Entry key={index} list={list} dark style={{ background: BLUE, color: "#FFFFFF", padding: "1.4cqw 1.6cqw" }}>
+                <strong style={{ display: "block", fontSize: "1.35cqw" }}><T path={`opportunities.items.${index}.title`}>{item.title}</T></strong>
+                <span style={{ display: "block", marginTop: "0.5cqw", fontSize: "1.1cqw", lineHeight: 1.5, color: "rgba(255,255,255,0.92)" }}><T path={`opportunities.items.${index}.detail`}>{item.detail}</T></span>
+                {item.value ? <span style={{ display: "inline-block", marginTop: "0.8cqw", padding: "0.35cqw 0.8cqw", borderRadius: "999px", background: "rgba(255,255,255,0.18)", fontSize: "0.95cqw", fontWeight: 700 }}><T path={`opportunities.items.${index}.value`}>{item.value}</T></span> : null}
+              </Entry>
+            );
+          })}
+        </div>
+        <div style={{ marginTop: "0.8cqw" }}>
+          <AddEntry path="opportunities.items" count={deck.opportunities.items.length} make={newOpportunity} focus=".title" label="Add card" />
         </div>
       </div>
     </Slide>
   );
 }
 
+/** The round check that marks each item in the process table. */
+function ProcessCheck() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden style={{ flex: "none", width: "0.95cqw", height: "0.95cqw", marginTop: "0.12cqw" }}>
+      <circle cx="8" cy="8" r="8" fill={PROCESS_TABLE_COLORS.accent} />
+      <path d="M4.6 8.3l2.3 2.3 4.6-4.9" fill="none" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function ProcessSlide({ deck }: { deck: Deck }) {
-  const columnHead = (title: string, caption: string, dark: boolean) => (
-    <div style={{ background: dark ? BLUE : "#DCE8FC", color: dark ? "#FFFFFF" : INK, padding: "0.75cqw 0.7cqw" }}>
-      <strong style={{ display: "block", fontSize: "1cqw" }}>{title}</strong>
-      <span style={{ display: "block", fontSize: "0.68cqw", opacity: 0.85 }}>{caption}</span>
-    </div>
-  );
-  const dot = (dark: boolean) => ({ marginTop: "0.32cqw", flex: "none", width: "0.4cqw", height: "0.4cqw", borderRadius: "999px", background: dark ? "#FFFFFF" : BLUE });
-  const item = (label: string, key: string, dark = false) => (
-    <div key={key} style={{ display: "flex", gap: "0.4cqw", alignItems: "flex-start", fontSize: "0.72cqw", lineHeight: 1.35 }}>
-      <span style={dot(dark)} /><span>{label}</span>
-    </div>
-  );
+  const colors = PROCESS_TABLE_COLORS;
+  const process = deck.process;
+  const columns: Array<{ key: string; title: string; titlePath?: string; caption?: string; summary?: string; listLabel?: string; items: string[]; listPath: string; output?: string }> = [
+    { key: "problem", title: "The Problem", items: process.problems, listPath: "process.problems" },
+    ...process.stages.map((stage, index) => ({
+      key: `stage-${index}`,
+      title: stage.step,
+      titlePath: `process.stages.${index}`,
+      caption: stage.caption,
+      summary: stage.summary,
+      listLabel: stage.list_label,
+      items: stage.items,
+      listPath: `process.stages.${index}.items`,
+      output: stage.output,
+    })),
+    { key: "payoff", title: "The Payoff", items: process.payoff, listPath: "process.payoff" },
+  ];
 
   return (
-    <Slide page={6} note={<T path="process.duration_note">{deck.process.duration_note}</T>}>
+    <Slide page={6} note={<T path="process.duration_note">{process.duration_note}</T>}>
       <div style={{ position: "absolute", top: "5.2cqw", left: "4.4cqw", right: "4.4cqw" }}>
-        <Heading><T path="process.heading">{deck.process.heading}</T></Heading>
-        <p style={{ margin: "0.7cqw 0 0", fontSize: "1.1cqw", color: "#1F2A44" }}><T path="process.intro">{deck.process.intro}</T></p>
+        <Heading><T path="process.heading">{process.heading}</T></Heading>
+        <p style={{ margin: "0.7cqw 0 0", fontSize: "1.1cqw", color: "#1F2A44" }}><T path="process.intro">{process.intro}</T></p>
 
-        <div style={{ marginTop: "1.2cqw", display: "grid", gridTemplateColumns: "0.95fr repeat(5, 1fr) 0.95fr", gap: "0.15cqw", minHeight: "34.5cqw" }}>
-          <div style={{ display: "grid", gridTemplateRows: "auto 1fr", background: "#EDF3FE" }}>
-            {columnHead("The Problem", "Could be but not limited to", true)}
-            <div style={{ padding: "0.85cqw 0.7cqw", display: "grid", gap: "0.45cqw", alignContent: "start" }}>
-              {PROCESS_PROBLEMS.map((problem) => item(problem, problem))}
-            </div>
-          </div>
-
-          {PROCESS_STAGES.map((stage) => (
-            <div key={stage.step} style={{ display: "grid", gridTemplateRows: "auto 1fr", background: "#F6F9FE" }}>
-              {columnHead(stage.step, stage.caption, false)}
-              <div style={{ padding: "0.85cqw 0.7cqw", display: "flex", flexDirection: "column" }}>
-                <p style={{ margin: 0, fontSize: "0.74cqw", lineHeight: 1.4, color: "#3A4A6B" }}>{stage.summary}</p>
-                <span style={{ margin: "0.65cqw 0 0.4cqw", fontSize: "0.75cqw", fontWeight: 700, color: BLUE }}>{stage.listLabel}</span>
-                <div style={{ display: "grid", gap: "0.35cqw" }}>{stage.items.map((entry) => item(entry, entry))}</div>
-                <div style={{ marginTop: "auto", paddingTop: "0.9cqw" }}>
-                  <span style={{ display: "block", fontSize: "0.72cqw", fontWeight: 700, color: BLUE }}>Output</span>
-                  <span style={{ display: "block", fontSize: "0.74cqw", lineHeight: 1.35, color: INK }}>{stage.output}</span>
+        {/* Live text in the approved design (public/transform.svg), sized to
+            fill the slide down to the footer so it stays crisp and readable. */}
+        <div style={{ marginTop: "1.2cqw", display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gridTemplateRows: "4.6cqw 29.4cqw", color: colors.text }}>
+          {columns.map((column, index) => {
+            const edge = index === 0 || index === columns.length - 1;
+            const field = (key: string) => `${column.titlePath}.${key}`;
+            return (
+              <div key={column.key} style={{ display: "contents" }}>
+                <div style={{ gridRow: 1, gridColumn: index + 1, background: colors.headers[index], color: edge ? "#FFFFFF" : colors.text, padding: "0 0.85cqw", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+                  <strong style={{ display: "block", fontSize: edge ? "1.3cqw" : "1.25cqw", fontWeight: 700, lineHeight: 1.15 }}>
+                    {column.titlePath ? <T path={field("step")}>{column.title}</T> : column.title}
+                  </strong>
+                  {column.caption !== undefined ? <span style={{ display: "block", marginTop: "0.2cqw", fontSize: "0.74cqw", lineHeight: 1.25 }}><T path={field("caption")}>{column.caption}</T></span> : null}
+                </div>
+                <div style={{ gridRow: 2, gridColumn: index + 1, background: colors.bodies[index], padding: "1.15cqw 0.85cqw 1cqw", display: "flex", flexDirection: "column", fontSize: "0.94cqw", lineHeight: 1.28, minHeight: 0, overflow: "hidden" }}>
+                  {column.summary !== undefined ? <p style={{ margin: 0 }}><T path={field("summary")}>{column.summary}</T></p> : null}
+                  {column.listLabel !== undefined ? <span style={{ margin: "0.75cqw 0 0.4cqw", fontWeight: 700, color: colors.accent }}><T path={field("list_label")}>{column.listLabel}</T></span> : null}
+                  <div style={{ display: "grid", gap: edge ? "0.7cqw" : "0.36cqw" }}>
+                    {column.items.map((entry, itemIndex) => {
+                      const list = { path: column.listPath, index: itemIndex, make: newText };
+                      return (
+                        <Entry key={itemIndex} list={list} style={{ display: "flex", gap: "0.5cqw", alignItems: "flex-start" }}>
+                          <ProcessCheck /><span style={{ minWidth: 0 }}><T path={`${column.listPath}.${itemIndex}`} list={list}>{entry}</T></span>
+                        </Entry>
+                      );
+                    })}
+                  </div>
+                  <div style={{ marginTop: "0.5cqw", fontSize: "0.8cqw" }}>
+                    <AddEntry path={column.listPath} count={column.items.length} make={newText} label="Add" />
+                  </div>
+                  {column.output !== undefined ? (
+                    <div style={{ marginTop: "auto", paddingTop: "0.9cqw" }}>
+                      <span style={{ display: "block", color: colors.accent }}>Output</span>
+                      <span style={{ display: "block", marginTop: "0.15cqw", fontWeight: 700 }}><T path={field("output")}>{column.output}</T></span>
+                    </div>
+                  ) : null}
                 </div>
               </div>
-            </div>
-          ))}
-
-          <div style={{ display: "grid", gridTemplateRows: "auto 1fr", background: "#EDF3FE" }}>
-            {columnHead("The Payoff", "True value for investment", true)}
-            <div style={{ padding: "0.85cqw 0.7cqw", display: "grid", gap: "0.45cqw", alignContent: "start" }}>
-              {PROCESS_PAYOFF.map((entry) => item(entry, entry))}
-            </div>
-          </div>
+            );
+          })}
         </div>
-
       </div>
     </Slide>
   );
@@ -382,11 +533,17 @@ export function PayoffSlide({ deck }: { deck: Deck }) {
         <Heading dark><T path="payoff.heading">{deck.payoff.heading}</T></Heading>
         <p style={{ margin: "1.2cqw 0 0", fontSize: "1.3cqw", lineHeight: 1.5, color: "rgba(255,255,255,0.92)" }}><T path="payoff.intro">{deck.payoff.intro}</T></p>
         <div style={{ marginTop: "1.6cqw", display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "0.9cqw 1.4cqw" }}>
-          {deck.payoff.items.map((entry, index) => (
-            <div key={index} style={{ display: "flex", gap: "0.8cqw", alignItems: "flex-start", fontSize: "1.15cqw", lineHeight: 1.4 }}>
-              <Bullet dark /><span><T path={`payoff.items.${index}`}>{entry}</T></span>
-            </div>
-          ))}
+          {deck.payoff.items.map((entry, index) => {
+            const list = { path: "payoff.items", index, make: newText };
+            return (
+              <Entry key={index} list={list} dark style={{ display: "flex", gap: "0.8cqw", alignItems: "flex-start", fontSize: "1.15cqw", lineHeight: 1.4 }}>
+                <Bullet dark /><span><T path={`payoff.items.${index}`} list={list}>{entry}</T></span>
+              </Entry>
+            );
+          })}
+        </div>
+        <div style={{ marginTop: "1cqw" }}>
+          <AddEntry path="payoff.items" count={deck.payoff.items.length} make={newText} dark />
         </div>
       </div>
     </Slide>
@@ -400,13 +557,16 @@ export function KickoffSlide({ deck }: { deck: Deck }) {
         <Heading><T path="kickoff.heading">{deck.kickoff.heading}</T></Heading>
         <p style={{ margin: "1cqw 0 0", fontSize: "1.3cqw", lineHeight: 1.5, color: "#1F2A44" }}><T path="kickoff.intro">{deck.kickoff.intro}</T></p>
         <div style={{ marginTop: "2cqw", display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: "0.9cqw" }}>
-          {deck.kickoff.steps.slice(0, 5).map((step, index) => (
-            <div key={index} style={{ borderRadius: "0.8cqw", background: index === 0 ? BLUE : "#EDF3FE", color: index === 0 ? "#FFFFFF" : INK, padding: "1.2cqw 1cqw", minHeight: "12cqw" }}>
+          {deck.kickoff.steps.slice(0, deckListLimit("kickoff.steps")).map((step, index) => (
+            <Entry key={index} list={{ path: "kickoff.steps", index, make: newPoint, focus: ".title" }} dark={index === 0} style={{ borderRadius: "0.8cqw", background: index === 0 ? BLUE : "#EDF3FE", color: index === 0 ? "#FFFFFF" : INK, padding: "1.2cqw 1cqw", minHeight: "12cqw" }}>
               <span style={{ display: "grid", placeItems: "center", width: "2cqw", height: "2cqw", borderRadius: "999px", background: index === 0 ? "rgba(255,255,255,0.2)" : BLUE, color: "#FFFFFF", fontSize: "1cqw", fontWeight: 700 }}>{index + 1}</span>
               <strong style={{ display: "block", marginTop: "0.9cqw", fontSize: "1.05cqw", lineHeight: 1.3 }}><T path={`kickoff.steps.${index}.title`}>{step.title}</T></strong>
               <span style={{ display: "block", marginTop: "0.5cqw", fontSize: "0.9cqw", lineHeight: 1.45, color: index === 0 ? "rgba(255,255,255,0.9)" : "#5C6C8B" }}><T path={`kickoff.steps.${index}.detail`}>{step.detail}</T></span>
-            </div>
+            </Entry>
           ))}
+        </div>
+        <div style={{ marginTop: "0.9cqw" }}>
+          <AddEntry path="kickoff.steps" count={deck.kickoff.steps.length} make={newPoint} focus=".title" label="Add step" />
         </div>
       </div>
     </Slide>
@@ -457,6 +617,47 @@ function EditStyles() {
         background-color: rgba(255,255,255,0.92);
         box-shadow: 0 0 0 0.25cqw #0A4FE8;
         color: #07133B;
+      }
+      .cds-deck-editing .cds-deck-remove {
+        position: absolute;
+        top: -0.6cqw;
+        right: -0.6cqw;
+        z-index: 2;
+        display: grid;
+        place-items: center;
+        width: 1.5cqw;
+        height: 1.5cqw;
+        min-width: 18px;
+        min-height: 18px;
+        border: 0;
+        border-radius: 999px;
+        box-shadow: 0 2px 8px rgba(7,19,59,0.25);
+        cursor: pointer;
+        opacity: 0;
+        transition: opacity 120ms ease;
+      }
+      .cds-deck-editing .cds-deck-entry:hover > .cds-deck-remove,
+      .cds-deck-editing .cds-deck-entry:focus-within > .cds-deck-remove,
+      .cds-deck-editing .cds-deck-remove:focus-visible {
+        opacity: 1;
+      }
+      .cds-deck-editing .cds-deck-add {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4em;
+        padding: 0.3em 0.8em;
+        border: 1px dashed;
+        border-radius: 999px;
+        background: transparent;
+        font: inherit;
+        font-size: max(0.9cqw, 11px);
+        font-weight: 600;
+        cursor: pointer;
+        opacity: 0.75;
+      }
+      .cds-deck-editing .cds-deck-add:hover { opacity: 1; }
+      @media (hover: none) {
+        .cds-deck-editing .cds-deck-remove { opacity: 1; }
       }
       .cds-deck-editing .cds-deck-field:empty::before {
         content: "Empty";

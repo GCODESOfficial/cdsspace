@@ -858,9 +858,158 @@ const cacNigeria: RegistryAdapter = {
   },
 };
 
+
+// Middle East ----------------------------------------------------------------
+
+/**
+ * Countries the Middle East sweep covers, with their Wikidata entity.
+ *
+ * The Gulf and Levant states have no single open company register between
+ * them, so the regional sweep reads Wikidata instead: it holds the established
+ * companies of each country with the official website, founding date, industry,
+ * headquarters city and staff count already attached, which is exactly the
+ * detail the directory stores. Research then fills in the rest per company as
+ * it does for every other source.
+ */
+const MIDDLE_EAST_COUNTRIES: Array<{ entity: string; country: string }> = [
+  { entity: "Q878", country: "United Arab Emirates" },
+  { entity: "Q851", country: "Saudi Arabia" },
+  { entity: "Q846", country: "Qatar" },
+  { entity: "Q817", country: "Kuwait" },
+  { entity: "Q398", country: "Bahrain" },
+  { entity: "Q842", country: "Oman" },
+  { entity: "Q810", country: "Jordan" },
+  { entity: "Q822", country: "Lebanon" },
+  { entity: "Q79", country: "Egypt" },
+  { entity: "Q796", country: "Iraq" },
+  { entity: "Q805", country: "Yemen" },
+  { entity: "Q858", country: "Syria" },
+  { entity: "Q219060", country: "Palestine" },
+  { entity: "Q43", country: "Turkey" },
+  { entity: "Q801", country: "Israel" },
+];
+
+// Wikidata classes that mean "a company" without walking the subclass tree.
+// The transitive form times the query service out at this breadth.
+const COMPANY_CLASSES = "wd:Q4830453 wd:Q6881511 wd:Q783794 wd:Q891723 wd:Q167037 wd:Q1589009 wd:Q18388277 wd:Q210167 wd:Q507619 wd:Q22687";
+const WIKIDATA_PAGE = 300;
+/** Countries read per run, so one slice stays inside a short request. */
+const MIDDLE_EAST_COUNTRIES_PER_SLICE = 2;
+
+function hostFrom(url: string) {
+  try {
+    const host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+    return host.includes(".") ? host : null;
+  } catch {
+    return null;
+  }
+}
+
+const middleEastWikidata: RegistryAdapter = {
+  key: "middle_east_wikidata",
+  label: "Middle East companies (Gulf, Levant and wider region)",
+  country: "United Arab Emirates",
+  description: "Established companies headquartered across the Middle East, read from Wikidata: the UAE, Saudi Arabia, Qatar, Kuwait, Bahrain, Oman, Jordan, Lebanon, Egypt, Iraq, Yemen, Syria, Palestine, Turkey and Israel. Each entry arrives with its official website, founding year, industry, headquarters city and staff count where they are recorded. The sweep walks two countries per run and resumes where it stopped.",
+  async fetchPage(cursor) {
+    const startCountry = Number(cursor?.countryIndex || 0);
+    let offset = Number(cursor?.offset || 0);
+    if (startCountry >= MIDDLE_EAST_COUNTRIES.length) {
+      return { candidates: [], cursor: null, done: true, note: "Every Middle East country has been swept. Run it again later to pick up newly recorded companies." };
+    }
+
+    const candidates: CompanyCandidate[] = [];
+    let index = startCountry;
+    let resumeIndex = startCountry;
+    let swept = 0;
+
+    for (; index < MIDDLE_EAST_COUNTRIES.length && swept < MIDDLE_EAST_COUNTRIES_PER_SLICE; index += 1) {
+      const { entity, country } = MIDDLE_EAST_COUNTRIES[index];
+      swept += 1;
+      // One row per company. Without the grouping a company with two recorded
+      // industries or sites comes back several times over.
+      const sparql = `SELECT ?item ?itemLabel (SAMPLE(?website) AS ?site) (SAMPLE(?inception) AS ?founded)
+        (SAMPLE(?employees) AS ?staff) (SAMPLE(?industryLabel) AS ?sector) (SAMPLE(?cityLabel) AS ?town)
+        (SAMPLE(?tickerValue) AS ?ticker) WHERE {
+          VALUES ?type { ${COMPANY_CLASSES} }
+          ?item wdt:P17 wd:${entity} ; wdt:P31 ?type ; wdt:P856 ?website .
+          OPTIONAL { ?item wdt:P571 ?inception. }
+          OPTIONAL { ?item wdt:P1128 ?employees. }
+          OPTIONAL { ?item wdt:P452 ?industry. }
+          OPTIONAL { ?item wdt:P159 ?city. }
+          OPTIONAL { ?item wdt:P414 ?exchange. ?item p:P414 [ pq:P249 ?tickerValue ]. }
+          SERVICE wikibase:label { bd:serviceParam wikibase:language "en".
+            ?industry rdfs:label ?industryLabel. ?city rdfs:label ?cityLabel. ?item rdfs:label ?itemLabel. }
+        }
+        GROUP BY ?item ?itemLabel
+        ORDER BY ?item
+        LIMIT ${WIKIDATA_PAGE} OFFSET ${offset}`;
+
+      let rows: any[] = [];
+      try {
+        const response = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`, {
+          headers: { "User-Agent": USER_AGENT, Accept: "application/sparql-results+json" },
+          signal: AbortSignal.timeout(60_000),
+        });
+        if (response.status === 429) {
+          return { candidates, cursor: { countryIndex: index, offset }, done: false, note: `Wikidata asked us to slow down on ${country}. Stopped here and will resume from it.` };
+        }
+        // A country the service refuses is skipped rather than retried forever.
+        if (!response.ok) { offset = 0; resumeIndex = index + 1; continue; }
+        const data = await response.json();
+        rows = Array.isArray(data?.results?.bindings) ? data.results.bindings : [];
+      } catch {
+        // A timed-out country is retried on the next run from the same place.
+        return { candidates, cursor: { countryIndex: index, offset }, done: false, note: `Wikidata did not answer in time for ${country}. Will resume from it.` };
+      }
+
+      for (const row of rows) {
+        const website = row?.site?.value || "";
+        // An item with no English label comes back as its own Q-number, which
+        // is not a company name anyone could act on.
+        const name = String(row?.itemLabel?.value || "");
+        if (/^Q\d+$/.test(name)) continue;
+        const candidate = buildCandidate(name, hostFrom(website), {
+          country,
+          industry: row?.sector?.value || null,
+          city: row?.town?.value || null,
+          founded_year: yearFrom(row?.founded?.value),
+          employee_count: Number(row?.staff?.value) > 0 ? Math.round(Number(row.staff.value)) : null,
+          ticker: row?.ticker?.value || null,
+          registry_status: "active",
+          registry_source: "Wikidata, Middle East sweep",
+          source_url: row?.item?.value || null,
+          note: `${country} company recorded on Wikidata`,
+        });
+        if (candidate) candidates.push(candidate);
+      }
+
+      // A short page means this country is exhausted, so the next run starts
+      // the following one from the top. A full page means there is more of
+      // this country to read, so the slice stops on it and resumes deeper in.
+      if (rows.length < WIKIDATA_PAGE) {
+        offset = 0;
+      } else {
+        offset += WIKIDATA_PAGE;
+        resumeIndex = index;
+        break;
+      }
+      resumeIndex = index + 1;
+    }
+
+    const done = resumeIndex >= MIDDLE_EAST_COUNTRIES.length;
+    return {
+      candidates,
+      cursor: done ? null : { countryIndex: resumeIndex, offset },
+      done,
+      note: `Swept ${Math.min(resumeIndex, MIDDLE_EAST_COUNTRIES.length)} of ${MIDDLE_EAST_COUNTRIES.length} Middle East countries`,
+    };
+  },
+};
+
 export const REGISTRIES: RegistryAdapter[] = [
   companiesHouse, brreg, prhFinland, estoniaAriregister, latviaUr, franceEntreprises,
   acraSingapore, secListed, secFormD, yCombinator, fundingNews, cacNigeria,
+  middleEastWikidata,
 ];
 
 export function registryFor(key: string) {

@@ -60,15 +60,15 @@ export async function POST(req: NextRequest) {
     if (topics.length === 0) {
       return NextResponse.json({ error: "Choose at least one thing to discuss" }, { status: 400 });
     }
-    // One meeting day at a time, and Sundays have no morning session.
+    // One meeting day at a time, and weekends run the evening session only.
     if (preferred_days.length !== 1) {
       return NextResponse.json({ error: "Choose one preferred meeting day" }, { status: 400 });
     }
     if (preferred_times.length === 0) {
       return NextResponse.json({ error: "Choose at least one preferred meeting time" }, { status: 400 });
     }
-    if (preferred_days[0] === "Sun" && preferred_times.some((slot) => /^morning/i.test(slot))) {
-      return NextResponse.json({ error: "Sunday sessions run in the afternoon and evening only" }, { status: 400 });
+    if (/^(sat|sun)$/i.test(preferred_days[0]) && preferred_times.some((slot) => !/^evening/i.test(slot))) {
+      return NextResponse.json({ error: "Weekend sessions run in the evening only, 4 - 8pm UTC+1" }, { status: 400 });
     }
 
     const sb = getSupabaseAdmin();

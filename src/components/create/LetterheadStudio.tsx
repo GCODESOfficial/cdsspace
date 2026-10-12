@@ -13,6 +13,7 @@ import type { LetterheadExportSize } from "@/lib/letterhead-pdf";
 import { LiveSignaturePad } from "@/components/csign/LiveSignaturePad";
 import { ContextualTutorialPrompt } from "@/components/tutorials/ContextualTutorialPrompt";
 import { UniversalShareButton } from "@/components/share/UniversalShareButton";
+import { LetterheadShareDialog } from "@/components/create/LetterheadShareDialog";
 
 type AdditionalSignature = {
   id: string;
@@ -312,6 +313,8 @@ export function LetterheadStudio({
   const [creating, setCreating] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // Executive Board documents are private until they are shared, one letter at a time.
+  const [shareTarget, setShareTarget] = useState<Letterhead | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState<AssetKind | null>(null);
@@ -942,7 +945,7 @@ export function LetterheadStudio({
                   <p className="mt-1 text-[11px] text-gray-400">{item.paperSize.toUpperCase()} · Updated {new Date(item.updatedAt).toLocaleDateString()}</p>
                 </div>
               </button>
-              <div className="mx-4 mt-4 grid grid-cols-3 gap-2 border-t border-gray-100 pb-4 pt-3">
+              <div className={`mx-4 mt-4 grid gap-2 border-t border-gray-100 pb-4 pt-3 ${scope === "executive_board" ? "grid-cols-2" : "grid-cols-3"}`}>
                 <button type="button" onClick={() => open(item)} className="flex-1 rounded-lg bg-[#0A4FE8] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#083EC0]">Open</button>
                 <button type="button" disabled={Boolean(duplicatingId) || deletingId === item.id} onClick={() => void duplicateLetterhead(item)} className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg border border-blue-100 bg-blue-50 px-2 py-2 text-[11px] font-bold text-[#0A4FE8] hover:bg-blue-100 disabled:opacity-60">
                   {duplicatingId === item.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Copy className="h-3.5 w-3.5" />}Duplicate
@@ -950,10 +953,18 @@ export function LetterheadStudio({
                 <button type="button" disabled={Boolean(deletingId) || duplicatingId === item.id} onClick={() => void deleteLetterhead(item)} className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-2 text-[11px] font-bold text-rose-700 transition hover:border-rose-300 hover:bg-rose-100 disabled:opacity-60">
                   {deletingId === item.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}Delete
                 </button>
+                {scope === "executive_board" && (
+                  <button type="button" onClick={() => setShareTarget(item)} className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-[11px] font-bold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#0A4FE8]">
+                    <Users className="h-3.5 w-3.5" />Share
+                  </button>
+                )}
               </div>
             </article>
           ))}</div>
         </section> : <div className="grid min-h-64 place-items-center rounded-2xl border border-dashed border-gray-200 bg-white text-center"><div><FileText className="mx-auto h-8 w-8 text-gray-300" /><p className="mt-3 text-sm font-semibold text-[#07133B]">No saved letterheads yet</p><p className="mt-1 text-[12px] text-gray-400">Create the first reusable corporate document.</p></div></div>}
+        {shareTarget && (
+          <LetterheadShareDialog letterheadId={shareTarget.id} title={shareTarget.title} onClose={() => setShareTarget(null)} />
+        )}
       </div>
     );
   }

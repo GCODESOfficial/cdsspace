@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createActorCanUseLetterheadScope, getCreateActorFromRequest } from "@/lib/create-platform/session";
+import { getCreateActorFromRequest } from "@/lib/create-platform/session";
+import { canUseLetterheadScope } from "@/lib/executive-board-letterhead-access";
 import { glashMaybeOne } from "@/lib/glashdb/postgres";
 import { getGlashDbAdmin } from "@/lib/supabase";
 import { isCreatePrivateAssetPath, LETTERHEAD_BUCKET } from "@/lib/create-platform/letterheads";
@@ -37,7 +38,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!row?.path || !isCreatePrivateAssetPath(actor, row.path)) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
-  if (!createActorCanUseLetterheadScope(actor, row.scope, "view")) {
+  if (!(await canUseLetterheadScope(actor, row.scope, "view"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

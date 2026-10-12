@@ -49,8 +49,10 @@ export async function renderProposalArt(
   if (cached) return cached;
 
   const art = PROPOSAL_ART[key];
-  const targetWidth = Math.max(1, Math.round(boxWidth * RENDER_SCALE));
-  const targetHeight = Math.max(1, Math.round(boxHeight * RENDER_SCALE));
+  // The process table carries small type, so it gets a sharper render.
+  const scale = key === "processTable" ? 3 : RENDER_SCALE;
+  const targetWidth = Math.max(1, Math.round(boxWidth * scale));
+  const targetHeight = Math.max(1, Math.round(boxHeight * scale));
 
   try {
     const svg = await readFile(sourcePath(art.src));
@@ -59,7 +61,10 @@ export async function renderProposalArt(
     if (!crop) {
       // Standalone artwork: render it whole. The caller sizes the box to the
       // artwork's own aspect ratio, so `fill` cannot distort anything.
-      const out = await sharp(svg, { density: 96 })
+      // Rasterize the vector at the size it is drawn, not at 96 dpi and then
+      // upscaled, so small type stays crisp.
+      const density = Math.min(600, Math.max(96, (96 * targetWidth) / art.w));
+      const out = await sharp(svg, { density })
         .resize(targetWidth, targetHeight, { fit: "fill", background: { r: 0, g: 0, b: 0, alpha: 0 } })
         .png({ compressionLevel: 9 })
         .toBuffer();

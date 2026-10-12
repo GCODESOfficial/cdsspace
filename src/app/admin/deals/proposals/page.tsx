@@ -7,9 +7,10 @@ import {
   ChevronRight, Download, ExternalLink, Eye, FileImage, FileText, Loader2, Mail, PenLine, Plus, Send, Trash2, Users, X,
 } from "lucide-react";
 import ProposalDeckView, { ProposalEditProvider } from "@/components/proposal/ProposalDeck";
+import { useSelectedLanguage } from "@/lib/use-selected-language";
 import { appConfirm } from "@/lib/app-notify";
 import {
-  normalizeDeck, PROPOSAL_STAGES, setDeckValue, type ProposalDeck, type ProposalStage,
+  insertDeckItem, normalizeDeck, PROPOSAL_STAGES, removeDeckItem, setDeckValue, type ProposalDeck, type ProposalStage,
 } from "@/lib/proposal-deck";
 
 type Proposal = {
@@ -66,6 +67,11 @@ export default function DealProposalsPage() {
   const [selectedId, setSelectedId] = useState("");
   const [stageFilter, setStageFilter] = useState<"all" | ProposalStage>("all");
   const [tab, setTab] = useState<"edit" | "preview" | "activity">("edit");
+  // A proposal is shown and downloaded in the language the reader chose. The
+  // stored proposal stays in English, so editing always edits the source.
+  const lang = useSelectedLanguage();
+  const [translatedDeck, setTranslatedDeck] = useState<ProposalDeck | null>(null);
+  const [translating, setTranslating] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [cover, setCover] = useState<File | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -167,6 +173,23 @@ export default function DealProposalsPage() {
     setNotice({ tone: "success", text: `${brandName || "The client"} is selected. Add the opportunity and source link to generate their proposal.` });
   }, []);
 
+  // The translation is a rendering of the saved proposal, fetched when the
+  // language or the proposal changes and discarded on the way back to English.
+  useEffect(() => {
+    if (!selected || lang === "en") { setTranslatedDeck(null); setTranslating(false); return; }
+    let cancelled = false;
+    setTranslating(true);
+    fetch(`/api/admin/deals/proposals/${selected.id}/deck?lang=${encodeURIComponent(lang)}`, { cache: "no-store" })
+      .then(async (response) => {
+        const json = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(json.error || "The proposal could not be translated.");
+        if (!cancelled) setTranslatedDeck(json.deck || null);
+      })
+      .catch(() => { if (!cancelled) setTranslatedDeck(null); })
+      .finally(() => { if (!cancelled) setTranslating(false); });
+    return () => { cancelled = true; };
+  }, [lang, selected]);
+
   useEffect(() => {
     if (!selected) { setEditor(null); return; }
     const next: Editor = {
@@ -234,6 +257,13 @@ export default function DealProposalsPage() {
   const editSlide = (path: string, value: string) => {
     setEditor((current) => (current ? { ...current, deck: setDeckValue(current.deck, path, value) } : current));
   };
+  // Adding or removing a bullet straight on the slide.
+  const insertSlideItem = (path: string, index: number, item: unknown) => {
+    setEditor((current) => (current ? { ...current, deck: insertDeckItem(current.deck, path, index, item) } : current));
+  };
+  const removeSlideItem = (path: string, index: number) => {
+    setEditor((current) => (current ? { ...current, deck: removeDeckItem(current.deck, path, index) } : current));
+  };
 
   const patchDeck = (patch: Partial<ProposalDeck>) => {
     setEditor((current) => (current ? { ...current, deck: { ...current.deck, ...patch } } : current));
@@ -251,7 +281,7 @@ export default function DealProposalsPage() {
         return { ...current, deck: { ...current.deck, rewind: { ...current.deck.rewind, problems: value.split("\n").map((item) => item.trim()).filter(Boolean).slice(0, 6) } } };
       }
       if (path === "payoff.items") {
-        return { ...current, deck: { ...current.deck, payoff: { ...current.deck.payoff, items: value.split("\n").map((item) => item.trim()).filter(Boolean).slice(0, 8) } } };
+        return { ...current, deck: { ...current.deck, payoff: { ...current.deck.payoff, items: value.split("\n").map((item) => item.trim()).filter(Boolean).slice(0, 10) } } };
       }
       return { ...current, deck: setDeckValue(current.deck, path, value) };
     });
@@ -592,7 +622,7 @@ export default function DealProposalsPage() {
                   <option value="archived">Archived</option>
                 </select>
                 <Link href={`/proposal/${selected.public_token}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 text-xs font-semibold text-slate-600"><ExternalLink className="h-3.5 w-3.5" /> Link</Link>
-                <a href={`/api/admin/deals/proposals/${selected.id}/pdf`} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 text-xs font-semibold text-slate-600"><Download className="h-3.5 w-3.5" /> PDF</a>
+                <a href={`/api/admin/deals/proposals/${selected.id}/pdf${lang === "en" ? "" : `?lang=${encodeURIComponent(lang)}`}`} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 text-xs font-semibold text-slate-600"><Download className="h-3.5 w-3.5" /> PDF</a>
                 <button type="button" onClick={removeProposal} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 px-2.5 text-xs font-semibold text-rose-600"><Trash2 className="h-3.5 w-3.5" /> Delete</button>
                 <button type="button" onClick={closeProposal} aria-label="Close proposal" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X className="h-4 w-4" /></button>
               </div>
@@ -734,13 +764,28 @@ export default function DealProposalsPage() {
             {tab === "preview" && (
               <div className="space-y-3">
                 <p className="rounded-2xl bg-blue-50 px-4 py-3 text-xs text-slate-600">
-                  <strong className="text-[#07133B]">Editable.</strong> Click any text on a slide and type. Enter or clicking away saves it, Escape puts it back.
-                  Adding and removing list items, and the cover image, stay on the Edit tab.
+                  {lang === "en" ? (
+                    <>
+                      <strong className="text-[#07133B]">Editable.</strong> Click any text on a slide and type. Enter or clicking away saves it, Escape puts it back.
+                      Adding and removing list items, and the cover image, stay on the Edit tab.
+                    </>
+                  ) : (
+                    <>
+                      <strong className="text-[#07133B]">Shown in your selected language.</strong> This is how the client reads it, and the PDF downloads the same way.
+                      The saved proposal stays in English, so switch back to English to edit it.
+                    </>
+                  )}
                 </p>
                 <div className="rounded-2xl bg-[#EEF3FC] p-3 sm:p-5">
-                  <ProposalEditProvider onChange={editSlide}>
-                    <ProposalDeckView deck={editor.deck} brandName={selected.brand_name} createdAt={selected.created_at} coverUrl={selected.cover_preview_url || null} />
-                  </ProposalEditProvider>
+                  {lang === "en" ? (
+                    <ProposalEditProvider onChange={editSlide} onInsert={insertSlideItem} onRemove={removeSlideItem}>
+                      <ProposalDeckView deck={editor.deck} brandName={selected.brand_name} createdAt={selected.created_at} coverUrl={selected.cover_preview_url || null} />
+                    </ProposalEditProvider>
+                  ) : translating && !translatedDeck ? (
+                    <div className="grid min-h-48 place-items-center text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin text-[#0A4FE8]" /></div>
+                  ) : (
+                    <ProposalDeckView deck={translatedDeck || editor.deck} brandName={selected.brand_name} createdAt={selected.created_at} coverUrl={selected.cover_preview_url || null} />
+                  )}
                 </div>
               </div>
             )}

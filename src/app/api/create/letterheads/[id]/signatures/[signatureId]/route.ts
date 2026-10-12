@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createActorCanUseLetterheadScope, getCreateActorFromRequest } from "@/lib/create-platform/session";
+import { getCreateActorFromRequest } from "@/lib/create-platform/session";
+import { canUseLetterheadScope } from "@/lib/executive-board-letterhead-access";
 import { getLetterhead, isCreatePrivateAssetPath, LETTERHEAD_BUCKET } from "@/lib/create-platform/letterheads";
 import { getGlashDbAdmin } from "@/lib/glashdb";
 import { glashMaybeOne } from "@/lib/glashdb/postgres";
@@ -16,7 +17,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   if (!UUID.test(id) || !UUID.test(signatureId)) return NextResponse.json({ error: "Invalid signature ID." }, { status: 400 });
   const letterhead = await getLetterhead(actor, id);
   if (!letterhead) return NextResponse.json({ error: "Letterhead not found." }, { status: 404 });
-  if (!createActorCanUseLetterheadScope(actor, letterhead.scope, "manage")) {
+  if (!(await canUseLetterheadScope(actor, letterhead.scope, "manage"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   const row = await glashMaybeOne<{ storage_path: string | null }>(

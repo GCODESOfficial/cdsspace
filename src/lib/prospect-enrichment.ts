@@ -1,6 +1,7 @@
 import "server-only";
 
 import { CDS_SENDER, CDS_VOICE, FIRST_EMAIL_PRINCIPLES, MATERIALITY_RULE, cleanCopy } from "@/lib/ai/cds-voice";
+import { outreachGuidanceFor } from "@/lib/prospect-country-norms";
 import { composeFirstEmail, friendlyCompanyName } from "@/lib/prospect-outreach-writer";
 
 import { promises as dns } from "node:dns";
@@ -348,6 +349,10 @@ async function synthesise(input: {
   };
   if (!canUseAi()) return fallback;
 
+  // Business custom in the company's own country, researched once per country
+  // and corrected by the team on the outreach training page.
+  const countryGuidance = (await outreachGuidanceFor(input.country).catch(() => ({ instruction: "" }))).instruction;
+
   const prompt = [
     `Company: ${input.companyName}`,
     input.website ? `Website: ${input.website}` : "Website: none found",
@@ -391,6 +396,8 @@ async function synthesise(input: {
       "employee_count is a whole number staff estimate and must be 0 unless the evidence states or clearly implies a headcount.",
           "contact_titles classifies only the named people supplied, with seniority one of decision_maker, influencer, operational, unknown.",
           `For the first email, follow this voice and these rules. ${CDS_VOICE} ${MATERIALITY_RULE} ${FIRST_EMAIL_PRINCIPLES}`,
+          // How a first approach is properly made where this company sits.
+          countryGuidance,
           "outreach_angle is two sentences: what makes this company distinctive and what its website and channels are for, then the one observation worth leading with and why it matters to that purpose.",
           `outreach_email is the body of that first email, written as ${CDS_SENDER.name}, ${CDS_SENDER.title}, in the first person singular. Write the body only, with no greeting line and no sign-off; they are added for you.`,
         ].join(" "),

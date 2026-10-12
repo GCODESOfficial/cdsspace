@@ -32,8 +32,8 @@ const productCards = [
         accountHref: "/dashboard/banners",
     },
     {
-        title: "Merch",
-        description: "View & request your merch",
+        title: "cGifts",
+        description: "Premium, custom-branded gifts that leave a lasting impression.",
         image: "/home/img-1.svg",
         accountHref: "/dashboard/merch",
     },

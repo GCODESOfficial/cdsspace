@@ -154,14 +154,19 @@ async function companyFilters(params: URLSearchParams) {
     conditions.push(clause(values.length));
   };
 
-  const status = str(params.get("status"), 20);
-  const review = str(params.get("review"), 20);
-  const priority = str(params.get("priority"), 20);
-  const websiteStatus = str(params.get("website_status"), 60);
-  const activity = str(params.get("activity"), 20);
-  const country = str(params.get("country"), 60);
-  const industry = str(params.get("industry"), 60);
-  const sizeBand = str(params.get("size_band"), 20);
+  // The filter panel is a set of checklists, so every one of these arrives as
+  // a comma separated set. One value behaves exactly as it did before.
+  const list = (name: string, cap: number) => Array.from(new Set(
+    str(params.get(name), cap).split(",").map((value) => value.trim()).filter(Boolean),
+  ));
+  const status = list("status", 120);
+  const review = list("review", 120);
+  const priority = list("priority", 120);
+  const websiteStatus = list("website_status", 200);
+  const activity = list("activity", 120);
+  const country = list("country", 600);
+  const industry = list("industry", 600);
+  const sizeBand = list("size_band", 200).filter((band) => SIZE_BANDS.some((entry) => entry.value === band));
   const letter = str(params.get("letter"), 1);
   const query = str(params.get("q"), 120);
   const batchId = uuid(params.get("batch_id"));
@@ -170,20 +175,25 @@ async function companyFilters(params: URLSearchParams) {
   const multiCountry = boolValue(params.get("multi_country"));
   const hasWebsite = boolValue(params.get("has_website"));
   const hideInactive = boolValue(params.get("hide_inactive"));
+  const hideQueued = boolValue(params.get("hide_queued"));
 
-  if (status) add((index) => `enrichment_status = $${index}`, status);
-  if (review) add((index) => `review_status = $${index}`, review);
-  if (priority) add((index) => `priority = $${index}`, priority);
-  // Accepts one state or a comma separated set, so the "Website needs work"
-  // card can filter to precisely the states it counts.
-  if (websiteStatus) {
-    const states = websiteStatus.split(",").map((value) => value.trim()).filter(Boolean);
-    if (states.length > 1) add((index) => `website_status = any($${index}::text[])`, states);
-    else add((index) => `website_status = $${index}`, states[0]);
+  // One checked value stays an equality test so the planner keeps using the
+  // same index; several become "any of these".
+  const oneOf = (column: string, chosen: string[]) => {
+    if (!chosen.length) return;
+    if (chosen.length === 1) add((index) => `${column} = $${index}`, chosen[0]);
+    else add((index) => `${column} = any($${index}::text[])`, chosen);
+  };
+  oneOf("enrichment_status", status);
+  oneOf("review_status", review);
+  oneOf("priority", priority);
+  oneOf("website_status", websiteStatus);
+  oneOf("activity_status", activity);
+  oneOf("size_band", sizeBand);
+  if (industry.length === 1) add((index) => `industry ilike $${index}`, `%${industry[0]}%`);
+  else if (industry.length > 1) {
+    add((index) => `exists (select 1 from unnest($${index}::text[]) as wanted(label) where prospect_companies.industry ilike '%' || wanted.label || '%')`, industry);
   }
-  if (activity) add((index) => `activity_status = $${index}`, activity);
-  if (industry) add((index) => `industry ilike $${index}`, `%${industry}%`);
-  if (SIZE_BANDS.some((band) => band.value === sizeBand)) add((index) => `size_band = $${index}`, sizeBand);
   if (batchId) add((index) => `batch_id = $${index}`, batchId);
   // A company is only ever marked public or startup on positive evidence, so
   // "not listed" has to mean "not proven listed" rather than "proven private".
@@ -194,6 +204,9 @@ async function companyFilters(params: URLSearchParams) {
   if (multiCountry === true) conditions.push("country_count > 1");
   // A company the register already calls dead is never worth showing by default.
   if (hideInactive === true) conditions.push("activity_status <> 'inactive'");
+  // A company still waiting on research has nothing to judge yet, so the list
+  // can be narrowed to the ones that have actually been looked at.
+  if (hideQueued === true) conditions.push("enrichment_status <> 'queued'");
   if (hasWebsite === true) conditions.push("website is not null");
   if (hasWebsite === false) conditions.push("website is null");
   if (/^[a-z]$/i.test(letter)) add((index) => `name_key like $${index}`, `${letter.toLowerCase()}%`);
@@ -300,14 +313,19 @@ async function companyFilters(params: URLSearchParams) {
   if (Number.isFinite(staffFrom) && staffFrom > 0) add((index) => `employee_count >= $${index}`, Math.round(staffFrom));
   if (Number.isFinite(staffTo) && staffTo > 0) add((index) => `employee_count <= $${index}`, Math.round(staffTo));
 
-  const exchange = str(params.get("exchange"), 20);
-  if (exchange) add((index) => `stock_exchanges @> $${index}::jsonb`, JSON.stringify([exchange.toUpperCase()]));
+  const exchanges = list("exchange", 200).map((value) => value.toUpperCase());
+  if (exchanges.length === 1) add((index) => `stock_exchanges @> $${index}::jsonb`, JSON.stringify([exchanges[0]]));
+  else if (exchanges.length > 1) {
+    // Listed on any of the chosen exchanges. The containment test per value
+    // keeps the existing jsonb index usable.
+    add((index) => `exists (select 1 from unnest($${index}::text[]) as wanted(code) where prospect_companies.stock_exchanges @> to_jsonb(array[wanted.code]))`, exchanges);
+  }
 
   // Country is a presence row, not a column, so a company trading in six
   // countries is found by any of the six without being stored six times.
-  if (country) {
-    values.push(country.toLowerCase());
-    conditions.push(`exists (select 1 from public.prospect_company_countries pcc where pcc.company_id = prospect_companies.id and lower(pcc.country) = $${values.length})`);
+  if (country.length) {
+    values.push(country.map((value) => value.toLowerCase()));
+    conditions.push(`exists (select 1 from public.prospect_company_countries pcc where pcc.company_id = prospect_companies.id and lower(pcc.country) = any($${values.length}::text[]))`);
   }
 
   return { where: conditions.length ? `where ${conditions.join(" and ")}` : "", values, rank };

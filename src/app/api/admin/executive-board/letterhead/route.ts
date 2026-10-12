@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { renderPageAsImage } from "unpdf";
 import { requireAdmin } from "@/lib/admin-api-auth";
+import { canOpenLetterheadPage } from "@/lib/executive-board-letterhead-access";
 import { getGlashDbAdmin } from "@/lib/glashdb";
 import { LETTERHEAD_BUCKET, LETTERHEAD_MAX_BYTES } from "@/lib/create-platform/letterheads";
 import {
@@ -45,7 +46,18 @@ async function pngFromUpload(file: File) {
 
 export async function GET(req: NextRequest) {
   const { session, denied } = await requireAdmin(req, "executive_board.letterhead_view");
-  if (denied || !session) return denied || NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!session) return denied || NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // A sub-admin the super admin picked on the page gets in without also being
+  // given the permission on the roles screen.
+  if (denied) {
+    const allowed = await canOpenLetterheadPage({
+      isSuperAdmin: session.role === "super_admin",
+      hasPermission: false,
+      memberKey: session.memberId || session.email,
+      email: session.email,
+    });
+    if (!allowed) return denied;
+  }
   const company = await getCompanyLetterhead();
   return NextResponse.json({
     ok: true,

@@ -8,7 +8,23 @@ import { supabase } from "@/lib/supabase";
 
 // Same meeting windows offered on the public /consultation page, so a client
 // picks a window we can actually staff instead of an exact clock time.
-const TIME_WINDOWS = ["Morning (8am - 12pm)", "Afternoon (12 - 4pm)", "Evening (4 - 8pm)"];
+const EVENING = "Evening (4 - 8pm)";
+const TIME_WINDOWS = ["Morning (8am - 12pm)", "Afternoon (12 - 4pm)", EVENING];
+// Every time on this form is West Africa Time, which is where the team sits.
+const BOOKING_TIMEZONE = "UTC+1 (West Africa Time)";
+
+/**
+ * Weekends run the evening session only. The date arrives as a plain
+ * yyyy-mm-dd, so the day is read in UTC to keep the answer the same whatever
+ * timezone the browser is in.
+ */
+function isWeekendDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const day = new Date(`${value}T00:00:00Z`).getUTCDay();
+  return day === 0 || day === 6;
+}
+
+const timeWindowsFor = (value: string) => (isWeekendDate(value) ? [EVENING] : TIME_WINDOWS);
 
 export default function BookSessionPage() {
   const router = useRouter();
@@ -36,6 +52,10 @@ export default function BookSessionPage() {
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!fullName.trim() || !email.trim() || !topic.trim() || !date) return;
+    if (time && !timeWindowsFor(date).includes(time)) {
+      setErrorMessage("Weekend sessions run in the evening only, 4 - 8pm " + BOOKING_TIMEZONE + ".");
+      return;
+    }
 
     setSubmitting(true);
     setErrorMessage(null);
@@ -137,11 +157,23 @@ export default function BookSessionPage() {
             <SessionInput name="booking_topic" label="Topic" required value={topic} onChange={setTopic} placeholder="What do you want to discuss?" />
 
             <div className="grid gap-5 md:grid-cols-2">
-              <SessionInput name="booking_date" label="Preferred date" required value={date} onChange={setDate} type="date" min={new Date().toISOString().slice(0, 10)} />
+              <SessionInput
+                name="booking_date"
+                label="Preferred date"
+                required
+                value={date}
+                onChange={(value) => {
+                  setDate(value);
+                  // Drop a window the new date does not offer.
+                  setTime((current) => (timeWindowsFor(value).includes(current) ? current : ""));
+                }}
+                type="date"
+                min={new Date().toISOString().slice(0, 10)}
+              />
               <div>
                 <span className="mb-2 block text-[13px] font-medium text-brand-body">Preferred time window</span>
                 <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Preferred time window">
-                  {TIME_WINDOWS.map((window) => {
+                  {timeWindowsFor(date).map((window) => {
                     const selected = time === window;
                     return (
                       <button
@@ -161,7 +193,10 @@ export default function BookSessionPage() {
                     );
                   })}
                 </div>
-                <p className="mt-2 text-[12px] leading-5 text-brand-body/60">We confirm the exact start time inside the window you pick.</p>
+                <p className="mt-2 text-[12px] leading-5 text-brand-body/60">
+                  All times are {BOOKING_TIMEZONE}. We confirm the exact start time inside the window you pick.
+                  {isWeekendDate(date) ? " Weekend sessions run in the evening only." : ""}
+                </p>
               </div>
             </div>
 

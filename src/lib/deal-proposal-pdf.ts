@@ -3,9 +3,7 @@ import "server-only";
 import jsPDF from "jspdf";
 import { installBrandFont } from "@/lib/pdf/pdf-fonts";
 import {
-  PROCESS_PAYOFF,
-  PROCESS_PROBLEMS,
-  PROCESS_STAGES,
+  PROCESS_TABLE_COLORS,
   PROPOSAL_ART,
   type ProposalArtKey,
   type ProposalDeck,
@@ -26,7 +24,6 @@ const INK: [number, number, number] = [7, 19, 59];
 const BODY: [number, number, number] = [31, 42, 68];
 const MUTED: [number, number, number] = [92, 108, 139];
 const PALE: [number, number, number] = [237, 243, 254];
-const PALE_DEEP: [number, number, number] = [220, 232, 252];
 
 // 16:9 slide, expressed in points.
 const WIDTH = 960;
@@ -46,7 +43,8 @@ export async function buildDealProposalPdf(
   cover?: { bytes: Uint8Array; mime: string } | null,
 ): Promise<ArrayBuffer> {
   const doc = new jsPDF({ unit: "pt", format: [WIDTH, HEIGHT], orientation: "landscape", compress: true });
-  installBrandFont(doc);
+  // Mixed runs keep Neue Campton around characters the trial font lacks.
+  installBrandFont(doc, { mixedRuns: true });
   const deck = proposal.deck;
 
   const setText = (color: [number, number, number], size: number, bold = false) => {
@@ -241,7 +239,6 @@ export async function buildDealProposalPdf(
   slide(false);
   y = heading(deck.opportunities.heading) + 14;
   y = paragraph(deck.opportunities.intro, MARGIN, y, WIDTH - MARGIN * 2 - 200, { size: 12 }) + 14;
-  const tones: Array<[number, number, number]> = [[0, 80, 219], [44, 107, 240], [90, 141, 246], [127, 168, 248]];
   const cardWidth = (WIDTH - MARGIN * 2 - 12) / 2;
   const cardHeight = 96;
   deck.opportunities.items.slice(0, 4).forEach((item, index) => {
@@ -249,7 +246,7 @@ export async function buildDealProposalPdf(
     const row = Math.floor(index / 2);
     const cardX = MARGIN + column * (cardWidth + 12);
     const cardY = y + row * (cardHeight + 12);
-    doc.setFillColor(...tones[index % tones.length]);
+    doc.setFillColor(...BLUE);
     doc.roundedRect(cardX, cardY, cardWidth, cardHeight, 8, 8, "F");
     setText([255, 255, 255], 12.5, true);
     doc.text(wrap(item.title, cardWidth - 32, 12.5, true).slice(0, 2), cardX + 16, cardY + 24);
@@ -269,53 +266,69 @@ export async function buildDealProposalPdf(
   setText(BODY, 10);
   doc.text(deck.process.intro, MARGIN, 80);
 
-  const tableX = 34;
-  const tableY = 96;
-  const tableWidth = WIDTH - tableX * 2;
-  const tableHeight = 352;
-  const columns = 7;
-  const columnWidth = tableWidth / columns;
-  const columnData: Array<{ title: string; caption: string; dark: boolean; summary?: string; listLabel?: string; items: readonly string[]; output?: string }> = [
-    { title: "The Problem", caption: "Could be but not limited to", dark: true, items: PROCESS_PROBLEMS },
-    ...PROCESS_STAGES.map((stage) => ({
-      title: stage.step,
-      caption: stage.caption,
-      dark: false,
-      summary: stage.summary,
-      listLabel: stage.listLabel,
-      items: stage.items,
-      output: stage.output,
-    })),
-    { title: "The Payoff", caption: "True value for investment", dark: true, items: PROCESS_PAYOFF },
+  // The table follows the approved design (public/transform.svg), set as
+  // live text so it prints as sharply as the deck shows it.
+  const hex = (value: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16)) as [number, number, number];
+  const processColumns: Array<{ title: string; caption?: string; summary?: string; listLabel?: string; items: readonly string[]; output?: string }> = [
+    { title: "The Problem", items: deck.process.problems },
+    ...deck.process.stages.map((stage) => ({ title: stage.step, caption: stage.caption, summary: stage.summary, listLabel: stage.list_label, items: stage.items, output: stage.output })),
+    { title: "The Payoff", items: deck.process.payoff },
   ];
+  const tableTop = 96;
+  const headerHeight = 44;
+  const bodyHeight = 314;
+  const columnWidth = (WIDTH - MARGIN * 2) / processColumns.length;
+  const pad = 8;
+  const ink = hex(PROCESS_TABLE_COLORS.text);
+  const accent = hex(PROCESS_TABLE_COLORS.accent);
+  const check = (x: number, y: number) => {
+    doc.setFillColor(...accent);
+    doc.circle(x + 4.5, y + 4.5, 4.5, "F");
+    doc.setDrawColor(255, 255, 255);
+    doc.setLineWidth(1);
+    doc.setLineCap("round");
+    doc.setLineJoin("round");
+    doc.lines([[2.2, 2.2], [4.4, -4.7]], x + 2.1, y + 4.7, [1, 1], "S", false);
+  };
 
-  columnData.forEach((column, index) => {
-    const x = tableX + index * columnWidth;
-    const isEdge = index === 0 || index === columns - 1;
-    doc.setFillColor(...(isEdge ? PALE_DEEP : PALE));
-    doc.rect(x + 1, tableY, columnWidth - 2, tableHeight, "F");
-    doc.setFillColor(...(column.dark ? BLUE : PALE_DEEP));
-    doc.rect(x + 1, tableY, columnWidth - 2, 34, "F");
-    setText(column.dark ? [255, 255, 255] : INK, 9.5, true);
-    doc.text(column.title, x + 9, tableY + 15);
-    setText(column.dark ? [219, 232, 255] : MUTED, 6.6);
-    doc.text(wrap(column.caption, columnWidth - 18, 6.6).slice(0, 2), x + 9, tableY + 25);
+  processColumns.forEach((column, index) => {
+    const x = MARGIN + index * columnWidth;
+    const edge = index === 0 || index === processColumns.length - 1;
+    const inner = columnWidth - pad * 2;
+    doc.setFillColor(...hex(PROCESS_TABLE_COLORS.headers[index]));
+    doc.rect(x, tableTop, columnWidth + 0.4, headerHeight, "F");
+    doc.setFillColor(...hex(PROCESS_TABLE_COLORS.bodies[index]));
+    doc.rect(x, tableTop + headerHeight, columnWidth + 0.4, bodyHeight, "F");
 
-    let cursor = tableY + 48;
-    if (column.summary) {
-      cursor = paragraph(column.summary, x + 9, cursor, columnWidth - 18, { size: 7, color: [58, 74, 107], leading: 1.4 }) + 8;
+    const headColor: [number, number, number] = edge ? [255, 255, 255] : ink;
+    if (column.caption) {
+      setText(headColor, 11.5, true);
+      doc.text(column.title, x + pad, tableTop + 20);
+      setText(headColor, 6.8);
+      doc.text(wrap(column.caption, inner, 6.8)[0] || "", x + pad, tableTop + 31);
+    } else {
+      setText(headColor, 12, true);
+      doc.text(column.title, x + pad, tableTop + 26);
     }
+
+    const size = 8.6;
+    let cursor = tableTop + headerHeight + 18;
+    if (column.summary) cursor = paragraph(column.summary, x + pad, cursor, inner, { size, color: ink, leading: 1.28 }) + 6;
     if (column.listLabel) {
-      setText(BLUE, 7.2, true);
-      doc.text(column.listLabel, x + 9, cursor);
-      cursor += 10;
+      setText(accent, size, true);
+      doc.text(column.listLabel, x + pad, cursor);
+      cursor += 14;
     }
-    cursor = bullets(column.items, x + 9, cursor, columnWidth - 18, { size: 7, color: BODY, gap: 3 });
+    column.items.forEach((entry) => {
+      check(x + pad, cursor - 7.6);
+      cursor = paragraph(entry, x + pad + 14, cursor, inner - 14, { size, color: ink, leading: 1.28 }) + (edge ? 7 : 3.6);
+    });
     if (column.output) {
-      setText(BLUE, 7.2, true);
-      doc.text("Output", x + 9, tableY + tableHeight - 34);
-      setText(INK, 7.2);
-      doc.text(wrap(column.output, columnWidth - 18, 7.2).slice(0, 2), x + 9, tableY + tableHeight - 24);
+      // Every column's output starts on the same line, as in the design.
+      const outputY = tableTop + headerHeight + bodyHeight - 42;
+      setText(accent, size);
+      doc.text("Output", x + pad, outputY);
+      paragraph(column.output, x + pad, outputY + 13, inner, { size, color: ink, bold: true, leading: 1.28 });
     }
   });
 
@@ -372,3 +385,4 @@ export async function buildDealProposalPdf(
 
   return doc.output("arraybuffer");
 }
+

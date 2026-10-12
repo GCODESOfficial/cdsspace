@@ -47,13 +47,14 @@ export const JARGON = /\b(html|css|markup|doctype|meta (?:tag|description)|viewp
 
 /** The shape of a first email that gets a reply. */
 export const FIRST_EMAIL_PRINCIPLES = [
-  "Structure the email in five moves: recognition, observation, implication, value, and a low-friction next step.",
+  "Structure the email in six moves: recognition, observation, implication, standing, value, and a low-friction next step.",
   "Recognition: open with one sentence that shows you understand what makes this company distinctive. Do not open with a greeting about yourself, your agency, or how you found them.",
   "Observation: name one specific thing you noticed, stated as an opportunity, and where you saw it.",
   "Implication: one sentence on why it matters for what they are trying to achieve.",
+  "Standing: one or two sentences making clear this is not a judgement on whoever built their website or brand, who worked with what they were given, but that we care enough to bring global brand communication standards to the company, and that CDS Space is living proof of that standard itself, across brand identity and publication design, websites and mobile applications, print, and the whole brand experience. Say it plainly and without listing every discipline as a catalogue; two or three of them, chosen for what this company actually needs, read better than all of them.",
   "Value: offer something useful you have already prepared, such as a short visual assessment or three observations, while preserving the character of what they have built.",
   "Next step: ask a small permission question that is easy to say yes to, such as whether it would be useful if you sent the observations. Never ask for a call or a meeting in a first email, and never ask to 'discuss how we can help'.",
-  "Keep the body between 90 and 150 words, in two to four short paragraphs. No bullet points, headings, links or markdown.",
+  "Keep the body between 120 and 190 words, in three to five short paragraphs. No bullet points, headings, links or markdown.",
   "The subject line is under 60 characters, reads like a person wrote it, and names the observation rather than pitching, for example: A few observations on <Company>'s digital experience.",
 ].join(" ");
 

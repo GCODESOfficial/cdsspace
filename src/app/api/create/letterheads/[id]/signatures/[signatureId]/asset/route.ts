@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createActorCanUseLetterheadScope, getCreateActorFromRequest } from "@/lib/create-platform/session";
+import { getCreateActorFromRequest } from "@/lib/create-platform/session";
+import { canUseLetterheadScope } from "@/lib/executive-board-letterhead-access";
 import { isCreatePrivateAssetPath, LETTERHEAD_BUCKET } from "@/lib/create-platform/letterheads";
 import { glashMaybeOne } from "@/lib/glashdb/postgres";
 import { getGlashDbAdmin } from "@/lib/glashdb";
@@ -23,7 +24,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     [actor.kind, actor.id, id, signatureId],
   );
   if (!row?.storage_path || !isCreatePrivateAssetPath(actor, row.storage_path)) return NextResponse.json({ error: "Not found." }, { status: 404 });
-  if (!createActorCanUseLetterheadScope(actor, row.scope, "view")) {
+  if (!(await canUseLetterheadScope(actor, row.scope, "view"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   const db = getGlashDbAdmin() as any;

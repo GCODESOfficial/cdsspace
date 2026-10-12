@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle, ArrowDownWideNarrow, ArrowUpNarrowWide, Bookmark, Building2, ChevronDown, ChevronUp, Chrome, ClipboardCheck, Download, ExternalLink, EyeOff, FileText, Globe, Landmark, Library, Link2, Loader2,
-  Mail, MapPin, MonitorSmartphone, Palette, Play, Plus, RefreshCw, Search, Send, Share2, SlidersHorizontal, Square, Target, Trash2, TrendingUp, Users, X,
+  Hourglass, Mail, MapPin, MonitorSmartphone, Palette, Play, Plus, RefreshCw, Search, Send, Share2, SlidersHorizontal, Square, Target, Trash2, TrendingUp, Users, X,
 } from "lucide-react";
 import { appConfirm } from "@/lib/app-notify";
 import { DIRECTORY_TARGET, SIZE_BANDS, STOCK_EXCHANGES } from "@/lib/prospect-directory";
@@ -25,7 +25,7 @@ const EMPTY_FILTERS = {
   q: "", country: "", industry: "", size_band: "", status: "", review: "", priority: "",
   website_status: "", activity: "", is_public: "", is_startup: "", multi_country: "",
   founded_from: "", founded_to: "", staff_from: "", staff_to: "", exchange: "", letter: "",
-  has_website: "", hide_inactive: "", issues: "", issues_any: "", reachable_decision_maker: "",
+  has_website: "", hide_inactive: "", hide_queued: "", issues: "", issues_any: "", reachable_decision_maker: "",
   score_from: "", score_to: "",
 };
 
@@ -57,7 +57,7 @@ const FILTER_LABELS: Record<keyof typeof EMPTY_FILTERS, string> = {
   q: "Search", country: "Country", industry: "Industry", size_band: "Company size", status: "Research state", review: "Review state",
   priority: "Priority", website_status: "Website", activity: "Trading status", is_public: "Publicly traded", is_startup: "Startup",
   multi_country: "More than one country", founded_from: "Founded from", founded_to: "Founded to", staff_from: "Staff from", staff_to: "Staff to",
-  exchange: "Stock exchange", letter: "Starts with", has_website: "Has a website", hide_inactive: "Hide inactive companies",
+  exchange: "Stock exchange", letter: "Starts with", has_website: "Has a website", hide_inactive: "Hide inactive companies", hide_queued: "Ignore queued companies",
   issues: "Issues", issues_any: "Issue theme", reachable_decision_maker: "Reachable decision maker", score_from: "Deal score from", score_to: "Deal score to",
 };
 
@@ -873,6 +873,14 @@ export default function ProspectGenerationPage() {
             icon={Globe}
             label="Only with a website"
           />
+          {/* A queued company has not been researched yet, so there is nothing
+              to judge it on. This leaves those out of the list. */}
+          <Toggle
+            active={filters.hide_queued === "true"}
+            onClick={() => setFilter("hide_queued", filters.hide_queued === "true" ? "" : "true")}
+            icon={Hourglass}
+            label="Ignore queued"
+          />
         </div>
 
         {/* The issues we sell against. Holding two down narrows to companies
@@ -954,21 +962,19 @@ export default function ProspectGenerationPage() {
         </div>
 
         {showFilters && <div className="mb-5 grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Labelled label="Country"><input list="prospect-countries" value={filters.country} onChange={(event) => setFilter("country", event.target.value)} placeholder="Any country" className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#0A4FE8]" /></Labelled>
-          <datalist id="prospect-countries">{topCountries.map((entry) => <option key={entry.country} value={entry.country} />)}</datalist>
-          <Labelled label="Industry"><input list="prospect-industries" value={filters.industry} onChange={(event) => setFilter("industry", event.target.value)} placeholder="Any industry" className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#0A4FE8]" /></Labelled>
-          <datalist id="prospect-industries">{industries.map((industry) => <option key={industry} value={industry} />)}</datalist>
-          <Labelled label="Company size"><Select full value={filters.size_band} onChange={(value) => setFilter("size_band", value)} options={[["", "Any size"], ...SIZE_BANDS.map((band) => [band.value, band.label] as [string, string])]} /></Labelled>
+          <CheckList label="Country" placeholder="Any country" searchable value={filters.country} onChange={(value) => setFilter("country", value)} options={topCountries.map((entry) => [entry.country, entry.country] as [string, string])} />
+          <CheckList label="Industry" placeholder="Any industry" searchable value={filters.industry} onChange={(value) => setFilter("industry", value)} options={industries.map((industry) => [industry, industry] as [string, string])} />
+          <CheckList label="Company size" placeholder="Any size" value={filters.size_band} onChange={(value) => setFilter("size_band", value)} options={SIZE_BANDS.map((band) => [band.value, band.label] as [string, string])} />
           <Labelled label="Publicly traded"><Select full value={filters.is_public} onChange={(value) => setFilter("is_public", value)} options={[["", "Listed or not"], ["true", "Publicly traded"], ["false", "Not publicly traded"]]} /></Labelled>
-          <Labelled label="Stock exchange"><Select full value={filters.exchange} onChange={(value) => setFilter("exchange", value)} options={[["", "Any exchange"], ...STOCK_EXCHANGES.map((exchange) => [exchange.code, exchange.label] as [string, string])]} /></Labelled>
+          <CheckList label="Stock exchange" placeholder="Any exchange" searchable value={filters.exchange} onChange={(value) => setFilter("exchange", value)} options={STOCK_EXCHANGES.map((exchange) => [exchange.code, exchange.label] as [string, string])} />
           <Labelled label="Startup"><Select full value={filters.is_startup} onChange={(value) => setFilter("is_startup", value)} options={[["", "Startup or not"], ["true", "Startups only"], ["false", "Established only"]]} /></Labelled>
           <Labelled label="Countries present"><Select full value={filters.multi_country} onChange={(value) => setFilter("multi_country", value)} options={[["", "Any"], ["true", "In more than one country"]]} /></Labelled>
           <Labelled label="Has a website"><Select full value={filters.has_website} onChange={(value) => setFilter("has_website", value)} options={[["", "With or without"], ["true", "Only with a website"], ["false", "Only without a website"]]} /></Labelled>
-          <Labelled label="Website"><Select full value={filters.website_status} onChange={(value) => setFilter("website_status", value)} options={[["", "Any website"], ["outdated", "Outdated site"], ["dated", "Dated site"], ["missing", "No site"], ["broken", "Broken site"], ["modern", "Modern site"]]} /></Labelled>
-          <Labelled label="Trading status"><Select full value={filters.activity} onChange={(value) => setFilter("activity", value)} options={[["", "Any status"], ["active", "Trading"], ["dormant", "Dormant"], ["inactive", "Not trading"], ["unknown", "Unconfirmed"]]} /></Labelled>
-          <Labelled label="Priority"><Select full value={filters.priority} onChange={(value) => setFilter("priority", value)} options={[["", "Any priority"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]]} /></Labelled>
-          <Labelled label="Research state"><Select full value={filters.status} onChange={(value) => setFilter("status", value)} options={[["", "Any state"], ["queued", "Queued"], ["enriched", "Researched"], ["failed", "Failed"]]} /></Labelled>
-          <Labelled label="Review state"><Select full value={filters.review} onChange={(value) => setFilter("review", value)} options={[["", "Any review"], ["new", "New"], ["shortlisted", "Shortlisted"], ["promoted", "Promoted"], ["rejected", "Rejected"]]} /></Labelled>
+          <CheckList label="Website" placeholder="Any website" value={filters.website_status} onChange={(value) => setFilter("website_status", value)} options={[["outdated", "Outdated site"], ["dated", "Dated site"], ["missing", "No site"], ["broken", "Broken site"], ["modern", "Modern site"]]} />
+          <CheckList label="Trading status" placeholder="Any status" value={filters.activity} onChange={(value) => setFilter("activity", value)} options={[["active", "Trading"], ["dormant", "Dormant"], ["inactive", "Not trading"], ["unknown", "Unconfirmed"]]} />
+          <CheckList label="Priority" placeholder="Any priority" value={filters.priority} onChange={(value) => setFilter("priority", value)} options={[["high", "High"], ["medium", "Medium"], ["low", "Low"]]} />
+          <CheckList label="Research state" placeholder="Any state" value={filters.status} onChange={(value) => setFilter("status", value)} options={[["queued", "Queued"], ["enriched", "Researched"], ["failed", "Failed"]]} />
+          <CheckList label="Review state" placeholder="Any review" value={filters.review} onChange={(value) => setFilter("review", value)} options={[["new", "New"], ["shortlisted", "Shortlisted"], ["promoted", "Promoted"], ["rejected", "Rejected"]]} />
           <Labelled label="Founded between"><div className="flex gap-2"><input type="number" value={filters.founded_from} onChange={(event) => setFilter("founded_from", event.target.value)} placeholder="From" className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#0A4FE8]" /><input type="number" value={filters.founded_to} onChange={(event) => setFilter("founded_to", event.target.value)} placeholder="To" className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#0A4FE8]" /></div></Labelled>
           <Labelled label="Number of staff"><div className="flex gap-2"><input type="number" value={filters.staff_from} onChange={(event) => setFilter("staff_from", event.target.value)} placeholder="Min" className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#0A4FE8]" /><input type="number" value={filters.staff_to} onChange={(event) => setFilter("staff_to", event.target.value)} placeholder="Max" className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#0A4FE8]" /></div></Labelled>
           <Labelled label="Deal score between"><div className="flex gap-2"><input type="number" min={0} max={100} value={filters.score_from} onChange={(event) => setFilter("score_from", event.target.value)} placeholder="Min" className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#0A4FE8]" /><input type="number" min={0} max={100} value={filters.score_to} onChange={(event) => setFilter("score_to", event.target.value)} placeholder="Max" className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#0A4FE8]" /></div></Labelled>
@@ -1158,6 +1164,107 @@ function Select({ value, onChange, options, full }: { value: string; onChange: (
   return <select value={value} onChange={(event) => onChange(event.target.value)} className={`h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#0A4FE8] ${full ? "w-full" : ""}`}>
     {options.map(([optionValue, optionLabel]) => <option key={optionValue} value={optionValue}>{optionLabel}</option>)}
   </select>;
+}
+
+/**
+ * A filter that holds several values at once.
+ *
+ * The panel used to be a row of single-choice dropdowns, so looking at two
+ * countries meant running the view twice. The chosen values are kept in the
+ * same comma separated string the filters already travel in, so saved views,
+ * the address bar and the export all keep working unchanged.
+ */
+function CheckList({ label, value, onChange, options, searchable, placeholder }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: Array<[string, string]>;
+  searchable?: boolean;
+  placeholder: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [term, setTerm] = useState("");
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const chosen = useMemo(() => value.split(",").map((entry) => entry.trim()).filter(Boolean), [value]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", escape); };
+  }, [open]);
+
+  const toggleValue = (optionValue: string) => {
+    const next = chosen.includes(optionValue) ? chosen.filter((entry) => entry !== optionValue) : [...chosen, optionValue];
+    onChange(next.join(","));
+  };
+
+  // A saved view or a pasted address may hold a value the summary no longer
+  // lists, such as a country outside the top twenty-five. It stays checkable
+  // rather than silently disappearing from the panel.
+  const allOptions = useMemo(() => {
+    const known = new Set(options.map(([optionValue]) => optionValue));
+    return [...options, ...chosen.filter((entry) => !known.has(entry)).map((entry) => [entry, entry] as [string, string])];
+  }, [options, chosen]);
+
+  const labelFor = (optionValue: string) => allOptions.find(([entry]) => entry === optionValue)?.[1] || optionValue;
+  const summary = chosen.length === 0 ? placeholder
+    : chosen.length === 1 ? labelFor(chosen[0])
+      : `${chosen.length} selected`;
+  const visible = term.trim()
+    ? allOptions.filter(([optionValue, optionLabel]) => `${optionValue} ${optionLabel}`.toLowerCase().includes(term.trim().toLowerCase()))
+    : allOptions;
+
+  return (
+    <div ref={boxRef} className="relative block">
+      <span className="mb-1.5 block text-xs font-semibold text-slate-600">{label}</span>
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        aria-expanded={open}
+        className={`flex h-10 w-full items-center justify-between gap-2 rounded-xl border bg-white px-3 text-left text-sm outline-none ${chosen.length ? "border-[#0A4FE8] text-[#07133B]" : "border-slate-200 text-slate-500"}`}
+      >
+        <span className="truncate">{summary}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {chosen.length > 1 && (
+        <p className="mt-1 truncate text-[11px] text-slate-500">{chosen.map(labelFor).join(", ")}</p>
+      )}
+      {open && (
+        <div className="layer-popover absolute left-0 right-0 mt-1 max-h-72 overflow-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+          {searchable && (
+            <input
+              value={term}
+              onChange={(event) => setTerm(event.target.value)}
+              placeholder={`Search ${label.toLowerCase()}`}
+              className="mb-2 h-9 w-full rounded-lg border border-slate-200 px-2.5 text-sm outline-none focus:border-[#0A4FE8]"
+            />
+          )}
+          {visible.length === 0 && <p className="px-2 py-3 text-sm text-slate-500">Nothing matches that.</p>}
+          {visible.map(([optionValue, optionLabel]) => (
+            <label key={optionValue} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-[#07133B] hover:bg-slate-50">
+              <input
+                type="checkbox"
+                checked={chosen.includes(optionValue)}
+                onChange={() => toggleValue(optionValue)}
+                className="h-4 w-4 rounded border-slate-300 text-[#0A4FE8] focus:ring-[#0A4FE8]"
+              />
+              <span className="truncate">{optionLabel}</span>
+            </label>
+          ))}
+          {chosen.length > 0 && (
+            <button type="button" onClick={() => onChange("")} className="mt-1 w-full rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-slate-500 hover:bg-slate-50 hover:text-[#0A4FE8]">
+              Clear {label.toLowerCase()}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
