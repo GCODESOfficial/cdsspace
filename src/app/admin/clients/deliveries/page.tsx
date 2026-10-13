@@ -5,6 +5,8 @@ import Link from "next/link";
 import {
   Archive,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CircleAlert,
   ExternalLink,
   FileText,
@@ -41,6 +43,22 @@ import { absolutePublicUrl } from "@/lib/public-site";
 import { publicDeliveryPath } from "@/lib/delivery-links";
 import { appConfirm } from "@/lib/app-notify";
 
+type DeliveryCategory = "brand" | "custom" | "subscription";
+type DeliveryGroup = { key: string; label: string | null; deliveries: Delivery[] };
+type ClientDeliveries = { key: string; name: string; deliveries: Delivery[]; months: DeliveryGroup[] };
+
+const DELIVERY_CATEGORIES: Array<{ key: DeliveryCategory; label: string; hint: string }> = [
+  { key: "brand", label: "Brand identity", hint: "Brand identity handovers" },
+  { key: "custom", label: "Custom delivery", hint: "One-off design work outside a subscription" },
+  { key: "subscription", label: "Design subscriptions", hint: "Subscription designs, grouped by client and month" },
+];
+
+/** Which of the three kinds of work a delivery is. */
+function deliveryCategory(delivery: Delivery): DeliveryCategory {
+  if (delivery.from_subscription) return "subscription";
+  return delivery.delivery_type === "brand_identity" ? "brand" : "custom";
+}
+
 interface Delivery {
   id: string;
   delivery_type: "brand_identity" | "design";
@@ -70,6 +88,8 @@ interface Delivery {
   cover_version: string | null;
   folder_id?: string | null;
   folder_title?: string | null;
+  folder_period?: string | null;
+  from_subscription?: boolean;
   current_version?: number;
   published_version?: number;
   source_design_request_id?: string | null;
@@ -175,6 +195,11 @@ export default function ClientDeliveriesPage() {
   const [projectSaving, setProjectSaving] = useState(false);
   const [deliveryRecipients, setDeliveryRecipients] = useState<Record<string, string>>({});
 
+  // The handover form is long, so it stays folded away until it is wanted and
+  // the list of deliveries is what the page opens on. Anything that loads work
+  // into the form opens it, so an edit is never typed into a hidden panel.
+  const [formOpen, setFormOpen] = useState(false);
+
   const formSectionRef = useRef<HTMLDivElement | null>(null);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
   const chatContextAppliedRef = useRef(false);
@@ -234,6 +259,7 @@ export default function ClientDeliveriesPage() {
     setExtraRecipients([]);
     setNewProjectClient(reference);
     setNotice({ tone: "ok", text: `${clientName(client)} is selected. Add the finished work and send when it is ready.` });
+    setFormOpen(true);
     window.setTimeout(() => formSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
   }, [data]);
 
@@ -304,26 +330,45 @@ export default function ClientDeliveriesPage() {
     [data?.deliveries],
   );
 
-  // History reads as threads: a client's month (or order) folder holds its
-  // deliveries together; anything not in a folder stands on its own.
-  const historyGroups = useMemo(() => {
-    const groups: Array<{ key: string; label: string | null; deliveries: Delivery[] }> = [];
-    const byFolder = new Map<string, { key: string; label: string | null; deliveries: Delivery[] }>();
-    for (const delivery of historyDeliveries) {
-      if (delivery.folder_id) {
+  // History is sorted into three kinds of work. Subscription designs are
+  // gathered per client, then per month; the rest read as threads, with an
+  // order's folder holding its deliveries together.
+  const [historyTab, setHistoryTab] = useState<"all" | DeliveryCategory>("all");
+  const historyCategories = useMemo(() => {
+    const folderGroups = (deliveries: Delivery[], label: (delivery: Delivery) => string | null) => {
+      const groups: DeliveryGroup[] = [];
+      const byFolder = new Map<string, DeliveryGroup>();
+      for (const delivery of deliveries) {
+        if (!delivery.folder_id) { groups.push({ key: delivery.id, label: null, deliveries: [delivery] }); continue; }
         let group = byFolder.get(delivery.folder_id);
         if (!group) {
-          group = { key: delivery.folder_id, label: [delivery.client_name, delivery.folder_title].filter(Boolean).join(" · "), deliveries: [] };
+          group = { key: delivery.folder_id, label: label(delivery), deliveries: [] };
           byFolder.set(delivery.folder_id, group);
           groups.push(group);
         }
         group.deliveries.push(delivery);
-      } else {
-        groups.push({ key: delivery.id, label: null, deliveries: [delivery] });
       }
-    }
-    return groups;
+      return groups;
+    };
+
+    return DELIVERY_CATEGORIES.map((category) => {
+      const deliveries = historyDeliveries.filter((delivery) => deliveryCategory(delivery) === category.key);
+      if (category.key !== "subscription") {
+        return { ...category, count: deliveries.length, groups: folderGroups(deliveries, (delivery) => [delivery.client_name, delivery.folder_title].filter(Boolean).join(" · ")), clients: [] as ClientDeliveries[] };
+      }
+      const byClient = new Map<string, ClientDeliveries>();
+      for (const delivery of deliveries) {
+        const key = delivery.client_user_id || delivery.manual_client_id || delivery.client_name || "unassigned";
+        if (!byClient.has(key)) byClient.set(key, { key, name: delivery.client_name || "No client yet", deliveries: [], months: [] });
+        byClient.get(key)!.deliveries.push(delivery);
+      }
+      const clients = Array.from(byClient.values())
+        .map((client) => ({ ...client, months: folderGroups(client.deliveries, (delivery) => delivery.folder_title || null) }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      return { ...category, count: deliveries.length, groups: [] as DeliveryGroup[], clients };
+    });
   }, [historyDeliveries]);
+  const visibleCategories = historyCategories.filter((category) => (historyTab === "all" ? category.count > 0 : category.key === historyTab));
   const [threadFor, setThreadFor] = useState<Delivery | null>(null);
 
   const archivedDeliveries = useMemo(
@@ -361,6 +406,7 @@ export default function ClientDeliveriesPage() {
     setRemovedFileIds([]);
     clearSelectedCover();
     setNotice({ tone: "ok", text: `Continuing "${delivery.title}". Add anything missing, then save the draft again or send it.` });
+    setFormOpen(true);
     formSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -378,6 +424,7 @@ export default function ClientDeliveriesPage() {
     setRemovedFileIds([]);
     clearSelectedCover();
     setNotice({ tone: "ok", text: `Editing “${delivery.title}”. The recipient and delivery type remain locked to preserve the handover record.` });
+    setFormOpen(true);
     formSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -707,6 +754,88 @@ export default function ClientDeliveriesPage() {
     ? `/api/admin/clients/deliveries/${editingDelivery.id}/cover?v=${editingDelivery.cover_version}`
     : "");
 
+  const renderDelivery = (delivery: Delivery) => (
+    <article key={delivery.id} className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 flex-1">
+          {delivery.cover_version && (
+            <div className="mb-4 aspect-[1200/630] w-full max-w-[240px] overflow-hidden rounded-xl border border-gray-200 bg-[#F8FAFD]">
+              <img
+                src={`/api/admin/clients/deliveries/${delivery.id}/cover?v=${delivery.cover_version}`}
+                alt={`${delivery.title} cover`}
+                loading="lazy"
+                className="h-full w-full object-cover"
+              />
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusStyles[delivery.status] || statusStyles.draft}`}>{deliveryStatusLabel(delivery.status)}</span>
+            <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[10px] font-semibold text-violet-700">{DELIVERY_CATEGORIES.find((category) => category.key === deliveryCategory(delivery))?.label}</span>
+            {delivery.delivery_group_id && <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-[#0A4FE8]"><Users className="h-3 w-3" /> Multi-client</span>}
+            {delivery.order_code && delivery.source_design_request_id && <Link href={`/admin/orders/${delivery.source_design_request_id}`} className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-200">{delivery.order_code}</Link>}
+            {(delivery.current_version || 1) > 1 && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">Version {delivery.current_version}</span>}
+            {delivery.status === "revision_requested"
+              ? <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">Changes requested</span>
+              : delivery.last_client_review === "approval" ? <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">Approved by client</span> : null}
+            {(delivery.client_comment_count || 0) > 0 && <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-[#0A4FE8]">{delivery.client_comment_count} client comment{delivery.client_comment_count === 1 ? "" : "s"}</span>}
+          </div>
+          <h3 className="mt-3 text-lg font-bold text-[#07133B]">{delivery.title}</h3>
+          {delivery.description && <p className="mt-1 max-w-3xl text-sm leading-relaxed text-gray-500">{delivery.description}</p>}
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-500">
+            <span className="inline-flex items-center gap-1.5"><UserRoundCheck className="h-3.5 w-3.5" /> {delivery.client_name || "No client yet"}</span>
+            {delivery.project_name && <span className="inline-flex items-center gap-1.5"><FolderKanban className="h-3.5 w-3.5" /> {delivery.project_name}</span>}
+            <span className="inline-flex items-center gap-1.5"><FileText className="h-3.5 w-3.5" /> {delivery.file_count} file{delivery.file_count === 1 ? "" : "s"}</span>
+            {delivery.external_url && <a href={delivery.external_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-[#0A4FE8]"><Link2 className="h-3.5 w-3.5" /> Google link</a>}
+          </div>
+          {delivery.file_names?.length > 0 && <p className="mt-2 line-clamp-1 text-[11px] text-gray-400">{delivery.file_names.join(" · ")}</p>}
+        </div>
+        {delivery.status === "published" || delivery.status === "awaiting_account" || (delivery.status === "revision_requested" && (delivery.published_version || 0) > 0) ? (
+          <div className="flex max-w-xl flex-wrap items-center justify-end gap-2">
+            {delivery.status !== "awaiting_account" && (
+              <button type="button" onClick={() => setThreadFor(delivery)} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#0A4FE8] px-3 py-2 text-xs font-bold text-white">
+                <MessageSquare className="h-4 w-4" /> Thread and new version
+              </button>
+            )}
+            {delivery.status === "revision_requested" ? (
+              <div className="inline-flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800"><CircleAlert className="h-4 w-4" /> Waiting on the next version</div>
+            ) : delivery.status === "published" ? (
+              <div className="inline-flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Available in the client account</div>
+            ) : (
+              <Link href="/admin/clients/list" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"><CircleAlert className="h-4 w-4" /> Invite or merge client account</Link>
+            )}
+            {data?.capabilities.editPublished && (
+              <button type="button" onClick={() => startEditingPublished(delivery)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-blue-100 bg-white px-3 py-2 text-xs font-bold text-[#0A4FE8] hover:bg-blue-50">
+                <Pencil className="h-4 w-4" /> Edit
+              </button>
+            )}
+            {data?.capabilities.archive && (
+              <button type="button" disabled={changingArchiveId === delivery.id} onClick={() => void changeArchiveState(delivery, "archive")} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+                {changingArchiveId === delivery.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />} Archive
+              </button>
+            )}
+            <Link href={absolutePublicUrl(publicDeliveryPath(delivery.title, delivery.public_token))} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-blue-100 bg-white px-3 py-2 text-xs font-bold text-[#0A4FE8] hover:bg-blue-50">
+              <ExternalLink className="h-4 w-4" /> Public view
+            </Link>
+            <UniversalShareButton
+              title={delivery.title}
+              text={`View ${delivery.title}, a completed delivery from CDS Space.`}
+              url={publicDeliveryPath(delivery.title, delivery.public_token)}
+              clientTarget={delivery.client_user_id ? { id: delivery.client_user_id, name: delivery.client_name || "Client" } : null}
+            />
+          </div>
+        ) : (
+          <div className="flex w-full max-w-md gap-2 rounded-xl border border-blue-100 bg-blue-50/50 p-3 lg:w-[390px]">
+            <select value={deliveryRecipients[delivery.id] || ""} onChange={(event) => setDeliveryRecipients((current) => ({ ...current, [delivery.id]: event.target.value }))} className="h-10 min-w-0 flex-1 rounded-lg border border-blue-100 bg-white px-2 text-xs outline-none">
+              <option value="">Choose receiving client</option>
+              {(data?.clients || []).map((client) => <option key={client.id} value={clientReference(client)}>{clientName(client)}</option>)}
+            </select>
+            {data?.capabilities.send && <button type="button" disabled={sendingExisting || !deliveryRecipients[delivery.id]} onClick={() => void sendExistingDelivery(delivery)} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#0A4FE8] px-3 text-xs font-bold text-white disabled:opacity-50"><Send className="h-3.5 w-3.5" /> {delivery.status === "submitted" ? "Approve and deliver" : "Send"}</button>}
+          </div>
+        )}
+      </div>
+    </article>
+  );
+
   return (
     <main className="mx-auto w-full max-w-[1500px] p-4 sm:p-6 lg:p-8">
       <header className="mb-7 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -732,20 +861,27 @@ export default function ClientDeliveriesPage() {
 
       {(data?.capabilities.create || data?.capabilities.send) && (
         <section ref={formSectionRef} className="mb-7 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="grid h-11 w-11 place-items-center rounded-xl bg-blue-50 text-[#0A4FE8]"><Send className="h-5 w-5" /></div>
-              <div>
+          <div className={`flex items-center justify-between gap-3 ${formOpen ? "mb-5" : ""}`}>
+            <button
+              type="button"
+              onClick={() => setFormOpen((open) => !open)}
+              aria-expanded={formOpen}
+              className="flex min-w-0 flex-1 items-center gap-3 text-left"
+            >
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0A4FE8]"><Send className="h-5 w-5" /></div>
+              <div className="min-w-0">
                 <h2 className="font-bold text-[#07133B]">{editingPublished ? "Edit an existing delivery" : draftId ? "Continue a saved draft" : "Send a finished delivery"}</h2>
-                <p className="text-xs text-gray-500">{editingPublished ? "Update its handover details or append files without replacing the audit record or public link." : "Choose the client first, then attach all final deliverables in one handover."}</p>
+                <p className="truncate text-xs text-gray-500">{editingPublished ? "Update its handover details or append files without replacing the audit record or public link." : formOpen ? "Choose the client first, then attach all final deliverables in one handover." : "Open the handover form to send finished work to a client."}</p>
               </div>
-            </div>
+              <span className="ml-auto shrink-0 text-gray-400">{formOpen ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}</span>
+            </button>
             {draftId && (
-              <button type="button" onClick={resetForm} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-500 hover:bg-gray-50">
+              <button type="button" onClick={resetForm} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-500 hover:bg-gray-50">
                 <RotateCcw className="h-3.5 w-3.5" /> Close editor
               </button>
             )}
           </div>
+          {formOpen && (<>
           {draftId && (
             <div className="mb-4 flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50/60 px-3 py-2.5 text-xs text-[#0A4FE8]">
               <Pencil className="h-3.5 w-3.5 shrink-0" />
@@ -912,6 +1048,7 @@ export default function ClientDeliveriesPage() {
               <span className="text-xs text-gray-400">{editingPublished ? "The client sees the update immediately; the original handover record and public link remain intact." : "Save your progress and come back to it later."}</span>
             </div>
           </div>
+          </>)}
         </section>
       )}
 
@@ -951,96 +1088,64 @@ export default function ClientDeliveriesPage() {
 
       <section>
         <div className="mb-4 flex items-center justify-between"><h2 className="text-base font-bold text-[#07133B]">Delivery history</h2><span className="text-xs text-gray-400">{historyDeliveries.length} records</span></div>
+        {historyDeliveries.length > 0 && (
+          <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="Delivery category">
+            {[{ key: "all" as const, label: "All", count: historyDeliveries.length }, ...historyCategories].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={historyTab === tab.key}
+                onClick={() => setHistoryTab(tab.key)}
+                className={`inline-flex min-h-9 items-center gap-2 rounded-xl px-3.5 text-xs font-semibold ${historyTab === tab.key ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-blue-200"}`}
+              >
+                {tab.label}
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${historyTab === tab.key ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"}`}>{tab.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {loading ? (
           <div className="grid min-h-52 place-items-center rounded-2xl border border-gray-100 bg-white"><Loader2 className="h-6 w-6 animate-spin text-[#0A4FE8]" /></div>
         ) : historyDeliveries.length === 0 ? (
           <div className="grid min-h-52 place-items-center rounded-2xl border border-gray-100 bg-white px-6 text-center"><div><FolderKanban className="mx-auto mb-3 h-9 w-9 text-blue-200" /><p className="font-semibold text-[#07133B]">No client handovers yet</p><p className="mt-1 text-sm text-gray-500">Send the first finished project files above.</p></div></div>
         ) : (
-          <div className="space-y-4">
-            {historyGroups.map((group) => (
-              <div key={group.key} className={group.label ? "space-y-3 rounded-2xl border border-blue-100 bg-blue-50/30 p-3" : undefined}>
-                {group.label && <p className="flex items-center gap-2 px-1 text-sm font-semibold text-[#07133B]"><FolderKanban className="h-4 w-4 text-[#0A4FE8]" /> {group.label} <span className="font-normal text-gray-400">· {group.deliveries.length} deliver{group.deliveries.length === 1 ? "y" : "ies"}</span></p>}
-            {group.deliveries.map((delivery) => (
-              <article key={delivery.id} className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                  <div className="min-w-0 flex-1">
-                    {delivery.cover_version && (
-                      <div className="mb-4 aspect-[1200/630] w-full max-w-[240px] overflow-hidden rounded-xl border border-gray-200 bg-[#F8FAFD]">
-                        <img
-                          src={`/api/admin/clients/deliveries/${delivery.id}/cover?v=${delivery.cover_version}`}
-                          alt={`${delivery.title} cover`}
-                          loading="lazy"
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-                    )}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusStyles[delivery.status] || statusStyles.draft}`}>{deliveryStatusLabel(delivery.status)}</span>
-                      <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[10px] font-semibold text-violet-700">{delivery.delivery_type === "brand_identity" ? "Brand identity" : "Design"}</span>
-                      {delivery.delivery_group_id && <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-[#0A4FE8]"><Users className="h-3 w-3" /> Multi-client</span>}
-                      {delivery.order_code && delivery.source_design_request_id && <Link href={`/admin/orders/${delivery.source_design_request_id}`} className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-200">{delivery.order_code}</Link>}
-                      {(delivery.current_version || 1) > 1 && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">Version {delivery.current_version}</span>}
-                      {delivery.status === "revision_requested"
-                        ? <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">Changes requested</span>
-                        : delivery.last_client_review === "approval" ? <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">Approved by client</span> : null}
-                      {(delivery.client_comment_count || 0) > 0 && <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-[#0A4FE8]">{delivery.client_comment_count} client comment{delivery.client_comment_count === 1 ? "" : "s"}</span>}
-                    </div>
-                    <h3 className="mt-3 text-lg font-bold text-[#07133B]">{delivery.title}</h3>
-                    {delivery.description && <p className="mt-1 max-w-3xl text-sm leading-relaxed text-gray-500">{delivery.description}</p>}
-                    <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-500">
-                      <span className="inline-flex items-center gap-1.5"><UserRoundCheck className="h-3.5 w-3.5" /> {delivery.client_name || "No client yet"}</span>
-                      {delivery.project_name && <span className="inline-flex items-center gap-1.5"><FolderKanban className="h-3.5 w-3.5" /> {delivery.project_name}</span>}
-                      <span className="inline-flex items-center gap-1.5"><FileText className="h-3.5 w-3.5" /> {delivery.file_count} file{delivery.file_count === 1 ? "" : "s"}</span>
-                      {delivery.external_url && <a href={delivery.external_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-[#0A4FE8]"><Link2 className="h-3.5 w-3.5" /> Google link</a>}
-                    </div>
-                    {delivery.file_names?.length > 0 && <p className="mt-2 line-clamp-1 text-[11px] text-gray-400">{delivery.file_names.join(" · ")}</p>}
-                  </div>
-                  {delivery.status === "published" || delivery.status === "awaiting_account" || (delivery.status === "revision_requested" && (delivery.published_version || 0) > 0) ? (
-                    <div className="flex max-w-xl flex-wrap items-center justify-end gap-2">
-                      {delivery.status !== "awaiting_account" && (
-                        <button type="button" onClick={() => setThreadFor(delivery)} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#0A4FE8] px-3 py-2 text-xs font-bold text-white">
-                          <MessageSquare className="h-4 w-4" /> Thread and new version
-                        </button>
-                      )}
-                      {delivery.status === "revision_requested" ? (
-                        <div className="inline-flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800"><CircleAlert className="h-4 w-4" /> Waiting on the next version</div>
-                      ) : delivery.status === "published" ? (
-                        <div className="inline-flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Available in the client account</div>
-                      ) : (
-                        <Link href="/admin/clients/list" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"><CircleAlert className="h-4 w-4" /> Invite or merge client account</Link>
-                      )}
-                      {data?.capabilities.editPublished && (
-                        <button type="button" onClick={() => startEditingPublished(delivery)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-blue-100 bg-white px-3 py-2 text-xs font-bold text-[#0A4FE8] hover:bg-blue-50">
-                          <Pencil className="h-4 w-4" /> Edit
-                        </button>
-                      )}
-                      {data?.capabilities.archive && (
-                        <button type="button" disabled={changingArchiveId === delivery.id} onClick={() => void changeArchiveState(delivery, "archive")} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
-                          {changingArchiveId === delivery.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />} Archive
-                        </button>
-                      )}
-                      <Link href={absolutePublicUrl(publicDeliveryPath(delivery.title, delivery.public_token))} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-blue-100 bg-white px-3 py-2 text-xs font-bold text-[#0A4FE8] hover:bg-blue-50">
-                        <ExternalLink className="h-4 w-4" /> Public view
-                      </Link>
-                      <UniversalShareButton
-                        title={delivery.title}
-                        text={`View ${delivery.title}, a completed delivery from CDS Space.`}
-                        url={publicDeliveryPath(delivery.title, delivery.public_token)}
-                        clientTarget={delivery.client_user_id ? { id: delivery.client_user_id, name: delivery.client_name || "Client" } : null}
-                      />
-                    </div>
-                  ) : (
-                    <div className="flex w-full max-w-md gap-2 rounded-xl border border-blue-100 bg-blue-50/50 p-3 lg:w-[390px]">
-                      <select value={deliveryRecipients[delivery.id] || ""} onChange={(event) => setDeliveryRecipients((current) => ({ ...current, [delivery.id]: event.target.value }))} className="h-10 min-w-0 flex-1 rounded-lg border border-blue-100 bg-white px-2 text-xs outline-none">
-                        <option value="">Choose receiving client</option>
-                        {(data?.clients || []).map((client) => <option key={client.id} value={clientReference(client)}>{clientName(client)}</option>)}
-                      </select>
-                      {data?.capabilities.send && <button type="button" disabled={sendingExisting || !deliveryRecipients[delivery.id]} onClick={() => void sendExistingDelivery(delivery)} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#0A4FE8] px-3 text-xs font-bold text-white disabled:opacity-50"><Send className="h-3.5 w-3.5" /> {delivery.status === "submitted" ? "Approve and deliver" : "Send"}</button>}
-                    </div>
-                  )}
+          <div className="space-y-8">
+            {visibleCategories.length === 0 && (
+              <p className="rounded-2xl border border-gray-100 bg-white px-6 py-10 text-center text-sm text-gray-500">No deliveries in this category yet.</p>
+            )}
+            {visibleCategories.map((category) => (
+              <div key={category.key}>
+                <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <h3 className="text-sm font-bold text-[#07133B]">{category.label}</h3>
+                  <span className="text-xs text-gray-400">{category.count} deliver{category.count === 1 ? "y" : "ies"} · {category.hint}</span>
                 </div>
-              </article>
-            ))}
+                <div className="space-y-4">
+                  {category.groups.map((group) => (
+                    <div key={group.key} className={group.label ? "space-y-3 rounded-2xl border border-blue-100 bg-blue-50/30 p-3" : undefined}>
+                      {group.label && <p className="flex items-center gap-2 px-1 text-sm font-semibold text-[#07133B]"><FolderKanban className="h-4 w-4 text-[#0A4FE8]" /> {group.label} <span className="font-normal text-gray-400">· {group.deliveries.length} deliver{group.deliveries.length === 1 ? "y" : "ies"}</span></p>}
+                      {group.deliveries.map(renderDelivery)}
+                    </div>
+                  ))}
+                  {category.clients.map((client) => (
+                    <details key={client.key} open className="group rounded-2xl border border-blue-100 bg-blue-50/30">
+                      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold text-[#07133B] [&::-webkit-details-marker]:hidden">
+                        <UserRoundCheck className="h-4 w-4 shrink-0 text-[#0A4FE8]" />
+                        <span className="min-w-0 truncate">{client.name}</span>
+                        <span className="shrink-0 font-normal text-gray-400">· {client.deliveries.length} design{client.deliveries.length === 1 ? "" : "s"}</span>
+                        <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-gray-400 transition-transform group-open:rotate-180" />
+                      </summary>
+                      <div className="space-y-4 px-3 pb-3">
+                        {client.months.map((month) => (
+                          <div key={month.key} className="space-y-3">
+                            <p className="flex items-center gap-2 px-1 text-xs font-semibold text-slate-600"><FolderKanban className="h-3.5 w-3.5 text-[#0A4FE8]" /> {month.label || "Not in a month folder"} <span className="font-normal text-gray-400">· {month.deliveries.length} design{month.deliveries.length === 1 ? "" : "s"}</span></p>
+                            {month.deliveries.map(renderDelivery)}
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  ))}
+                </div>
               </div>
             ))}
           </div>
