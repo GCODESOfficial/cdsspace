@@ -24,7 +24,7 @@ const teamMembers: TeamMember[] = [
   },
   {
     name: "Lucy Monday",
-    position: "Product Manager",
+    position: "General Manager",
     image: "/about/lucy.png",
   },
   {
@@ -34,7 +34,7 @@ const teamMembers: TeamMember[] = [
   },
   {
     name: "Godsgift  Etuk",
-    position: "Web/Blockchain Developer",
+    position: "Chief Strategist/CTO",
     image: "/about/placeholder.png",
   },
 ]

@@ -45,7 +45,7 @@ const teamMembers: TeamMember[] = [
     },
     {
         name: "Godsgift Etuk",
-        role: "CTO/Chief Strategist",
+        role: "Chief Strategist/CTO",
         description: "Godsgift sets the technology vision and long-term strategy for CDS Space. Shapes how we build and scale, aligning every product decision with our growth goals.",
         image: "/optimized/about/godsgift-etuk.svg",
         socials: { x: "https://x.com/GCODES_official" },
