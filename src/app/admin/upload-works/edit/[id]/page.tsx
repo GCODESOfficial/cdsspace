@@ -5,7 +5,7 @@
 
 import type React from "react"
 
-import { useState, useEffect, type FormEvent } from "react"
+import { useState, useEffect, useMemo, type FormEvent } from "react"
 import { useRouter, useParams } from "next/navigation"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -13,12 +13,16 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { EnhancedEditor, type ImageType } from "@/components/enhanced-editor"
-import { Loader2 } from "lucide-react"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { Loader2, ImageIcon, Maximize2, Share2, X as XIcon } from "lucide-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "sonner"
 import { supabase } from "@/lib/supabase"
 import { CATEGORIES } from "@/lib/constants"
+import {
+  WorkDetailPreview,
+  useHeroUrl,
+  type WorkPreviewImage,
+} from "@/components/marketing/WorkDetailPreview"
 
 export default function EditWorkPage() {
   const router = useRouter()
@@ -39,7 +43,6 @@ export default function EditWorkPage() {
   const [originalImages, setOriginalImages] = useState<ImageType[]>([])
   const [workId, setWorkId] = useState<string | number | null>(null)
 
-  const [isModalOpen, setIsModalOpen] = useState<boolean>(false)
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false)
   const [loading, setLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
@@ -187,12 +190,6 @@ export default function EditWorkPage() {
     return true
   }
 
-  const handlePrepareSubmit = () => {
-    if (validateForm()) {
-      setIsModalOpen(true)
-    }
-  }
-
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (validateForm()) {
@@ -202,6 +199,8 @@ export default function EditWorkPage() {
   
 
   const handleFinalSubmit = async () => {
+    if (!validateForm()) return
+
     if (!coverImage && !originalCoverImage) {
       toast.error("Cover image is required")
       return
@@ -260,7 +259,6 @@ export default function EditWorkPage() {
       if (!res.ok || !data?.ok) throw new Error(data?.error || "Please try again.")
 
       toast.success("Work updated successfully")
-      setIsModalOpen(false)
       router.push("/admin")
     } catch (error: any) {
       console.error("Error updating work:", error)
@@ -293,6 +291,33 @@ export default function EditWorkPage() {
     }
   }
 
+  // What the live project page would show, from the form as it stands. The same
+  // component renders both, so this is the page itself rather than a mock-up.
+  const previewImages: WorkPreviewImage[] = useMemo(
+    () =>
+      projectImages
+        .map((image, index) => ({
+          id: String(image.id ?? `new-${index}`),
+          url: image.preview || image.image_url || image.originalUrl || "",
+        }))
+        .filter((image) => image.url),
+    [projectImages],
+  )
+  const previewCover = coverImagePreview || originalCoverImage || null
+  const [heroUrl, setHeroUrl] = useHeroUrl(previewImages, previewCover)
+  const previewWork = useMemo(
+    () => ({
+      title: title || null,
+      description: description || null,
+      category: category || null,
+      industry: industry || null,
+      project_scope: projectScope || null,
+      deliverables: deliverables || null,
+      timeline: timeline || null,
+    }),
+    [title, description, category, industry, projectScope, deliverables, timeline],
+  )
+
   if (loading) {
     return (
       <div className="min-h-screen bg-white text-black p-6 flex items-center justify-center">
@@ -318,16 +343,84 @@ export default function EditWorkPage() {
   }
 
   return (
-    <div className="min-h-screen bg-white text-black p-6 pt-10">
-      <div className="max-w-6xl mx-auto">
-        <div className="flex justify-between items-center">
-          <h1 className="text-3xl font-bold">Edit Work</h1>
-          <Button variant="outline" className="hover:bg-blue-50 cursor-pointer" onClick={() => router.push("/admin")}>
-            Cancel
-          </Button>
+    <div className="min-h-screen bg-slate-50 text-black">
+      <div className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-8">
+          <div className="min-w-0">
+            <h1 className="truncate text-lg font-semibold text-[#07133B]">{title || "Edit work"}</h1>
+            <p className="text-xs text-slate-500">Changes show in the preview as you type. Nothing is published until you save.</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" className="hover:bg-blue-50 cursor-pointer" onClick={() => router.push("/admin")}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleFinalSubmit}
+              disabled={isSubmitting}
+              className="rounded-lg bg-[#0A4FE8] text-white hover:bg-[#083FC0]"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving
+                </>
+              ) : (
+                "Save changes"
+              )}
+            </Button>
+          </div>
         </div>
+      </div>
 
-        <form onSubmit={handleSubmit} className="space-y-20 mt-24">
+      <div className="mx-auto grid max-w-[1600px] gap-6 px-5 py-6 sm:px-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,760px)]">
+        <div className="min-w-0">
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <Card>
+            <CardContent className="space-y-3 p-6">
+              <div>
+                <Label htmlFor="coverImage" className="mb-2 text-lg">Cover image</Label>
+                <p className="mb-3 text-xs leading-snug text-gray-500">
+                  <span className="font-semibold text-gray-700">Recommended: 1200 x 1500 px</span> (4:5 portrait).
+                  Keep the subject centred: the card is about 397x496 px on the home page and 443x504 px on the Work
+                  page, so edges may crop slightly. JPG, PNG, or WebP, under 2 MB.
+                </p>
+                <div className="flex flex-wrap items-start gap-4">
+                  <div className="relative h-[150px] w-[120px] shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+                    {previewCover ? (
+                      <img src={previewCover} alt="Cover" className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="grid h-full w-full place-items-center text-slate-300">
+                        <ImageIcon className="h-7 w-7" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-[240px] flex-1 space-y-2">
+                    <Input id="coverImage" type="file" accept="image/*" onChange={handleCoverImageChange} />
+                    <p className="text-xs text-slate-500">
+                      {coverImage
+                        ? "New cover selected. It replaces the old one when you save."
+                        : previewCover
+                          ? "This is the cover currently published."
+                          : "No cover yet. One is required before you can save."}
+                    </p>
+                    {coverImage && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCoverImage(null)
+                          setCoverImagePreview("")
+                        }}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#0A4FE8]"
+                      >
+                        <XIcon className="h-3.5 w-3.5" /> Undo, keep the published cover
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
           <Card>
             <CardContent className="p-6 space-y-4">
               <div>
@@ -431,51 +524,54 @@ export default function EditWorkPage() {
             </CardContent>
           </Card>
 
-          <div className="flex justify-end">
-            <Button type="button" onClick={handlePrepareSubmit} className="rounded-lg bg-[#0A4FE8] cursor-pointer text-white ">
-              Save Changes
-            </Button>
-          </div>
         </form>
+        </div>
 
-        <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-          <DialogContent className="bg-white text-black border-gray-300">
-            <DialogHeader>
-              <DialogTitle>Finalize Update</DialogTitle>
-            </DialogHeader>
-
-            <div className="space-y-4 py-6">
-              <div>
-                <Label htmlFor="coverImage" className="text-lg mb-2">Cover Image</Label>
-                <p className="text-xs text-gray-500 leading-snug mb-3">
-                  <span className="font-semibold text-gray-700">Recommended: 1200 × 1500 px</span> (4:5 portrait).
-                  Keep the subject centered - the card is ~397×496 px on the home page and ~443×504 px on the Work page, so edges may crop slightly. JPG, PNG, or WebP, under 2 MB.
-                </p>
-                <Input id="coverImage" type="file" accept="image/*" onChange={handleCoverImageChange} />
-                {(coverImagePreview || originalCoverImage) && (
-                  <div className="mt-2 relative aspect-video rounded-md overflow-hidden">
-                    <img
-                      src={coverImagePreview || originalCoverImage}
-                      alt="Cover preview"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                )}
+        {/* Live preview: the project page as a visitor will see it. */}
+        <aside className="min-w-0">
+          <div className="xl:sticky xl:top-[86px]">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <p className="text-xs font-semibold uppercase text-slate-400">Live preview</p>
+              <p className="text-[11px] text-slate-400">
+                {heroUrl ? "Hero chosen the way the live page chooses it" : "Add an image to set the hero"}
+              </p>
+            </div>
+            <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+              {/* The public overlay's own header, so the preview is complete. */}
+              <header className="flex items-center justify-between gap-3 border-b border-gray-100 bg-white/95 px-5 py-4 md:px-10">
+                <div className="flex min-w-0 items-center gap-3">
+                  <h2 className="truncate text-[18px] font-semibold tracking-tight text-[#040B37] md:text-[22px]">
+                    {title || "Untitled project"}
+                  </h2>
+                  {category && (
+                    <span className="hidden shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-700 sm:inline-block">
+                      Completed
+                    </span>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-2 text-gray-400">
+                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm font-medium">
+                    <Maximize2 className="h-4 w-4" />
+                    <span className="hidden sm:inline">Expand</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm font-medium">
+                    <Share2 className="h-4 w-4" />
+                    <span className="hidden sm:inline">Share</span>
+                  </span>
+                </div>
+              </header>
+              <div className="max-h-[calc(100vh-180px)] overflow-y-auto">
+                <WorkDetailPreview
+                  work={previewWork}
+                  images={previewImages}
+                  heroUrl={heroUrl}
+                  onHeroFailed={() => setHeroUrl(null)}
+                  emptyMessage="Add project images on the left and they appear here."
+                />
               </div>
             </div>
-
-            <DialogFooter>
-              <Button variant="outline" className="hover:bg-blue-50 cursor-pointer" onClick={() => setIsModalOpen(false)} disabled={isSubmitting}>
-                Cancel
-              </Button>
-              <Button onClick={handleFinalSubmit} disabled={isSubmitting} className="rounded-lg bg-[#0A4FE8] cursor-pointer text-white ">
-                {isSubmitting ? "Updating..." : "Update Work"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-
-        
+          </div>
+        </aside>
       </div>
     </div>
   )

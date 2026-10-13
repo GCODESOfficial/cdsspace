@@ -4,12 +4,17 @@
 "use client"
 
 import type React from "react"
-import { useState, useEffect, type FormEvent } from "react"
+import { useState, useEffect, useMemo, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { EnhancedEditor, type ImageType } from "@/components/enhanced-editor"
 import { toast } from "sonner"
 import { CATEGORIES } from "@/lib/constants"
-import { Upload, ImagePlus, Loader2, X } from "lucide-react"
+import { Upload, ImagePlus, Loader2, X, Maximize2, Share2 } from "lucide-react"
+import {
+  WorkDetailPreview,
+  useHeroUrl,
+  type WorkPreviewImage,
+} from "@/components/marketing/WorkDetailPreview"
 
 export default function UploadWorkPage() {
   const router = useRouter()
@@ -23,7 +28,6 @@ export default function UploadWorkPage() {
   const [deliverables, setDeliverables] = useState("")
   const [timeline, setTimeline] = useState("")
   const [projectImages, setProjectImages] = useState<ImageType[]>([])
-  const [showModal, setShowModal] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleCoverImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -38,8 +42,6 @@ export default function UploadWorkPage() {
     return true
   }
 
-  const handleContinueToUpload = () => { if (validateForm()) setShowModal(true) }
-
   // Upload a single file through the server route (service-role storage, so it
   // is not blocked by browser RLS). Returns the public URL.
   const uploadViaServer = async (file: File, folder: "covers" | "works"): Promise<string> => {
@@ -53,6 +55,7 @@ export default function UploadWorkPage() {
   }
 
   const handleFinalSubmit = async () => {
+    if (!validateForm()) return
     if (!coverImage) { toast.error("Cover image is required"); return }
     if (!category) { toast.error("Please select a category"); return }
     const imagesToAdd = projectImages.filter((img) => img.file)
@@ -99,32 +102,100 @@ export default function UploadWorkPage() {
       if (!res.ok || !data?.ok) throw new Error(data?.error || "Please try again.")
 
       toast.success("Work uploaded successfully")
-      setShowModal(false)
       router.push("/admin")
     } catch (error: any) {
-      // Keep the modal open so the error is visible and the user can retry.
+      // Stay on the page so the error is visible and the user can retry.
       toast.error(`Error: ${error.message || "Please try again."}`)
     } finally {
       setIsSubmitting(false)
     }
   }
 
+  // What the live project page would show, from the form as it stands. The same
+  // component renders both, so this is the page itself rather than a mock-up.
+  const previewImages: WorkPreviewImage[] = useMemo(
+    () =>
+      projectImages
+        .map((image, index) => ({
+          id: String(image.id ?? `new-${index}`),
+          url: image.preview || image.image_url || image.originalUrl || "",
+        }))
+        .filter((image) => image.url),
+    [projectImages],
+  )
+  const [heroUrl, setHeroUrl] = useHeroUrl(previewImages, coverImagePreview || null)
+  const previewWork = useMemo(
+    () => ({
+      title: title || null,
+      description: description || null,
+      category: category || null,
+      industry: industry || null,
+      project_scope: projectScope || null,
+      deliverables: deliverables || null,
+      timeline: timeline || null,
+    }),
+    [title, description, category, industry, projectScope, deliverables, timeline],
+  )
+
   return (
-    <div className="p-8 max-w-[1000px]">
+    <div className="p-5 sm:p-8">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
-        <div>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <p className="text-[#0A4FE8] text-sm font-semibold">Portfolio</p>
-          <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">Upload New Work</h1>
+          <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">Upload new work</h1>
+          <p className="text-xs text-gray-500">The preview on the right is the project page as a visitor will see it.</p>
         </div>
-        <button onClick={() => router.push("/admin")} className="px-4 py-2 text-sm text-gray-500 hover:text-gray-700 border border-gray-200 rounded-xl hover:bg-gray-50 transition">
-          Cancel
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={() => router.push("/admin")} className="px-4 py-2 text-sm text-gray-500 hover:text-gray-700 border border-gray-200 rounded-xl hover:bg-gray-50 transition">
+            Cancel
+          </button>
+          <button type="button" onClick={handleFinalSubmit} disabled={isSubmitting}
+            className="flex items-center gap-2 px-5 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition disabled:opacity-50">
+            {isSubmitting ? <><Loader2 className="w-4 h-4 animate-spin" /> Uploading</> : <><Upload className="w-4 h-4" /> Publish work</>}
+          </button>
+        </div>
       </div>
 
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,760px)]">
       {/* Form */}
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-5">
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1.5">Cover image</label>
+            <p className="text-[11px] text-gray-500 leading-snug mb-2">
+              <span className="font-semibold text-gray-700">Recommended: 1200 x 1500 px</span> (4:5 portrait).
+              Keep the subject centred: the card is about 397x496 px on the home page and 443x504 px on the Work
+              page, so edges may crop slightly. JPG, PNG, or WebP, under 2 MB.
+            </p>
+            <div className="flex flex-wrap items-start gap-4">
+              <div className="relative h-[150px] w-[120px] shrink-0 overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
+                {coverImagePreview ? (
+                  <img src={coverImagePreview} alt="Cover" className="h-full w-full object-cover" />
+                ) : (
+                  <div className="grid h-full w-full place-items-center text-gray-300"><ImagePlus className="h-7 w-7" /></div>
+                )}
+              </div>
+              <div className="min-w-[240px] flex-1 space-y-2">
+                <input type="file" accept="image/*" onChange={handleCoverImageChange}
+                  className="text-sm text-gray-600 file:mr-3 file:py-1.5 file:px-4 file:rounded-lg file:border file:border-gray-200 file:text-sm file:font-medium file:bg-gray-50 file:text-gray-700 hover:file:bg-gray-100 file:cursor-pointer" />
+                {coverImagePreview && (
+                  <button type="button" onClick={() => { setCoverImage(null); setCoverImagePreview("") }}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-[#0A4FE8]">
+                    <X className="h-3.5 w-3.5" /> Remove
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1.5">Category</label>
+            <select value={category} onChange={(e) => setCategory(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-100 cursor-pointer">
+              <option value="">Select a category</option>
+              {CATEGORIES.map((cat) => <option key={cat.slug} value={cat.name}>{cat.name}</option>)}
+            </select>
+          </div>
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-1.5">Project Title</label>
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Enter project title"
@@ -168,57 +239,53 @@ export default function UploadWorkPage() {
           <EnhancedEditor initialImages={[]} onImagesChange={(images) => setProjectImages(images)} />
         </div>
 
-        <div className="flex justify-end">
-          <button type="button" onClick={handleContinueToUpload}
-            className="flex items-center gap-2 px-6 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition">
-            <Upload className="w-4 h-4" /> Continue
-          </button>
-        </div>
       </div>
 
-      {/* Modal */}
-      {showModal && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl shadow-2xl p-6 max-w-md w-full mx-4">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-semibold text-[#0D1B39]">Finalize Upload</h2>
-              <button onClick={() => setShowModal(false)} className="p-1 rounded-lg hover:bg-gray-100 text-gray-400"><X className="w-5 h-5" /></button>
-            </div>
-            <div className="space-y-4 mb-6">
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5">Category</label>
-                <select value={category} onChange={(e) => setCategory(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-100 cursor-pointer">
-                  <option value="">Select a category</option>
-                  {CATEGORIES.map((cat) => <option key={cat.slug} value={cat.name}>{cat.name}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5">Cover Image</label>
-                <p className="text-[11px] text-gray-500 leading-snug mb-2">
-                  <span className="font-semibold text-gray-700">Recommended: 1200 × 1500 px</span> (4:5 portrait).
-                  Keep the subject centered - the card is ~397×496 px on the home page and ~443×504 px on the Work page, so edges may crop slightly. JPG, PNG, or WebP, under 2 MB.
-                </p>
-                <input type="file" accept="image/*" onChange={handleCoverImageChange}
-                  className="text-sm text-gray-600 file:mr-3 file:py-1.5 file:px-4 file:rounded-lg file:border file:border-gray-200 file:text-sm file:font-medium file:bg-gray-50 file:text-gray-700 hover:file:bg-gray-100 file:cursor-pointer" />
-                {coverImagePreview && (
-                  <div className="mt-3 rounded-xl overflow-hidden border border-gray-100">
-                    <img src={coverImagePreview} alt="Cover preview" className="w-full h-40 object-cover" />
-                  </div>
+      {/* Live preview: the project page as a visitor will see it. */}
+      <aside className="min-w-0">
+        <div className="xl:sticky xl:top-6">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <p className="text-xs font-semibold uppercase text-gray-400">Live preview</p>
+            <p className="text-[11px] text-gray-400">
+              {heroUrl ? "Hero chosen the way the live page chooses it" : "Add an image to set the hero"}
+            </p>
+          </div>
+          <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-sm">
+            <header className="flex items-center justify-between gap-3 border-b border-gray-100 bg-white/95 px-5 py-4 md:px-10">
+              <div className="flex min-w-0 items-center gap-3">
+                <h2 className="truncate text-[18px] font-semibold tracking-tight text-[#040B37] md:text-[22px]">
+                  {title || "Untitled project"}
+                </h2>
+                {category && (
+                  <span className="hidden shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-700 sm:inline-block">
+                    Completed
+                  </span>
                 )}
               </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setShowModal(false)} disabled={isSubmitting}
-                className="px-4 py-2.5 text-sm text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50 transition">Cancel</button>
-              <button onClick={handleFinalSubmit} disabled={isSubmitting}
-                className="flex items-center gap-2 px-5 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition disabled:opacity-50">
-                {isSubmitting ? <><Loader2 className="w-4 h-4 animate-spin" /> Uploading...</> : "Upload Work"}
-              </button>
+              <div className="flex shrink-0 items-center gap-2 text-gray-400">
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm font-medium">
+                  <Maximize2 className="h-4 w-4" />
+                  <span className="hidden sm:inline">Expand</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm font-medium">
+                  <Share2 className="h-4 w-4" />
+                  <span className="hidden sm:inline">Share</span>
+                </span>
+              </div>
+            </header>
+            <div className="max-h-[calc(100vh-150px)] overflow-y-auto">
+              <WorkDetailPreview
+                work={previewWork}
+                images={previewImages}
+                heroUrl={heroUrl}
+                onHeroFailed={() => setHeroUrl(null)}
+                emptyMessage="Add project images on the left and they appear here."
+              />
             </div>
           </div>
         </div>
-      )}
+      </aside>
+      </div>
     </div>
   )
 }

@@ -9,14 +9,10 @@ import { Input } from "@/components/ui/input"
 import {
   ArrowLeft,
   ArrowRight,
-  Maximize,
-  Minimize,
+  ChevronsLeft,
+  ChevronsRight,
   Move,
   Trash2,
-  LayoutGrid,
-  Maximize2,
-  ArrowUp,
-  ArrowDown,
   Type,
   Info,
   FileText,
@@ -217,34 +213,30 @@ export function EnhancedEditor({ initialImages = [], onImagesChange }: EnhancedE
     setSelectedIndex(index + direction)
   }
 
-  const handleResizeImage = (index: number, sizeChange: number) => {
+  /**
+   * Sends one image to the start or the end of the project.
+   *
+   * Stepping an image across eleven positions one click at a time is the thing
+   * this editor was worst at, so first and last are one action each.
+   */
+  const handleMoveImageToEdge = (index: number, edge: "first" | "last") => {
+    const target = edge === "first" ? 0 : images.length - 1
+    if (index === target) return
+
     const newImages = [...images]
-    const currentSize = newImages[index].size || { width: 100, height: 100 }
+    const [moved] = newImages.splice(index, 1)
+    newImages.splice(target, 0, moved)
+    newImages.forEach((img, i) => {
+      img.position = i
+    })
 
-    // Ensure size stays between 50% and 150%
-    const newWidth = Math.max(50, Math.min(150, currentSize.width + sizeChange))
-    const newHeight = Math.max(50, Math.min(150, currentSize.height + sizeChange))
-
-    newImages[index].size = { width: newWidth, height: newHeight }
     setImages(newImages)
+    setSelectedIndex(target)
   }
 
-  const toggleImageWidth = (index: number) => {
-    const newImages = [...images]
-    newImages[index].isFullWidth = !newImages[index].isFullWidth
-    setImages(newImages)
-  }
-
-  const toggleRowSpan = (index: number, increase = true) => {
-    const newImages = [...images]
-    const currentSpan = newImages[index].spanRows || 1
-
-    // If increasing, add one row span, if decreasing, remove one (minimum 1)
-    const newSpan = increase ? currentSpan + 1 : Math.max(1, currentSpan - 1)
-
-    newImages[index].spanRows = newSpan
-    setImages(newImages)
-  }
+  // Size, full width and row span are no longer edited here: ordering is what
+  // this editor is for. Values already stored on an image are still honoured by
+  // the grid below, so existing projects keep their layout.
 
   const handleDragStart = (e: React.DragEvent<HTMLDivElement>, index: number) => {
     setIsDragging(true)
@@ -462,7 +454,23 @@ export function EnhancedEditor({ initialImages = [], onImagesChange }: EnhancedE
                   )}
 
                   {selectedIndex === index && (
-                    <div className="absolute bottom-0 left-0 right-0 bg-background/80 p-1 flex justify-between">
+                    <div className="absolute bottom-0 left-0 right-0 flex items-center justify-center gap-1 bg-background/85 p-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleMoveImageToEdge(index, "first")
+                        }}
+                        disabled={index === 0}
+                        title="Move to the front"
+                        aria-label="Move to the front"
+                      >
+                        <ChevronsLeft className="h-4 w-4" />
+                      </Button>
+
                       <Button
                         type="button"
                         variant="ghost"
@@ -473,78 +481,15 @@ export function EnhancedEditor({ initialImages = [], onImagesChange }: EnhancedE
                           handleMoveImage(index, -1)
                         }}
                         disabled={index === 0}
+                        title="Move back one"
+                        aria-label="Move back one"
                       >
                         <ArrowLeft className="h-4 w-4" />
                       </Button>
 
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          toggleImageWidth(index)
-                        }}
-                        title={image.isFullWidth ? "Make half width" : "Make full width"}
-                      >
-                        {image.isFullWidth ? <LayoutGrid className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-                      </Button>
-
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          toggleRowSpan(index, true)
-                        }}
-                        title="Expand vertically"
-                      >
-                        <ArrowDown className="h-4 w-4" />
-                      </Button>
-
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          toggleRowSpan(index, false)
-                        }}
-                        title="Reduce vertical span"
-                        disabled={(image.spanRows || 1) <= 1}
-                      >
-                        <ArrowUp className="h-4 w-4" />
-                      </Button>
-
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleResizeImage(index, 10)
-                        }}
-                      >
-                        <Maximize className="h-4 w-4" />
-                      </Button>
-
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleResizeImage(index, -10)
-                        }}
-                      >
-                        <Minimize className="h-4 w-4" />
-                      </Button>
+                      <span className="min-w-8 px-1 text-center text-[11px] font-semibold tabular-nums text-muted-foreground">
+                        {index + 1}/{images.length}
+                      </span>
 
                       <Button
                         type="button"
@@ -556,8 +501,26 @@ export function EnhancedEditor({ initialImages = [], onImagesChange }: EnhancedE
                           handleMoveImage(index, 1)
                         }}
                         disabled={index === images.length - 1}
+                        title="Move forward one"
+                        aria-label="Move forward one"
                       >
                         <ArrowRight className="h-4 w-4" />
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleMoveImageToEdge(index, "last")
+                        }}
+                        disabled={index === images.length - 1}
+                        title="Move to the end"
+                        aria-label="Move to the end"
+                      >
+                        <ChevronsRight className="h-4 w-4" />
                       </Button>
                     </div>
                   )}
