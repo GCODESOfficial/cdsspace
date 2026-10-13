@@ -10,7 +10,9 @@ import { Mic, Pause, Play } from "lucide-react";
  * Only one voice note plays at a time.
  */
 
-const AUDIO_EXTENSION = /\.(m4a|aac|mp3|wav|ogg|opus|oga)(\?|#|$)/i;
+// webm and weba are what a browser recorder produces, so a voice note sent
+// from the web app is recognised by extension the same way the app's .m4a is.
+const AUDIO_EXTENSION = /\.(m4a|aac|mp3|wav|ogg|opus|oga|webm|weba)(\?|#|$)/i;
 
 export function isVoiceNote(url?: string | null, mimeType?: string | null) {
   if (!url) return false;

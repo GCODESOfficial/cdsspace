@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import NextLink from "next/link";
 import { Eye, EyeOff, Loader2, ShieldCheck, Users } from "lucide-react";
+import { AdminSecondStep, type AdminSecondStepMethod } from "@/components/auth/AdminSecondStep";
 
 type Tab = "admin" | "team";
 
@@ -40,6 +41,9 @@ export function StaffSignInForm({ initialTab = "admin" }: { initialTab?: Tab }) 
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  // Set once the super admin's password is accepted: the sign-in then moves
+  // to its second step and no session exists until that is finished.
+  const [secondStep, setSecondStep] = useState<AdminSecondStepMethod[] | null>(null);
 
   // Invite redemption from ?invite=TOKEN - works on both tabs. If a team
   // invite link is opened, we auto-switch to the Team tab so the pre-fill
@@ -131,11 +135,16 @@ export function StaffSignInForm({ initialTab = "admin" }: { initialTab?: Tab }) 
           body: JSON.stringify({ email: identifier, password }),
           credentials: "include",
         });
+        const json = await res.json().catch(() => ({}));
+        if (res.ok && json.mfaRequired) {
+          setPassword("");
+          setSecondStep(Array.isArray(json.methods) ? json.methods : []);
+          return;
+        }
         if (res.ok) {
           window.location.href = "/admin";
           return;
         }
-        const json = await res.json().catch(() => ({}));
         setError(json.error || "Invalid email or password");
       } else {
         const location = await captureOptionalLoginLocation();
@@ -173,6 +182,15 @@ export function StaffSignInForm({ initialTab = "admin" }: { initialTab?: Tab }) 
   }
 
   const isAdmin = tab === "admin";
+
+  if (secondStep) {
+    return (
+      <AdminSecondStep
+        methods={secondStep}
+        onRestart={(message) => { setSecondStep(null); setError(message || null); }}
+      />
+    );
+  }
 
   return (
     <div className="w-full flex flex-col gap-6 lg:gap-8 xl:gap-[32px] 2xl:gap-[40px]">

@@ -7,6 +7,7 @@ import {
 import { glashMaybeOne } from "@/lib/glashdb/postgres";
 import { createTeamSession, locationFromPayload } from "@/lib/team-login-security";
 import { BLOCKED_EMAIL_MESSAGE, isBlockedEmail } from "@/lib/security/email-blocklist";
+import { isSuperAdminIdentity } from "@/lib/super-admin-identity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,6 +57,11 @@ export async function POST(req: NextRequest) {
   const expected = hashPassword(password, member.password_salt);
   if (expected !== member.password_hash) {
     return NextResponse.json({ ok: false, error: "Invalid credentials" }, { status: 401 });
+  }
+  // The super admin reaches the team portal from the admin portal only, so
+  // the admin sign-in and its second step always come first.
+  if (isSuperAdminIdentity(member)) {
+    return NextResponse.json({ ok: false, error: "Sign in through the admin portal, then open the team portal from there." }, { status: 403 });
   }
 
   // Login only authenticates. Attendance/clock-in happens separately through

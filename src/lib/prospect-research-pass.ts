@@ -42,8 +42,12 @@ export async function runEnrichmentPass(input: {
     companyId ? [take, companyId] : batchId ? [take, batchId] : [take],
   );
   const retried = await claim("and retry_requested_at is not null order by retry_requested_at", limit);
+  // Then by research priority: a trading company outside the United States
+  // with a website to study is worth far more than a register row with no
+  // site at all, and the budget is finite. research_priority is a generated
+  // column with its own index, so this stays one index read.
   const claimed = retried.length < limit
-    ? [...retried, ...await claim("order by created_at", limit - retried.length)]
+    ? [...retried, ...await claim("order by research_priority, created_at", limit - retried.length)]
     : retried;
 
   const processed: Array<{ id: string; company_name: string; status: string; deal_score?: number }> = [];

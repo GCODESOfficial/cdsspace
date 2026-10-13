@@ -1,6 +1,7 @@
 import "server-only";
 
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
+import { clearApprovals } from "@/lib/delivery-approvals";
 import { notifySuperAdmin } from "@/lib/notify-admin";
 import { openNextVersion } from "@/lib/client-delivery-folders";
 
@@ -110,6 +111,9 @@ export async function addDeliveryComment(input: {
       `update public.client_deliveries set status = 'revision_requested', revision_note = $2, updated_at = now() where id = $1`,
       [delivery.id, body.slice(0, 2000)],
     );
+    // The approvals belonged to the version that was reviewed, so the next one
+    // is checked afresh rather than inheriting a quorum nobody gave it.
+    await clearApprovals(delivery.id);
   }
 
   // Tell the other side.

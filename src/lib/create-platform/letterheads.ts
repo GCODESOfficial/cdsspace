@@ -191,9 +191,13 @@ async function fromRow(actor: CreateActor, row: Record<string, unknown>): Promis
   const documentTitle = String(row.title || "Untitled letter");
   const firstPageUrl = assetUrl(actor, row.id, "firstPage", row.first_page_path);
   const secondPageUrl = assetUrl(actor, row.id, "secondPage", row.second_page_path);
-  const signatureUrl = assetUrl(actor, row.id, "signature", row.signature_path);
+  // A signature belongs to the person who signed, never to the document. So a
+  // letter opened by anyone other than its owner arrives unsigned: they upload
+  // their own. The company seal is the company's and travels with the letter.
+  const isOwner = String(row.owner_kind || "") === actor.kind && String(row.owner_id || "") === actor.id;
+  const signatureUrl = isOwner ? assetUrl(actor, row.id, "signature", row.signature_path) : null;
   const stampUrl = assetUrl(actor, row.id, "stamp", row.stamp_path);
-  const signatures = await listLetterheadSignatures(actor, String(row.id));
+  const signatures = isOwner ? await listLetterheadSignatures(actor, String(row.id)) : [];
   return {
     id: String(row.id),
     scope,
@@ -209,8 +213,8 @@ async function fromRow(actor: CreateActor, row: Record<string, unknown>): Promis
     secondPagePath: typeof row.second_page_path === "string" ? row.second_page_path : null,
     secondPageName: typeof row.second_page_name === "string" ? row.second_page_name : null,
     secondPageUrl,
-    signaturePath: typeof row.signature_path === "string" ? row.signature_path : null,
-    signatureName: typeof row.signature_name === "string" ? row.signature_name : null,
+    signaturePath: isOwner && typeof row.signature_path === "string" ? row.signature_path : null,
+    signatureName: isOwner && typeof row.signature_name === "string" ? row.signature_name : null,
     signatureUrl,
     signatureX: Number(row.signature_x || 62),
     signatureY: Number(row.signature_y || 74),
@@ -233,7 +237,7 @@ async function fromRow(actor: CreateActor, row: Record<string, unknown>): Promis
   };
 }
 
-const RETURNING = `id, scope, title, body_html, paper_size, bottom_margin, line_spacing, has_second_page,
+const RETURNING = `id, owner_kind, owner_id, scope, title, body_html, paper_size, bottom_margin, line_spacing, has_second_page,
   first_page_path, first_page_name, first_page_size_bytes, second_page_path, second_page_name, second_page_size_bytes,
   signature_path, signature_name, signature_size_bytes, signature_x, signature_y, signature_width,
   signature_page, stamp_path, stamp_name, stamp_size_bytes, stamp_x, stamp_y, stamp_width, stamp_page,
@@ -290,18 +294,49 @@ function visibilityClause(actor: CreateActor, scope: LetterheadScope, params: un
     )`;
 }
 
-export async function listLetterheads(actor: CreateActor, scope: LetterheadScope = "create") {
+/**
+ * Saved documents, newest first. There is no cap on how many a workspace may
+ * hold: a page is read at a time and `before` continues from the oldest row
+ * already shown, so a board that writes thousands of letters keeps every one
+ * of them reachable.
+ */
+export async function listLetterheads(
+  actor: CreateActor,
+  scope: LetterheadScope = "create",
+  options: { limit?: number; before?: string } = {},
+) {
+  const size = Math.min(Math.max(Math.trunc(options.limit || 60), 1), 200);
   const params: unknown[] = [];
   const visibility = visibilityClause(actor, scope, params);
   params.push(scope);
   const scopeParam = `$${params.length}`;
+  let cursor = "";
+  if (options.before) {
+    params.push(options.before);
+    cursor = `and updated_at < $${params.length}::timestamptz`;
+  }
+  params.push(size);
+  const limitParam = `$${params.length}`;
   const rows = await glashQuery<Record<string, unknown>>(
     `select ${RETURNING} from public.create_letterheads
-      where ${visibility} and scope = ${scopeParam} and deleted_at is null and status <> 'archived'
-      order by updated_at desc limit 60`,
+      where ${visibility} and scope = ${scopeParam} and deleted_at is null and status <> 'archived' ${cursor}
+      order by updated_at desc limit ${limitParam}`,
     params,
   );
   return Promise.all(rows.map((row) => fromRow(actor, row)));
+}
+
+/** How many documents this workspace holds in a scope, cap-free. */
+export async function countLetterheads(actor: CreateActor, scope: LetterheadScope = "create") {
+  const params: unknown[] = [];
+  const visibility = visibilityClause(actor, scope, params);
+  params.push(scope);
+  const row = await glashMaybeOne<{ total: string }>(
+    `select count(*)::text as total from public.create_letterheads
+      where ${visibility} and scope = $${params.length} and deleted_at is null and status <> 'archived'`,
+    params,
+  ).catch(() => null);
+  return Number(row?.total || 0);
 }
 
 export async function getLetterhead(actor: CreateActor, id: string, scope: LetterheadScope = "create") {
@@ -431,6 +466,36 @@ export async function archiveLetterhead(actor: CreateActor, id: string) {
     `update public.create_letterheads set status = 'archived', deleted_at = now()
       where id = $3::uuid and owner_kind = $1 and owner_id = $2 and deleted_at is null`,
     [actor.kind, actor.id, id],
+  );
+}
+
+/**
+ * Archiving is reversible: the letter leaves the list but keeps its artwork,
+ * its signatures and its history, so a board decision filed away can be
+ * brought back. Deleting is the one that clears it out.
+ */
+export async function setLetterheadArchived(actor: CreateActor, id: string, archived: boolean, scope: LetterheadScope = "create") {
+  const params: unknown[] = [archived ? "archived" : "draft"];
+  const visibility = visibilityClause(actor, scope, params);
+  params.push(id);
+  await glashQuery(
+    `update public.create_letterheads set status = $1, updated_at = now()
+      where id = $${params.length}::uuid and ${visibility} and deleted_at is null`,
+    params,
+  );
+}
+
+/** Renames a letter without touching a word of its body. */
+export async function renameLetterhead(actor: CreateActor, id: string, nextTitle: string, scope: LetterheadScope = "create") {
+  const cleanTitle = title(nextTitle);
+  const finalTitle = scope === "executive_board" ? applyExecutiveBoardIdentity(cleanTitle) : cleanTitle;
+  const params: unknown[] = [finalTitle];
+  const visibility = visibilityClause(actor, scope, params);
+  params.push(id);
+  await glashQuery(
+    `update public.create_letterheads set title = $1, updated_at = now()
+      where id = $${params.length}::uuid and ${visibility} and deleted_at is null`,
+    params,
   );
 }
 

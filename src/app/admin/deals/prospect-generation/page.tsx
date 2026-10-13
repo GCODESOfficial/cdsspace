@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle, ArrowDownWideNarrow, ArrowUpNarrowWide, Bookmark, Building2, ChevronDown, ChevronUp, Chrome, ClipboardCheck, Download, ExternalLink, EyeOff, FileText, Globe, Landmark, Library, Link2, Loader2,
-  Hourglass, Mail, MapPin, MonitorSmartphone, Palette, Play, Plus, RefreshCw, Search, Send, Share2, SlidersHorizontal, Square, Target, Trash2, TrendingUp, Users, X,
+  AlertTriangle, ArrowDownWideNarrow, Ban, ArrowUpNarrowWide, Bookmark, Building2, ChevronDown, ChevronUp, Chrome, ClipboardCheck, Download, ExternalLink, EyeOff, FileText, Globe, Landmark, Library, Link2, Loader2,
+  Hourglass, Mail, MapPin, MonitorSmartphone, Palette, Play, Plus, RefreshCw, Search, Send, Share2, SlidersHorizontal, Square, Target, Trash2, TrendingUp, Unplug, Users, X,
 } from "lucide-react";
 import { appConfirm } from "@/lib/app-notify";
 import { DIRECTORY_TARGET, SIZE_BANDS, STOCK_EXCHANGES } from "@/lib/prospect-directory";
@@ -16,7 +16,7 @@ import { ProposalPreviewModal } from "@/components/deals/ProposalPreviewModal";
 import { FirstEmailComposer } from "@/components/deals/FirstEmailComposer";
 
 type Company = ProspectResearch;
-type Totals = { total: number; queued: number; running: number; enriched: number; failed: number; active_companies: number; needs_website: number; high_priority: number; promoted: number; multi_country: number; countries_covered: number; reachable_decision_makers: number; issue_outdated_website: number; issue_poor_branding: number; issue_non_responsive: number; issue_poor_social_design: number };
+type Totals = { total: number; queued: number; running: number; enriched: number; failed: number; active_companies: number; needs_website: number; high_priority: number; promoted: number; multi_country: number; countries_covered: number; reachable_decision_makers: number; issue_outdated_website: number; issue_poor_branding: number; issue_non_responsive: number; issue_poor_social_design: number; issue_broken_website: number };
 type Registry = { key: string; label: string; country: string | null; description: string; needsBrowser: boolean; ready: boolean; keyEnv: string | null };
 type RegistryRun = { registry_key: string; id: string; cursor: any; exhausted: boolean; created_count: number; last_run_at: string | null };
 type Batch = { id: string; label: string; source_kind: string; source_url: string | null; discovered_count: number; created_count: number; duplicate_count: number; created_at: string };
@@ -25,7 +25,7 @@ const EMPTY_FILTERS = {
   q: "", country: "", industry: "", size_band: "", status: "", review: "", priority: "",
   website_status: "", activity: "", is_public: "", is_startup: "", multi_country: "",
   founded_from: "", founded_to: "", staff_from: "", staff_to: "", exchange: "", letter: "",
-  has_website: "", hide_inactive: "", hide_queued: "", issues: "", issues_any: "", reachable_decision_maker: "",
+  has_website: "", hide_inactive: "", hide_queued: "", exclude_us: "", issues: "", issues_any: "", reachable_decision_maker: "",
   score_from: "", score_to: "",
 };
 
@@ -57,7 +57,7 @@ const FILTER_LABELS: Record<keyof typeof EMPTY_FILTERS, string> = {
   q: "Search", country: "Country", industry: "Industry", size_band: "Company size", status: "Research state", review: "Review state",
   priority: "Priority", website_status: "Website", activity: "Trading status", is_public: "Publicly traded", is_startup: "Startup",
   multi_country: "More than one country", founded_from: "Founded from", founded_to: "Founded to", staff_from: "Staff from", staff_to: "Staff to",
-  exchange: "Stock exchange", letter: "Starts with", has_website: "Has a website", hide_inactive: "Hide inactive companies", hide_queued: "Ignore queued companies",
+  exchange: "Stock exchange", letter: "Starts with", has_website: "Has a website", hide_inactive: "Hide inactive companies", hide_queued: "Ignore queued companies", exclude_us: "Exclude United States",
   issues: "Issues", issues_any: "Issue theme", reachable_decision_maker: "Reachable decision maker", score_from: "Deal score from", score_to: "Deal score to",
 };
 
@@ -712,6 +712,7 @@ export default function ProspectGenerationPage() {
           <Stat label="Poor branding" value={totals?.issue_poor_branding} icon={Palette} onClick={() => applyCardView({ issues_any: "poor_branding,inconsistent_communications" })} />
           <Stat label="Non-responsive website" value={totals?.issue_non_responsive} icon={MonitorSmartphone} onClick={() => applyCardView({ issues_any: "non_responsive_website" })} />
           <Stat label="Poor social media designs" value={totals?.issue_poor_social_design} icon={Share2} onClick={() => applyCardView({ issues_any: "poor_social_design" })} />
+          <Stat label="Broken website" value={totals?.issue_broken_website} icon={Unplug} onClick={() => applyCardView({ issues_any: "broken_website" })} />
         </div>
       </section>
 
@@ -875,6 +876,14 @@ export default function ProspectGenerationPage() {
           />
           {/* A queued company has not been researched yet, so there is nothing
               to judge it on. This leaves those out of the list. */}
+          {/* United States companies appear in every register, so the list can
+              be narrowed to the rest of the world. */}
+          <Toggle
+            active={filters.exclude_us === "true"}
+            onClick={() => setFilter("exclude_us", filters.exclude_us === "true" ? "" : "true")}
+            icon={Ban}
+            label="Exclude United States"
+          />
           <Toggle
             active={filters.hide_queued === "true"}
             onClick={() => setFilter("hide_queued", filters.hide_queued === "true" ? "" : "true")}

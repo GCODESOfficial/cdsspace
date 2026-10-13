@@ -31,7 +31,7 @@ async function executeBrowserQuery(payload: GlashQueryPayload): Promise<GlashQue
 }
 
 export function createGlashBrowserQueryClient<
-  TExtras extends Record<string, any> = Record<string, never>,
+  TExtras extends Record<string, any> = Record<string, any>,
 >(extras: TExtras = {} as TExtras) {
   return createGlashQueryClient(executeBrowserQuery, extras);
 }

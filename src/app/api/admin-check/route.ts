@@ -3,6 +3,7 @@ import { getTeamSessionFromToken } from "@/lib/team-auth";
 import { adminSessionCookieOptions, signAdminCookie, verifyAdminCookie } from "@/lib/admin-session-cookie";
 import { glashMaybeOne } from "@/lib/glashdb/postgres";
 import { sweepResearchIfDue } from "@/lib/prospect-research-runner";
+import { isSuperAdminIdentity } from "@/lib/super-admin-identity";
 
 /**
  * A schema problem is permanent and means what it says; anything else - a
@@ -153,6 +154,9 @@ export async function getAdminSessionAsync(req: NextRequest): Promise<AdminSessi
 
   const team = await getTeamSessionFromToken(teamToken);
   if (!team || !team.is_sub_admin) return null;
+  // The super admin's team account holds every permission, so it must not
+  // open the admin portal by itself: that needs the admin sign-in.
+  if (isSuperAdminIdentity(team)) return null;
 
   let permissions: string[] = Array.isArray(team.permissions) ? [...team.permissions] : [];
   let teamRoleTitle: string | null = null;

@@ -154,7 +154,7 @@ export class GlashQueryBuilder<T = any> implements PromiseLike<GlashQueryResult<
 }
 
 export function createGlashQueryClient<
-  TExtras extends Record<string, any> = Record<string, never>,
+  TExtras extends Record<string, any> = Record<string, any>,
 >(executePayload: GlashQueryExecutor, extras: TExtras = {} as TExtras) {
   return {
     ...extras,

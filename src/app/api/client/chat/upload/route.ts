@@ -27,9 +27,14 @@ export async function POST(req: Request) {
     const check = validateChatUpload(file.size, file.type || "");
     if (!check.ok) return NextResponse.json({ ok: false, error: check.error }, { status: 413 });
 
-    const safe = await assertSafeUpload(file, { allow: ["image", "pdf", "office", "zip", "design"], maxBytes: 50 * 1024 * 1024 });
+    // Voice notes are verified by container signature like every other upload.
+    const safe = await assertSafeUpload(file, {
+      allow: ["image", "pdf", "office", "zip", "design", "audio", "video"],
+      maxBytes: 50 * 1024 * 1024,
+    });
     if ((check.kind === "image" && safe.kind !== "image")
       || (check.kind === "video" && !safe.contentType.startsWith("video/"))
+      || (check.kind === "audio" && !safe.contentType.startsWith("audio/"))
       || (check.kind === "other" && (safe.kind === "image" || safe.contentType.startsWith("video/")))) {
       throw new UploadSecurityError("The file contents do not match the selected attachment type.");
     }

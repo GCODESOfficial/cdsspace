@@ -224,7 +224,7 @@ function scoreDeal(input: { website: { status: WebsiteStatus; score: number }; a
 }
 
 /** Whether a domain exists at all, so a remembered website is never stored if it is not real. */
-async function domainResolves(url: string) {
+export async function domainResolves(url: string) {
   let host = "";
   try { host = new URL(url).hostname; } catch { return false; }
   if (!host.includes(".")) return false;
@@ -524,7 +524,7 @@ const GENERIC_TOKEN = /^(the|and|for|ltd|inc|llc|plc|corp|group|limited|company|
  * Significant words of a company name, with legal forms and filler dropped, used
  * to decide whether a search result is really about this company.
  */
-function nameTokens(companyName: string) {
+export function nameTokens(companyName: string) {
   return companyName
     .toLowerCase()
     .replace(/[^a-z0-9 ]/g, " ")
@@ -537,7 +537,7 @@ function nameTokens(companyName: string) {
  * search for "Xendit" returns xvideos.com among the results, and without this
  * check that becomes the company's recorded website.
  */
-function domainLooksLikeCompany(domain: string, companyName: string) {
+export function domainLooksLikeCompany(domain: string, companyName: string) {
   const label = domain.replace(/^www\./, "").split(".")[0].replace(/[^a-z0-9]/g, "");
   if (!label) return false;
   const tokens = nameTokens(companyName);
@@ -553,7 +553,7 @@ function domainLooksLikeCompany(domain: string, companyName: string) {
   return Boolean(lead && lead.length >= 4 && label.includes(lead));
 }
 
-const EXCLUDED_RESULT_HOSTS = /wikipedia|linkedin|facebook|crunchbase|bloomberg|yelp|indeed|glassdoor|zoominfo|dnb\.com|pitchbook|owler|tracxn|reuters|forbes/i;
+export const EXCLUDED_RESULT_HOSTS = /wikipedia|linkedin|facebook|crunchbase|bloomberg|yelp|indeed|glassdoor|zoominfo|dnb\.com|pitchbook|owler|tracxn|reuters|forbes/i;
 
 /** Finds the official website for a company that was pasted in without one. */
 async function resolveWebsite(companyName: string, country: string | null) {

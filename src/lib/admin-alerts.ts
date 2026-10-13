@@ -23,9 +23,15 @@ export type AdminAlertKind =
   | "consultation"
   | "order"
   | "quote"
-  | "invoice";
+  | "invoice"
+  | "delivery_approval";
 
 const KIND_COPY: Record<AdminAlertKind, { eyebrow: string; heading: string; lead: string }> = {
+  delivery_approval: {
+    eyebrow: "Delivery awaiting approval",
+    heading: "Finished work is waiting for quality approval",
+    lead: "Two admins, or one super admin, must approve it before the client receives it.",
+  },
   client_message: {
     eyebrow: "New client message",
     heading: "A client has messaged us",

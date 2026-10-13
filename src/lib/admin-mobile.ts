@@ -1,14 +1,15 @@
 import "server-only";
 
-import crypto from "crypto";
+import crypto, { timingSafeEqual } from "crypto";
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { insertActivityLog } from "@/lib/activity-log";
-import { signAdminCookie } from "@/lib/admin-session-cookie";
+import { MOBILE_APP_PROOF, signAdminCookie } from "@/lib/admin-session-cookie";
 import { glashMaybeOne, glashOne, glashQuery } from "@/lib/glashdb/postgres";
 import { generateSalt, hashPassword, type TeamSession } from "@/lib/team-auth";
 import { adminBearerToken, ADMIN_MOBILE_SESSION_SECONDS } from "@/lib/admin-mobile-session-core.mjs";
+import { isSuperAdminIdentity, SUPER_ADMIN_EMAIL, SUPER_ADMIN_USERNAME } from "@/lib/super-admin-identity";
 
 /**
  * Admin portal sign-in shared by the web (/api/admin-login, cookie) and the
@@ -16,8 +17,7 @@ import { adminBearerToken, ADMIN_MOBILE_SESSION_SECONDS } from "@/lib/admin-mobi
  * admin_session claim set; the app receives it as "cdsa1.<value>".
  */
 
-export const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || "ceo@cdsspace.pro";
-const SUPER_ADMIN_USERNAME = "superadmin";
+export { SUPER_ADMIN_EMAIL };
 // Never hardcode the secret in source. Set ADMIN_PASSWORD in the environment.
 const SUPER_ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -33,9 +33,24 @@ export interface AdminClaims {
   adminRoleName?: string | null;
   source?: "admin_cookie" | "team_cookie";
   issuedAt?: string;
+  /** Proof of the super admin's second sign-in step (see admin-mfa.ts). */
+  mfa?: { at: string; method: string };
 }
 
-type LoginResult = { ok: true; claims: AdminClaims } | { ok: false; error: string; status: number };
+/**
+ * A correct super-admin password is not a sign-in: it returns `mfaRequired`
+ * and no claims, and the caller must run the second step (admin-mfa.ts).
+ */
+type LoginResult =
+  | { ok: true; mfaRequired?: false; claims: AdminClaims }
+  | { ok: true; mfaRequired: true }
+  | { ok: false; error: string; status: number };
+
+function sameSecret(left: string, right: string) {
+  const a = crypto.createHash("sha256").update(left).digest();
+  const b = crypto.createHash("sha256").update(right).digest();
+  return timingSafeEqual(a, b);
+}
 
 /**
  * Checks admin credentials exactly like the web login: the super admin from the
@@ -51,23 +66,24 @@ export async function authenticateAdminLogin(
 
   // Require a configured password so a missing ADMIN_PASSWORD can never
   // authenticate an empty/blank password.
-  if (SUPER_ADMIN_PASSWORD && email === SUPER_ADMIN_EMAIL && password === SUPER_ADMIN_PASSWORD) {
+  if (SUPER_ADMIN_PASSWORD && typeof email === "string" && typeof password === "string"
+    && email.trim().toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase() && sameSecret(password, SUPER_ADMIN_PASSWORD)) {
     void insertActivityLog({
       actor_kind: "admin",
       actor_id: SUPER_ADMIN_EMAIL,
       actor_name: "Admin",
       actor_is_admin: true,
-      action: "admin.login",
+      action: "admin.login.password_accepted",
       page: "login",
       resource_type: "admin_session",
-      resource_label: "Super admin login",
+      resource_label: "Super admin password accepted, second step required",
       metadata,
     }).catch((err) => console.error("[audit] admin login log failed:", err));
-    return {
-      ok: true,
-      claims: { role: "super_admin", email: SUPER_ADMIN_EMAIL, name: "Admin", permissions: ["all"], issuedAt: new Date().toISOString() },
-    };
+    return { ok: true, mfaRequired: true };
   }
+  // The super admin exists only in the environment; a sub_admins row under
+  // the same email must never become a way in without the second step.
+  if (isSuperAdminIdentity({ email })) return { ok: false, error: "Invalid credentials", status: 401 };
 
   // Look up by email only, then verify the password in code - never send the
   // plaintext password to the DB as a filter.
@@ -139,6 +155,9 @@ export async function authenticateAdminLogin(
 /** The admin claims a sub-admin team member carries (same as /api/admin-check's team bridge). */
 export async function adminClaimsForTeamMember(team: TeamSession): Promise<AdminClaims | null> {
   if (!team?.is_sub_admin) return null;
+  // App only: the super admin's team account opens the admin side under the
+  // app's own sign-in, with a token that works solely as the app's Bearer.
+  if (isSuperAdminIdentity(team)) return { ...superAdminMobileClaims(), memberId: team.id, source: "team_cookie" };
   let permissions: string[] = Array.isArray(team.permissions) ? [...team.permissions] : [];
   let adminRoleName: string | null = null;
   try {
@@ -159,12 +178,11 @@ export async function adminClaimsForTeamMember(team: TeamSession): Promise<Admin
   } catch {
     // Roles schema not deployed yet - fall back to member-only permissions.
   }
-  const superAdmin = String(team.email || "").toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase();
   return {
-    role: superAdmin ? "super_admin" : "sub_admin",
+    role: "sub_admin",
     email: team.email,
-    name: superAdmin ? "Admin" : team.full_name || team.username || "Team member",
-    permissions: superAdmin ? ["all"] : permissions,
+    name: team.full_name || team.username || "Team member",
+    permissions,
     memberId: team.id,
     teamRoleTitle: team.role_title ?? null,
     department: team.department ?? null,
@@ -172,6 +190,16 @@ export async function adminClaimsForTeamMember(team: TeamSession): Promise<Admin
     source: "team_cookie",
     issuedAt: new Date().toISOString(),
   };
+}
+
+/**
+ * The super admin's claims for the mobile app, which signs in under its own
+ * configuration instead of the web second step. The proof mark makes the
+ * resulting token valid only as the app's Bearer, never as a browser cookie.
+ */
+export function superAdminMobileClaims(): AdminClaims {
+  const now = new Date().toISOString();
+  return { role: "super_admin", email: SUPER_ADMIN_EMAIL, name: "Admin", permissions: ["all"], issuedAt: now, mfa: { at: now, method: MOBILE_APP_PROOF } };
 }
 
 /** Bearer token + expiry for the app. */

@@ -9,6 +9,7 @@ import {
   DeliveryWorkflowError,
   getClientDelivery,
   planClientDeliveryFileRemoval,
+  approveClientDelivery,
   publishClientDelivery,
   removeClientDeliveryFiles,
   retireClientDeliveryFileObjects,
@@ -140,6 +141,7 @@ export async function GET(req: NextRequest) {
                 d.folder_id, fo.title as folder_title, fo.kind as folder_kind, fo.period_month as folder_period,
                 d.current_version, d.published_version, d.revision_note,
                 d.source_design_request_id, dr.display_id as order_code,
+                (dr.subscription_id is not null or fo.kind = 'subscription_month') as from_subscription,
                 (select count(*)::int from public.client_delivery_comments cc where cc.delivery_id = d.id and cc.author_kind = 'client') as client_comment_count,
                 (select cc.kind from public.client_delivery_comments cc where cc.delivery_id = d.id and cc.kind in ('approval', 'revision_request') order by cc.created_at desc limit 1) as last_client_review,
                 case when d.cover_storage_path is not null
@@ -206,6 +208,9 @@ export async function POST(req: NextRequest) {
   if (denied || !session) return denied || NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const adminEmail = session.email;
   const adminName = session.name || session.email;
+  // Captured here so the send closures below do not re-narrow the session.
+  const adminMemberId = session.memberId || null;
+  const adminIsSuperAdmin = session.role === "super_admin";
   const form = await req.formData().catch(() => null);
   if (!form) return NextResponse.json({ error: "Invalid delivery payload." }, { status: 400 });
 
@@ -526,13 +531,18 @@ export async function POST(req: NextRequest) {
   async function finalizeDelivery(id: string, recipient: Awaited<ReturnType<typeof resolveRecipient>>, submitUrl: string | null) {
     await submitClientDelivery({ id, externalUrl: submitUrl ?? undefined, adminEmail: null });
     if (recipient.clientUserId) {
-      await publishClientDelivery({
+      // Sending counts as this admin's approval, and nothing more. A super
+      // admin releases it here; anyone else leaves it waiting for a second
+      // pair of eyes rather than approving their own handover.
+      const { sent } = await approveClientDelivery({
         id,
-        clientUserId: recipient.clientUserId,
         approverEmail: adminEmail,
-        approvalNote: groupId ? "Direct finished-work handover (multi-client) from Sales Hub." : "Direct finished-work handover from Sales Hub.",
+        approverMemberId: adminMemberId,
+        isSuperAdmin: adminIsSuperAdmin,
+        note: groupId ? "Direct finished-work handover (multi-client) from Sales Hub." : "Direct finished-work handover from Sales Hub.",
+        clientUserId: recipient.clientUserId,
       });
-      return "published" as const;
+      return sent ? ("published" as const) : ("submitted" as const);
     }
     await glashQuery("update public.client_deliveries set status = 'awaiting_account', updated_at = now() where id = $1", [id]);
     await deliverClientDeliveryEmail(id);
@@ -600,7 +610,9 @@ export async function POST(req: NextRequest) {
       removedBy: adminName,
     });
 
-    const results: Array<{ id: string; recipient: string; status: "published" | "awaiting_account" }> = [];
+    // "submitted" is work that is waiting for its second approval, which is a
+    // different thing from work waiting for the client to open an account.
+    const results: Array<{ id: string; recipient: string; status: "published" | "awaiting_account" | "submitted" }> = [];
     const baseStatus = await finalizeDelivery(base.id, recipients[0], externalUrl);
     results.push({ id: base.id, recipient: recipients[0].name, status: baseStatus });
 
@@ -619,7 +631,8 @@ export async function POST(req: NextRequest) {
     }
 
     const published = results.filter((r) => r.status === "published").length;
-    const held = results.length - published;
+    const awaitingApproval = results.filter((r) => r.status === "submitted").length;
+    const held = results.filter((r) => r.status === "awaiting_account").length;
     const auditMetadata = {
       delivery_group_id: groupId,
       delivery_type: deliveryType,
@@ -653,6 +666,16 @@ export async function POST(req: NextRequest) {
         metadata: { ...auditMetadata, sent_count: published },
       });
     }
+    if (awaitingApproval > 0) {
+      await logActivity({
+        action: "delivery.awaiting_approval",
+        page: "clients/deliveries",
+        resource_type: "client_delivery",
+        resource_id: base.id,
+        resource_label: title,
+        metadata: { ...auditMetadata, awaiting_approval_count: awaitingApproval },
+      });
+    }
     if (held > 0) {
       await logActivity({
         action: "delivery.await_client_account",
@@ -664,7 +687,21 @@ export async function POST(req: NextRequest) {
       });
     }
     return NextResponse.json(
-      { ok: true, status: baseStatus, recipient: results[0].recipient, recipients: results, published, held, group_id: groupId },
+      {
+        ok: true,
+        status: baseStatus,
+        recipient: results[0].recipient,
+        recipients: results,
+        published,
+        held,
+        awaiting_approval: awaitingApproval,
+        // Said plainly, because "sent" and "waiting for a second approval"
+        // must never look the same to the person who pressed send.
+        message: awaitingApproval > 0
+          ? `Submitted for quality approval. ${awaitingApproval === 1 ? "It needs" : "They need"} a second admin, or a super admin, before reaching the client.`
+          : undefined,
+        group_id: groupId,
+      },
       { status: 201 },
     );
   } catch (error) {
@@ -768,15 +805,17 @@ export async function PATCH(req: NextRequest) {
     } else if (delivery.status !== "submitted") {
       throw new DeliveryWorkflowError("This legacy delivery is not ready to send.", 409);
     }
-    let finalStatus: "published" | "awaiting_account" = "awaiting_account";
+    let finalStatus: "published" | "awaiting_account" | "submitted" = "awaiting_account";
     if (recipient.clientUserId) {
-      await publishClientDelivery({
+      const { sent } = await approveClientDelivery({
         id,
-        clientUserId: recipient.clientUserId,
         approverEmail: session.email,
-        approvalNote: "Converted from the earlier workflow to a direct client handover.",
+        approverMemberId: session.memberId || null,
+        isSuperAdmin: session.role === "super_admin",
+        note: "Converted from the earlier workflow to a direct client handover.",
+        clientUserId: recipient.clientUserId,
       });
-      finalStatus = "published";
+      finalStatus = sent ? "published" : "submitted";
     } else {
       await glashQuery("update public.client_deliveries set status = 'awaiting_account', updated_at = now() where id = $1", [id]);
       await deliverClientDeliveryEmail(id);

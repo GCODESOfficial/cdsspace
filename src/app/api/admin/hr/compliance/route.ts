@@ -5,6 +5,7 @@ import { assertTrustedMutationOrigin } from "@/lib/intelligence/security";
 import { birthdayDistance, HR_RECORD_STATUSES, hrDateOnly, hrText, hrUuid, isHrRecordStatus, isHrRecordType } from "@/lib/hr-personnel";
 import { logActivity } from "@/lib/activity-log";
 import { hasPermission } from "@/lib/admin-permissions";
+import { removeHrPersonnelFiles } from "@/lib/hr-personnel-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,13 +70,18 @@ export async function GET(req: NextRequest) {
       .map((member) => ({ ...member, birthday: birthdayDistance(String(member.date_of_birth || "") || null) }))
       .filter((member) => member.birthday && member.birthday_reminder_enabled !== false)
       .sort((a, b) => Number(a.birthday?.daysUntil || 999) - Number(b.birthday?.daysUntil || 999));
+    // Bulk uploads this admin has chosen but not saved yet. They stay out of
+    // the register and the totals until Save publishes them.
+    const actor = actorFor(session);
+    const isStaged = (record: Record<string, unknown>) => record.status === "draft" && Boolean(record.file_url) && record.created_by === actor;
+    const staged = visibleRecords.filter(isStaged);
     const stats = {
-      total: visibleRecords.filter((record) => record.status !== "archived").length,
+      total: visibleRecords.filter((record) => record.status !== "archived" && !isStaged(record)).length,
       signed: visibleRecords.filter((record) => Boolean(record.signed_at) && record.status !== "archived").length,
       open_queries: visibleRecords.filter((record) => record.record_type === "query" && !["resolved", "archived"].includes(String(record.status))).length,
       due_birthdays: birthdays.filter((member) => Number(member.birthday?.daysUntil || 999) <= Number(member.birthday_reminder_days || 14)).length,
     };
-    return NextResponse.json({ ok: true, records: visibleRecords, members, birthdays, stats, draft, capabilities: { financial: canSeeFinancial } }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ ok: true, records: visibleRecords.filter((record) => !isStaged(record)), staged, members, birthdays, stats, draft, capabilities: { financial: canSeeFinancial } }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Could not load HR compliance." }, { status: 500 });
   }
@@ -106,6 +112,52 @@ export async function POST(req: NextRequest) {
   if (action === "discard_draft") {
     await glashQuery(`delete from public.hr_personnel_record_drafts where actor_key=$1`, [actorKey(session)]);
     return NextResponse.json({ ok: true });
+  }
+
+  // Bulk upload: move a staged file to another document type before saving.
+  if (action === "retype_staged") {
+    const recordId = hrUuid(body.id);
+    if (!recordId || !isHrRecordType(body.record_type)) return NextResponse.json({ ok: false, error: "Choose a valid document type." }, { status: 400 });
+    if (body.record_type === "bank_statement" && session.role !== "super_admin" && !hasPermission(session.permissions || [], "hr_compliance.financial")) {
+      return NextResponse.json({ ok: false, error: "You do not have permission to manage bank statements." }, { status: 403 });
+    }
+    const moved = await glashMaybeOne<{ id: string }>(
+      `update public.hr_personnel_records set record_type=$2, updated_by=$3
+        where id=$1 and status='draft' and created_by=$3 returning id`,
+      [recordId, body.record_type, actor],
+    );
+    if (!moved) return NextResponse.json({ ok: false, error: "That document is no longer waiting to be saved." }, { status: 404 });
+    return NextResponse.json({ ok: true });
+  }
+
+  // Bulk upload: publish, or throw away, the files this admin staged.
+  if (action === "save_staged" || action === "discard_staged") {
+    const ids = Array.isArray(body.ids) ? body.ids.map(hrUuid).filter(Boolean).slice(0, 200) : [];
+    if (!ids.length) return NextResponse.json({ ok: false, error: "There are no uploaded documents to save." }, { status: 400 });
+    if (action === "discard_staged") {
+      const removed = await glashQuery<{ storage_path: string | null }>(
+        `delete from public.hr_personnel_records
+          where id = any($1::uuid[]) and status='draft' and created_by=$2
+          returning storage_path`,
+        [ids, actor],
+      );
+      await removeHrPersonnelFiles(removed.map((row) => row.storage_path || ""));
+      return NextResponse.json({ ok: true, removed: removed.length });
+    }
+    const saved = await glashQuery<{ id: string; title: string }>(
+      `with updated as (
+         update public.hr_personnel_records
+            set status='issued', updated_by=$2
+          where id = any($1::uuid[]) and status='draft' and created_by=$2
+          returning id, title
+       ), event as (
+         insert into public.hr_personnel_record_events (record_id, action, from_status, to_status, actor)
+         select id, 'updated', 'draft', 'issued', $2 from updated
+       ) select id, title from updated`,
+      [ids, actor],
+    );
+    await logActivity({ action: "hr.record.bulk_upload", page: "hr-compliance", resource_type: "hr_personnel_record", resource_label: `${saved.length} HR document${saved.length === 1 ? "" : "s"} uploaded`, metadata: { count: saved.length, record_ids: saved.map((row) => row.id) } });
+    return NextResponse.json({ ok: true, saved: saved.length });
   }
 
   if (action === "mark_birthday_celebrated") {

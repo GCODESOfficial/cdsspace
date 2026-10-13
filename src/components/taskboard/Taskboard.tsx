@@ -39,6 +39,7 @@ import {
   MessageSquare,
   MoreHorizontal,
   Package,
+  ShieldCheck,
   Paperclip,
   Send,
   Plus,
@@ -52,6 +53,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { appAlert, appConfirm } from "@/lib/app-notify";
+import { TaskDeliveryModal } from "@/components/taskboard/TaskDeliveryModal";
 import { PlatformMediaViewer } from "@/components/media/PlatformMediaViewer";
 import {
   TASKBOARD_COLORS,
@@ -1439,35 +1441,17 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
   const [saving, setSaving] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   const [openingDelivery, setOpeningDelivery] = useState(false);
+  const [sendingDelivery, setSendingDelivery] = useState(false);
+  /** What the board knows about this task's delivery, once it has asked. */
+  const [deliveryState, setDeliveryState] = useState<{ status: string; summary: string } | null>(null);
 
   /**
-   * Opens the delivery draft for this task and sends the reader to it, so the
-   * finished files go through review and approval rather than through chat.
-   * Pressing it twice returns the same draft: the server will not open a rival
-   * one that the first uploader would never see.
+   * The delivery modal: files or whole folders, a cover, and the send that
+   * puts the work in front of the approvers. It replaces the old hand-off to
+   * the deliveries desk, which is where handovers used to stall.
    */
-  const createDelivery = async () => {
-    if (openingDelivery) return;
-    setOpeningDelivery(true);
-    try {
-      const response = await fetch("/api/taskboard/delivery", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ portal, task_id: task.id }),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload.delivery_id) throw new Error(payload.error || "Could not open a delivery for this task.");
-      await appAlert(payload.existing
-        ? "This task already has a delivery draft. Opening it now."
-        : "Delivery draft created. Upload the design files, then submit it for review.");
-      window.location.href = portal === "admin" ? "/admin/clients/deliveries" : "/team/deliveries";
-    } catch (error) {
-      await appAlert(error instanceof Error ? error.message : "Could not open a delivery for this task.");
-    } finally {
-      setOpeningDelivery(false);
-    }
-  };
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
+
   const [uploading, setUploading] = useState(false);
   const [link, setLink] = useState({ title: "", url: "" });
   const [selectedDoc, setSelectedDoc] = useState("");
@@ -1816,11 +1800,26 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
           )}
           {/* Only a saved task can carry a delivery, since the draft is keyed to it. */}
           {task.id && (
-            <button type="button" onClick={createDelivery} disabled={openingDelivery}
-              title="Open a delivery draft for this task, upload the design files, then submit it for review"
+            <button type="button" onClick={() => setDeliveryOpen(true)}
+              title="Upload the finished files or folders, add a cover, and send the delivery for approval"
               className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[#0A4FE8]/30 bg-[#0A4FE8]/[0.04] px-3 py-2.5 text-[12px] font-semibold text-[#0A4FE8] hover:bg-[#0A4FE8]/10 disabled:opacity-50 sm:justify-start">
-              {openingDelivery ? <Loader2 className="h-4 w-4 animate-spin" /> : <Package className="h-4 w-4" />} Create delivery
+              <Package className="h-4 w-4" /> Create delivery
             </button>
+          )}
+          {deliveryState?.summary && (
+            <p className="w-full text-[11.5px] text-slate-500">{deliveryState.summary}</p>
+          )}
+          {deliveryOpen && task.id && (
+            <TaskDeliveryModal
+              portal={portal}
+              taskId={task.id}
+              taskTitle={task.title || "Task delivery"}
+              onClose={() => setDeliveryOpen(false)}
+              onSent={(summary) => {
+                setDeliveryState({ status: "submitted", summary });
+                void appAlert(summary);
+              }}
+            />
           )}
         </div>
         <div className="flex items-center gap-2">

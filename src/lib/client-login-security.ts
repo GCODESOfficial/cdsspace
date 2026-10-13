@@ -301,6 +301,12 @@ export async function consumeSecurityRateLimit(input: {
   return Boolean(blockedUntil > Date.now() || Number(row?.request_count || 0) > input.limit);
 }
 
+/** Forgets a counter, e.g. once a sign-in succeeds, so only failures add up. */
+export async function clearSecurityRateLimit(input: { bucket: string; identifier: string }) {
+  const keyHash = securityHash(`rate:${input.bucket}`, input.identifier);
+  await glashQuery(`delete from public.security_rate_limits where key_hash = $1`, [keyHash]).catch(() => undefined);
+}
+
 export async function isClientLoginLocked(email: string) {
   const identityHash = securityHash("client-login-identity", normalizeClientEmail(email));
   const row = await glashMaybeOne<{ failed_count: number; locked_at: string | null }>(

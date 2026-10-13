@@ -81,6 +81,7 @@ export const metadata: Metadata = {
 
 import { AppNotifyRoot } from "@/lib/app-notify";
 import { SonnerProvider } from "@/components/sonner-provider";
+import { TrafficBeacon } from "@/components/analytics/TrafficBeacon";
 import { WriteConfirmations } from "@/components/WriteConfirmations";
 import { AccessibilityWidget } from "@/components/a11y/AccessibilityWidget";
 import { TranslationEngine } from "@/components/a11y/TranslationEngine";
@@ -132,6 +133,7 @@ export default function RootLayout({
           }}
         />
         {children}
+        <TrafficBeacon />
         <AppNotifyRoot />
         <SonnerProvider />
         <WriteConfirmations />

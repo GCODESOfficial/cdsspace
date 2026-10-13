@@ -56,6 +56,10 @@ import {
   Eye,
   Inbox,
   WifiOff,
+  Camera,
+  UserMinus,
+  UserPlus,
+  Briefcase,
 } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { validateChatUpload } from "@/lib/chat-upload-limits";
@@ -82,6 +86,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { isVoiceNote, isVoiceNoteCaption, VoiceNotePlayer } from "@/components/chat/VoiceNotePlayer";
+import { VoiceRecorder, voiceNoteCaption } from "@/components/chat/VoiceRecorder";
 import { useChatPins } from "@/hooks/use-chat-pins";
 
 interface Thread {
@@ -99,6 +104,8 @@ interface Thread {
   is_voice_channel?: boolean;
   pinned_message_id?: string | null;
   project_id?: string | null;
+  /** The group photo, kept in the thread settings and served by threads/avatar. */
+  avatar_url?: string | null;
   /** Archived by the super admin (only they still receive it, in the admin portal). */
   archived_at?: string | null;
   last_message: {
@@ -260,7 +267,7 @@ interface ChatProjectOption {
 type ComposerPanel = "emoji" | "stickers" | "background" | null;
 type ChatBackgroundKey = "mist" | "linen" | "ocean" | "midnight";
 type NewChatKind = "self" | "direct" | "group" | "department" | "project";
-type ThreadFilter = "team" | "groups";
+type ThreadFilter = "all" | "team" | "groups";
 
 const CHAT_BG_KEY = "cds_team_chat_bg";
 const TASK_COMPLETION_REACTION = "__task_compliant__";
@@ -515,7 +522,7 @@ export function TeamChatPanel({
   const router = useRouter();
   const [threads, setThreads] = useState<Thread[]>([]);
   const [threadsLoading, setThreadsLoading] = useState(true);
-  const [threadFilter, setThreadFilter] = useState<ThreadFilter>("team");
+  const [threadFilter, setThreadFilter] = useState<ThreadFilter>("all");
   // Archived conversations: the super admin's alone (other admins never receive them).
   const [showArchived, setShowArchived] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -555,6 +562,8 @@ export function TeamChatPanel({
     useState<MessageDeliveryStatus | null>(null);
   const [deliveryLoading, setDeliveryLoading] = useState(false);
   const [toolkitOpen, setToolkitOpen] = useState(false);
+  // Group details: the photo, the roster, and adding or removing people.
+  const [groupInfoOpen, setGroupInfoOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<ChatSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -611,6 +620,8 @@ export function TeamChatPanel({
 
   useEffect(() => {
     selectedThreadRef.current = selectedThread;
+    // The roster belongs to the conversation that was open, so it closes with it.
+    setGroupInfoOpen(false);
   }, [selectedThread]);
   useEffect(() => {
     viewerRef.current = viewer;
@@ -648,7 +659,11 @@ export function TeamChatPanel({
       threads.filter((thread) =>
         showArchived
           ? Boolean(thread.archived_at)
-          : !thread.archived_at && (threadFilter === "team" ? thread.kind === "direct" : thread.kind !== "direct"),
+          : !thread.archived_at && (
+            threadFilter === "all"
+              ? true
+              : threadFilter === "team" ? thread.kind === "direct" : thread.kind !== "direct"
+          ),
       ),
       (thread) => `team:${thread.id}`,
     ),
@@ -1231,9 +1246,11 @@ export function TeamChatPanel({
   function changeThreadFilter(nextFilter: ThreadFilter) {
     setThreadFilter(nextFilter);
     if (!currentThread) return;
-    const remainsVisible = nextFilter === "team"
-      ? currentThread.kind === "direct"
-      : currentThread.kind !== "direct";
+    const remainsVisible = nextFilter === "all"
+      ? true
+      : nextFilter === "team"
+        ? currentThread.kind === "direct"
+        : currentThread.kind !== "direct";
     if (remainsVisible) return;
     setSelectedThread(null);
     setMessages([]);
@@ -1591,6 +1608,36 @@ export function TeamChatPanel({
     }
   }
 
+  /**
+   * Sends a recorded voice note to the open thread. A voice note is a message,
+   * not a document, so it is allowed wherever a photo is: direct chats keep
+   * their voice notes without opening up document upload.
+   */
+  async function sendVoiceNote(file: File, seconds: number) {
+    if (!selectedThread) return;
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("threadId", selectedThread);
+      const res = await fetch("/api/team/chat/upload", { method: "POST", body: formData });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "The voice note could not be uploaded");
+
+      await sendMessage({
+        body: voiceNoteCaption(seconds),
+        attachmentUrl: json.publicUrl,
+        messageType: "file",
+        fileName: file.name,
+        fileSizeBytes: file.size,
+        mimeType: file.type || null,
+      });
+      await fetchThreads();
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (file) await uploadChatFile(file);
@@ -1922,7 +1969,11 @@ export function TeamChatPanel({
                   currentTheme.dark ? "text-slate-400" : "text-gray-400",
                 )}
               >
-                {threadFilter === "team" ? "Direct team conversations" : "Departments, projects and groups"}
+                {threadFilter === "all"
+                  ? "Every conversation you are part of"
+                  : threadFilter === "team"
+                    ? "Direct team conversations"
+                    : "Departments, projects and groups"}
               </p>
             </div>
             <button
@@ -1935,10 +1986,11 @@ export function TeamChatPanel({
               <Plus className="h-4 w-4" />
             </button>
           </div>
-          <div role="tablist" aria-label="Filter team chats" className={cn("mt-3 grid grid-cols-2 gap-1 rounded-xl p-1", currentTheme.dark ? "bg-slate-900/80" : "bg-slate-100/90")}>
+          <div role="tablist" aria-label="Filter team chats" className={cn("mt-3 grid grid-cols-3 gap-1 rounded-xl p-1", currentTheme.dark ? "bg-slate-900/80" : "bg-slate-100/90")}>
             {([
+              ["all", "All", directThreadCount + groupThreadCount],
               ["team", "Team", directThreadCount],
-              ["groups", "Groups", groupThreadCount],
+              ["groups", "Group", groupThreadCount],
             ] as const).map(([value, label, count]) => (
               <button
                 key={value}
@@ -1994,7 +2046,11 @@ export function TeamChatPanel({
                 currentTheme.dark ? "text-slate-400" : "text-gray-400",
               )}
             >
-              {showArchived ? "No archived conversations." : threadFilter === "team" ? "No direct team chats yet." : "No group chats yet."}
+              {showArchived
+                ? "No archived conversations."
+                : threadFilter === "all"
+                  ? "No conversations yet."
+                  : threadFilter === "team" ? "No direct team chats yet." : "No group chats yet."}
             </p>
           ) : (
             <ul className="py-1">
@@ -2130,13 +2186,21 @@ export function TeamChatPanel({
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
-                <div className="w-10 h-10 rounded-xl bg-[#0A4FE8]/5 text-[#0A4FE8] flex items-center justify-center shrink-0">
-                  {currentThread ? (
-                    threadIcon(currentThread)
-                  ) : (
-                    <User className="w-5 h-5" />
-                  )}
-                </div>
+                {currentThread?.avatar_url ? (
+                  <img
+                    src={currentThread.avatar_url}
+                    alt=""
+                    className="w-10 h-10 rounded-xl object-cover shrink-0"
+                  />
+                ) : (
+                  <div className="w-10 h-10 rounded-xl bg-[#0A4FE8]/5 text-[#0A4FE8] flex items-center justify-center shrink-0">
+                    {currentThread ? (
+                      threadIcon(currentThread)
+                    ) : (
+                      <User className="w-5 h-5" />
+                    )}
+                  </div>
+                )}
                 <div className="min-w-0 flex-1">
                   <h2
                     className={cn(
@@ -2181,6 +2245,23 @@ export function TeamChatPanel({
                         SOP
                       </Link>
                     )}
+                  {currentThread.kind !== "direct" && (
+                    <button
+                      onClick={() => setGroupInfoOpen((open) => !open)}
+                      className={cn(
+                        "p-2 rounded-xl transition",
+                        groupInfoOpen
+                          ? "bg-blue-600 text-white"
+                          : currentTheme.dark
+                            ? "text-slate-300 hover:text-white hover:bg-slate-800/70"
+                            : "text-gray-500 hover:text-[#0A4FE8] hover:bg-blue-50",
+                      )}
+                      title="Group details and members"
+                      aria-label="Group details and members"
+                    >
+                      <UsersIcon className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
                     onClick={() => setToolkitOpen((open) => !open)}
                     className={cn(
@@ -2287,6 +2368,16 @@ export function TeamChatPanel({
                 </div>
               )}
             </header>
+
+            {groupInfoOpen && currentThread && currentThread.kind !== "direct" && (
+              <GroupInfoPanel
+                thread={currentThread}
+                theme={currentTheme}
+                viewerMemberId={viewer?.kind === "team" ? viewer.id : null}
+                onClose={() => setGroupInfoOpen(false)}
+                onThreadUpdated={fetchThreads}
+              />
+            )}
 
             {toolkitOpen && currentThread && (
               <AdvancedChatToolkit
@@ -3948,6 +4039,11 @@ export function TeamChatPanel({
                           )}
                         </button>
                       )}
+                      <VoiceRecorder
+                        disabled={uploading}
+                        onSend={sendVoiceNote}
+                        onError={(message) => appAlert(message)}
+                      />
                       <button
                         onClick={() =>
                           setComposerPanel(
@@ -4320,6 +4416,362 @@ export function TeamChatPanel({
         }}
         onSubmit={(request) => createMeeting(meetingPrompt || "video", request)}
       />
+    </div>
+  );
+}
+
+
+type RosterMember = {
+  id: string;
+  name: string;
+  avatar_url: string | null;
+  role_title?: string | null;
+  department?: string | null;
+  role?: string;
+};
+type RosterClient = { id: string; name: string; email: string | null; avatar_url: string | null };
+
+/**
+ * Who is in a group, and the controls to change it.
+ *
+ * Team members and clients come from two different tables, so the panel keeps
+ * them in two sections rather than pretending they are one kind of person: a
+ * client reads the conversation from their own portal and only an admin may
+ * put one in. The group photo is changed from here too, since the people and
+ * the picture are the two things a group has that a direct message does not.
+ */
+function GroupInfoPanel({
+  thread,
+  theme,
+  viewerMemberId,
+  onClose,
+  onThreadUpdated,
+}: {
+  thread: Thread;
+  theme: (typeof CHAT_BACKGROUNDS)[ChatBackgroundKey];
+  viewerMemberId: string | null;
+  onClose: () => void;
+  onThreadUpdated: () => void;
+}) {
+  const [loading, setLoading] = useState(true);
+  const [members, setMembers] = useState<RosterMember[]>([]);
+  const [clients, setClients] = useState<RosterClient[]>([]);
+  const [memberCandidates, setMemberCandidates] = useState<RosterMember[]>([]);
+  const [clientCandidates, setClientCandidates] = useState<RosterClient[]>([]);
+  const [canManage, setCanManage] = useState(false);
+  const [canManageClients, setCanManageClients] = useState(false);
+  const [clientsNeedProject, setClientsNeedProject] = useState(false);
+  const [adding, setAdding] = useState<"member" | "client" | null>(null);
+  const [term, setTerm] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/team/chat/participants?threadId=${encodeURIComponent(thread.id)}`, { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "The group could not be loaded.");
+      setMembers(json.members || []);
+      setClients(json.clients || []);
+      setMemberCandidates(json.candidates?.members || []);
+      setClientCandidates(json.candidates?.clients || []);
+      setCanManage(!!json.can_manage);
+      setCanManageClients(!!json.can_manage_clients);
+      setClientsNeedProject(!!json.clients_need_project);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The group could not be loaded.");
+    }
+    setLoading(false);
+  }, [thread.id]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function addPicked() {
+    if (!picked.length || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/team/chat/participants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(adding === "client" ? { threadId: thread.id, clientIds: picked } : { threadId: thread.id, memberIds: picked }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "They could not be added.");
+      setAdding(null);
+      setPicked([]);
+      setTerm("");
+      await load();
+      onThreadUpdated();
+    } catch (err) {
+      await appAlert(err instanceof Error ? err.message : "They could not be added.");
+    }
+    setBusy(false);
+  }
+
+  async function remove(payload: { memberId?: string; clientId?: string }, name: string) {
+    const leavingSelf = payload.memberId && payload.memberId === viewerMemberId;
+    const ok = await appConfirm({
+      title: leavingSelf ? "Leave group" : "Remove from group",
+      message: leavingSelf
+        ? `Leave ${thread.name || "this group"}? You will stop receiving its messages.`
+        : `Remove ${name} from ${thread.name || "this group"}?`,
+      confirmLabel: leavingSelf ? "Leave" : "Remove",
+      destructive: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/team/chat/participants", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ threadId: thread.id, ...payload }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "They could not be removed.");
+      setMembers(json.members || []);
+      setClients(json.clients || []);
+      await load();
+      onThreadUpdated();
+    } catch (err) {
+      await appAlert(err instanceof Error ? err.message : "They could not be removed.");
+    }
+    setBusy(false);
+  }
+
+  async function uploadPhoto(file: File) {
+    setPhotoBusy(true);
+    try {
+      const form = new FormData();
+      form.append("threadId", thread.id);
+      form.append("file", file);
+      const res = await fetch("/api/team/chat/threads/avatar", { method: "POST", body: form });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "The photo could not be changed.");
+      onThreadUpdated();
+    } catch (err) {
+      await appAlert(err instanceof Error ? err.message : "The photo could not be changed.");
+    }
+    setPhotoBusy(false);
+  }
+
+  const candidates: Array<RosterMember | RosterClient> = adding === "client" ? clientCandidates : memberCandidates;
+  const filtered = term.trim()
+    ? candidates.filter((entry) => `${entry.name} ${(entry as RosterClient).email || ""} ${(entry as RosterMember).department || ""}`.toLowerCase().includes(term.trim().toLowerCase()))
+    : candidates;
+
+  const label = cn("text-[11px] font-semibold uppercase", theme.dark ? "text-slate-500" : "text-slate-400");
+  const rowClass = cn("flex items-center gap-3 rounded-xl px-2 py-2", theme.dark ? "hover:bg-slate-800/60" : "hover:bg-slate-50");
+
+  return (
+    <div
+      className={cn("border-b px-4 py-4 sm:px-6", theme.dark ? "border-slate-700/60" : "border-slate-200/80")}
+      style={{ background: theme.composer }}
+    >
+      <div className="flex items-start gap-4">
+        <div className="relative shrink-0">
+          {thread.avatar_url ? (
+            <img src={thread.avatar_url} alt="" className="h-16 w-16 rounded-2xl object-cover" />
+          ) : (
+            <div className="grid h-16 w-16 place-items-center rounded-2xl bg-[#0A4FE8]/5 text-[#0A4FE8]">
+              <UsersIcon className="h-7 w-7" />
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => photoInputRef.current?.click()}
+            disabled={photoBusy}
+            title="Change group photo"
+            aria-label="Change group photo"
+            className="absolute -bottom-1 -right-1 grid h-7 w-7 place-items-center rounded-full bg-[#0A4FE8] text-white shadow-sm transition hover:bg-[#083FC0] disabled:opacity-60"
+          >
+            {photoBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}
+          </button>
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void uploadPhoto(file);
+            }}
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h3 className={cn("truncate text-[15px] font-bold", theme.dark ? "text-white" : "text-[#0D1B39]")}>
+            {thread.name || "Group"}
+          </h3>
+          <p className={cn("mt-0.5 text-[12px]", theme.dark ? "text-slate-400" : "text-slate-500")}>
+            {members.length} {members.length === 1 ? "member" : "members"}
+            {clients.length > 0 && ` and ${clients.length} ${clients.length === 1 ? "client" : "clients"}`}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className={cn("rounded-xl p-2 transition", theme.dark ? "text-slate-400 hover:bg-slate-800/70 hover:text-white" : "text-slate-400 hover:bg-slate-100 hover:text-[#0D1B39]")}
+          aria-label="Close group details"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {error && <p className="mt-3 text-[12px] font-medium text-red-500">{error}</p>}
+
+      {loading ? (
+        <p className={cn("mt-4 inline-flex items-center gap-2 text-[12px]", theme.dark ? "text-slate-400" : "text-slate-500")}>
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading the group
+        </p>
+      ) : adding ? (
+        <div className="mt-4">
+          <div className="flex items-center justify-between gap-3">
+            <p className={label}>{adding === "client" ? "Add clients" : "Add team members"}</p>
+            <button type="button" onClick={() => { setAdding(null); setPicked([]); setTerm(""); }} className="text-[12px] font-semibold text-slate-400 hover:text-[#0A4FE8]">Cancel</button>
+          </div>
+          <input
+            value={term}
+            onChange={(event) => setTerm(event.target.value)}
+            placeholder={adding === "client" ? "Search clients by name or email" : "Search the team"}
+            className={cn("mt-2 h-10 w-full rounded-xl border px-3 text-sm outline-none focus:border-[#0A4FE8]", theme.dark ? "border-slate-700 bg-slate-900/60 text-white" : "border-slate-200 bg-white text-[#0D1B39]")}
+          />
+          <div className="mt-2 max-h-56 overflow-y-auto">
+            {filtered.length === 0 && (
+              <p className={cn("px-2 py-3 text-[12.5px]", theme.dark ? "text-slate-400" : "text-slate-500")}>
+                {adding === "client" ? "Everyone with an account is already in this group." : "Everyone on the team is already in this group."}
+              </p>
+            )}
+            {filtered.map((entry) => (
+              <label key={entry.id} className={cn(rowClass, "cursor-pointer")}>
+                <input
+                  type="checkbox"
+                  checked={picked.includes(entry.id)}
+                  onChange={() => setPicked((current) => current.includes(entry.id) ? current.filter((id) => id !== entry.id) : [...current, entry.id])}
+                  className="h-4 w-4 rounded border-slate-300 text-[#0A4FE8] focus:ring-[#0A4FE8]"
+                />
+                {entry.avatar_url ? (
+                  <img src={entry.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+                ) : (
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-[#0A4FE8] text-[11px] font-semibold text-white">{initials(entry.name)}</span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block truncate text-[13px] font-medium", theme.dark ? "text-white" : "text-[#0D1B39]")}>{entry.name}</span>
+                  <span className={cn("block truncate text-[11.5px]", theme.dark ? "text-slate-400" : "text-slate-500")}>
+                    {(entry as RosterClient).email || [(entry as RosterMember).role_title, (entry as RosterMember).department].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => void addPicked()}
+            disabled={!picked.length || busy}
+            className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 text-sm font-semibold text-white transition hover:bg-[#083FC0] disabled:opacity-50"
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+            Add {picked.length > 0 ? picked.length : ""} {adding === "client" ? (picked.length === 1 ? "client" : "clients") : picked.length === 1 ? "member" : "members"}
+          </button>
+        </div>
+      ) : (
+        <div className="mt-4 space-y-4">
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <p className={label}>Team</p>
+              {canManage && (
+                <button type="button" onClick={() => { setAdding("member"); setPicked([]); }} className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#0A4FE8] hover:underline">
+                  <UserPlus className="h-3.5 w-3.5" /> Add members
+                </button>
+              )}
+            </div>
+            <div className="mt-1 max-h-60 overflow-y-auto">
+              {members.length === 0 && <p className={cn("px-2 py-2 text-[12.5px]", theme.dark ? "text-slate-400" : "text-slate-500")}>Nobody has been added yet.</p>}
+              {members.map((member) => (
+                <div key={member.id} className={rowClass}>
+                  {member.avatar_url ? (
+                    <img src={member.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+                  ) : (
+                    <span className="grid h-8 w-8 place-items-center rounded-full bg-[#0A4FE8] text-[11px] font-semibold text-white">{initials(member.name)}</span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className={cn("truncate text-[13px] font-medium", theme.dark ? "text-white" : "text-[#0D1B39]")}>
+                      {member.name}
+                      {member.id === viewerMemberId && <span className="ml-1.5 text-[11px] font-normal text-slate-400">you</span>}
+                    </p>
+                    <p className={cn("truncate text-[11.5px]", theme.dark ? "text-slate-400" : "text-slate-500")}>
+                      {[member.role === "owner" ? "Group owner" : null, member.role_title, member.department].filter(Boolean).join(" · ") || "Team member"}
+                    </p>
+                  </div>
+                  {(canManage || member.id === viewerMemberId) && (
+                    <button
+                      type="button"
+                      onClick={() => void remove({ memberId: member.id }, member.name)}
+                      disabled={busy}
+                      title={member.id === viewerMemberId ? "Leave group" : `Remove ${member.name}`}
+                      aria-label={member.id === viewerMemberId ? "Leave group" : `Remove ${member.name}`}
+                      className="rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-500 disabled:opacity-50"
+                    >
+                      <UserMinus className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <p className={label}>Clients</p>
+              {canManageClients && (
+                <button type="button" onClick={() => { setAdding("client"); setPicked([]); }} className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#0A4FE8] hover:underline">
+                  <UserPlus className="h-3.5 w-3.5" /> Add clients
+                </button>
+              )}
+            </div>
+            <div className="mt-1 max-h-48 overflow-y-auto">
+              {clients.length === 0 && (
+                <p className={cn("px-2 py-2 text-[12.5px]", theme.dark ? "text-slate-400" : "text-slate-500")}>
+                  {clientsNeedProject
+                    ? "Clients can only join a conversation that belongs to a project, which this one does not."
+                    : "No client can see this conversation."}
+                </p>
+              )}
+              {clients.map((client) => (
+                <div key={client.id} className={rowClass}>
+                  {client.avatar_url ? (
+                    <img src={client.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+                  ) : (
+                    <span className="grid h-8 w-8 place-items-center rounded-full bg-emerald-600 text-[11px] font-semibold text-white">{initials(client.name)}</span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className={cn("truncate text-[13px] font-medium", theme.dark ? "text-white" : "text-[#0D1B39]")}>{client.name}</p>
+                    <p className={cn("flex items-center gap-1 truncate text-[11.5px]", theme.dark ? "text-slate-400" : "text-slate-500")}>
+                      <Briefcase className="h-3 w-3 shrink-0" /> {client.email || "Client"}
+                    </p>
+                  </div>
+                  {canManageClients && (
+                    <button
+                      type="button"
+                      onClick={() => void remove({ clientId: client.id }, client.name)}
+                      disabled={busy}
+                      title={`Remove ${client.name}`}
+                      aria-label={`Remove ${client.name}`}
+                      className="rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-500 disabled:opacity-50"
+                    >
+                      <UserMinus className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

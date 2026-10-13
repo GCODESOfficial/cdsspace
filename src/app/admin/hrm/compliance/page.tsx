@@ -11,6 +11,7 @@ import {
   Download,
   FileCheck2,
   FileText,
+  FolderUp,
   Loader2,
   MessageSquareWarning,
   Plus,
@@ -22,6 +23,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { HR_RECORD_TYPES, HR_RECORD_TYPE_LABELS, type HrRecordStatus, type HrRecordType } from "@/lib/hr-personnel";
+import { BulkHrDocumentsDialog, type StagedHrDocument } from "@/components/hrm/BulkHrDocumentsDialog";
 
 type Member = {
   id: string;
@@ -71,6 +73,13 @@ type Draft = {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** A record date arrives as a full timestamp; only its calendar day matters. */
+function recordDate(value: string | null | undefined) {
+  const day = String(value || "").slice(0, 10);
+  const date = new Date(`${day}T12:00:00Z`);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
 const EMPTY_DRAFT: Draft = {
   team_member_id: "",
   record_type: "employment_contract",
@@ -93,6 +102,8 @@ export default function HrCompliancePage() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [showForm, setShowForm] = useState(false);
+  const [showBulk, setShowBulk] = useState(false);
+  const [staged, setStaged] = useState<StagedHrDocument[]>([]);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -105,6 +116,7 @@ export default function HrCompliancePage() {
       const payload = await response.json();
       if (!response.ok || !payload.ok) throw new Error(payload.error || "Could not load HR compliance.");
       setRecords(payload.records || []);
+      setStaged(payload.staged || []);
       setMembers(payload.members || []);
       setBirthdays(payload.birthdays || []);
       setStats(payload.stats || { total: 0, signed: 0, open_queries: 0, due_birthdays: 0 });
@@ -237,9 +249,15 @@ export default function HrCompliancePage() {
           <h1 className="text-[28px] font-bold tracking-tight text-[#0D1B39]">HR compliance</h1>
           <p className="mt-1 max-w-3xl text-[13px] text-slate-500">Secure personnel documents, signed agreements, employment actions, queries, appreciation notes, and birthday reminders.</p>
         </div>
-        <button type="button" onClick={() => setShowForm(true)} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white hover:bg-[#083EC0]">
-          <Plus className="h-4 w-4" /> Add HR record
-        </button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <button type="button" onClick={() => setShowBulk(true)} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#0A4FE8] bg-white px-5 text-sm font-semibold text-[#0A4FE8] hover:bg-blue-50">
+            <FolderUp className="h-4 w-4" /> Upload team HR documents
+            {staged.length > 0 && <span className="rounded-full bg-[#0A4FE8] px-2 py-0.5 text-[11px] font-semibold text-white">{staged.length} unsaved</span>}
+          </button>
+          <button type="button" onClick={() => setShowForm(true)} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white hover:bg-[#083EC0]">
+            <Plus className="h-4 w-4" /> Add HR record
+          </button>
+        </div>
       </header>
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -307,7 +325,7 @@ export default function HrCompliancePage() {
                 <h3 className="mt-2 text-[14px] font-semibold text-[#0D1B39]">{record.title}</h3>
                 <p className="mt-0.5 text-[12px] text-slate-600">{record.full_name}{record.department ? ` · ${record.department}` : ""}</p>
                 {record.summary && <p className="mt-1 line-clamp-2 text-[11.5px] leading-5 text-slate-500">{record.summary}</p>}
-                <p className="mt-2 text-[10.5px] text-slate-400">Dated {new Date(`${record.event_date}T12:00:00Z`).toLocaleDateString()} · Added by {record.created_by}</p>
+                <p className="mt-2 text-[10.5px] text-slate-400">Dated {recordDate(record.event_date)} · Added by {record.created_by}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2 md:justify-end">
                 {record.file_url && <a href={record.file_url} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-[11px] font-semibold text-slate-600 hover:border-blue-200 hover:text-[#0A4FE8]"><Download className="h-3.5 w-3.5" /> Open</a>}
@@ -319,6 +337,10 @@ export default function HrCompliancePage() {
           )) : <p className="p-10 text-center text-[13px] text-slate-400">No personnel records match this view.</p>}
         </div>
       </section>
+
+      {showBulk && (
+        <BulkHrDocumentsDialog members={members} types={visibleTypes} staged={staged} onClose={() => setShowBulk(false)} onChanged={load} />
+      )}
 
       {showForm && (
         <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/45 p-3 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) void closeForm(false); }}>

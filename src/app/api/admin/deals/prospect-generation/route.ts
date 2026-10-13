@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/admin-api-auth";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { assertTrustedMutationOrigin } from "@/lib/intelligence/security";
 import { checkIntelligenceRateLimit } from "@/lib/intelligence/rate-limit";
+import { runDomainDiscoveryPass } from "@/lib/prospect-domain-discovery";
 import { dedupeCandidates, harvestFromUrl, parseCompanyInput, type CompanyCandidate } from "@/lib/prospect-generation";
 import { mergeCandidates, runRegistryImport } from "@/lib/prospect-import";
 import { runEnrichmentPass } from "@/lib/prospect-research-pass";
@@ -120,6 +121,9 @@ function csvCell(value: unknown) {
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+/** How the registers spell the United States. */
+const US_NAMES = ["united states", "united states of america", "usa", "u.s.a.", "us", "u.s.", "america"];
+
 // A company found under a different spelling in another country's register is
 // still the company being searched for. At most this many are folded in, which
 // is far more than a person reads in one page of results.
@@ -176,6 +180,7 @@ async function companyFilters(params: URLSearchParams) {
   const hasWebsite = boolValue(params.get("has_website"));
   const hideInactive = boolValue(params.get("hide_inactive"));
   const hideQueued = boolValue(params.get("hide_queued"));
+  const excludeUs = boolValue(params.get("exclude_us"));
 
   // One checked value stays an equality test so the planner keeps using the
   // same index; several become "any of these".
@@ -328,6 +333,16 @@ async function companyFilters(params: URLSearchParams) {
     conditions.push(`exists (select 1 from public.prospect_company_countries pcc where pcc.company_id = prospect_companies.id and lower(pcc.country) = any($${values.length}::text[]))`);
   }
 
+  // United States companies turn up in every register, so the list can be
+  // narrowed to everywhere else. Matched on the spellings the registers use,
+  // and on the home country rather than on everywhere a company trades.
+  if (excludeUs === true) {
+    values.push(US_NAMES);
+    // A company with no recorded country is not a United States company, so
+    // the empty fallback keeps it in the list rather than letting NULL drop it.
+    conditions.push(`coalesce(lower(nullif(trim(hq_country), '')), lower(nullif(trim(country), '')), '') <> all($${values.length}::text[])`);
+  }
+
   return { where: conditions.length ? `where ${conditions.join(" and ")}` : "", values, rank };
 }
 
@@ -392,7 +407,9 @@ export async function GET(req: NextRequest) {
         (select count(*)::int from public.prospect_companies
           where issues && array['non_responsive_website']::text[]) issue_non_responsive,
         (select count(*)::int from public.prospect_companies
-          where issues && array['poor_social_design']::text[]) issue_poor_social_design`);
+          where issues && array['poor_social_design']::text[]) issue_poor_social_design,
+        (select count(*)::int from public.prospect_companies
+          where issues && array['broken_website']::text[]) issue_broken_website`);
       const counters = summary?.counters || {};
       const value = (bucket: string) => Number(counters[bucket] || 0);
       return NextResponse.json({
@@ -413,6 +430,7 @@ export async function GET(req: NextRequest) {
           issue_poor_branding: Number(summary?.issue_poor_branding || 0),
           issue_non_responsive: Number(summary?.issue_non_responsive || 0),
           issue_poor_social_design: Number(summary?.issue_poor_social_design || 0),
+          issue_broken_website: Number(summary?.issue_broken_website || 0),
         },
         batches: summary?.batches || [],
         topCountries: summary?.top_countries || [],
@@ -783,6 +801,15 @@ export async function POST(req: NextRequest) {
         batchId: uuid(body.batch_id),
         companyId: uuid(body.id),
       });
+      return NextResponse.json(result);
+    }
+
+    if (action === "discover_domains") {
+      // The cheap pass: DNS and one search, no AI. A company whose website is
+      // found becomes a priority row for ordinary research on its next sweep.
+      const rate = checkIntelligenceRateLimit(`prospect-discover:${actor}`, 4000, 60 * 60 * 1000);
+      if (!rate.allowed) return NextResponse.json({ error: "Discovery limit reached for this hour. Try again shortly." }, { status: 429 });
+      const result = await runDomainDiscoveryPass({ limit: intValue(body.limit, 25, 1, 50), actor });
       return NextResponse.json(result);
     }
 

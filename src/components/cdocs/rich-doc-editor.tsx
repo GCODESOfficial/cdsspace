@@ -344,8 +344,18 @@ export function RichDocEditor({ value, onChange, theme = "light", placeholder = 
         .cdocs-editor :global(h2) { font-size: 1.4rem; font-weight: 700; margin: 0.9rem 0 0.4rem; }
         .cdocs-editor :global(h3) { font-size: 1.15rem; font-weight: 600; margin: 0.8rem 0 0.3rem; }
         .cdocs-editor :global(p) { margin: 0.35rem 0; }
-        .cdocs-editor :global(ul), .cdocs-editor :global(ol) { padding-left: 1.4rem; margin: 0.5rem 0; }
-        .cdocs-editor :global(li) { margin: 0.2rem 0; }
+        /* The CSS reset strips list markers, so the editor restores them: a
+           numbered resolution has to read as numbered while it is written,
+           not only once it is exported. */
+        .cdocs-editor :global(ul), .cdocs-editor :global(ol) { padding-left: 1.6rem; margin: 0.5rem 0; }
+        .cdocs-editor :global(ul) { list-style: disc outside; }
+        .cdocs-editor :global(ol) { list-style: decimal outside; }
+        .cdocs-editor :global(ul ul) { list-style: circle outside; }
+        .cdocs-editor :global(ul ul ul) { list-style: square outside; }
+        .cdocs-editor :global(ol ol) { list-style: lower-alpha outside; }
+        .cdocs-editor :global(ol ol ol) { list-style: lower-roman outside; }
+        .cdocs-editor :global(li) { margin: 0.2rem 0; display: list-item; }
+        .cdocs-editor :global(li)::marker { color: inherit; }
         .cdocs-editor :global(a) { color: #0A4FE8; text-decoration: underline; }
         .cdocs-editor :global(blockquote) { border-left: 3px solid #0A4FE8; padding-left: 0.9rem; margin: 0.6rem 0; color: #4B5563; }
         .cdocs-editor :global(pre) { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #F3F4F8; padding: 0.5rem 0.7rem; border-radius: 8px; font-size: 0.85rem; }

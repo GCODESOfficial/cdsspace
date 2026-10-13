@@ -17,6 +17,7 @@ import {
 } from "@/lib/team-auth";
 import { getGlashPoolClient, glashMaybeOne, glashOne, glashQuery } from "@/lib/glashdb/postgres";
 import { insertActivityLog } from "@/lib/activity-log";
+import { isSuperAdminIdentity } from "@/lib/super-admin-identity";
 import { forgetCachedTeamSession, isMobileAppLoginSource, MOBILE_APP_LOGIN_SOURCES } from "@/lib/team-auth";
 
 export interface TeamLocationInput {
@@ -179,7 +180,28 @@ function headerLocation(headers: Headers) {
 // sign-in beyond the limit ends the oldest. Mobile app sessions are not counted.
 export const MAX_ACTIVE_TEAM_DEVICES = 1;
 
+/** Sources that start from an already fully signed-in admin session. */
+const ADMIN_BRIDGE_SOURCES = new Set(["admin_bridge", "mobile_admin_bridge"]);
+
+export class SuperAdminTeamLoginBlocked extends Error {
+  constructor() {
+    super("The super admin signs in through the admin portal.");
+    this.name = "SuperAdminTeamLoginBlocked";
+  }
+}
+
 export async function createTeamSession(memberId: string, req?: { headers: Headers }, context: TeamSessionContext = {}) {
+  // The super admin's team account holds every permission. It is entered only
+  // on the web by the admin-portal bridge, which requires the admin sign-in
+  // and its second step; no web password, invite or face sign-in may open it
+  // directly. The mobile app signs in under its own configuration.
+  if (!ADMIN_BRIDGE_SOURCES.has(context.source || "") && !isMobileAppLoginSource(context.source || "")) {
+    const identity = await glashMaybeOne<{ email: string | null; username: string | null }>(
+      `select email, username from public.team_members where id = $1 limit 1`,
+      [memberId],
+    );
+    if (identity && isSuperAdminIdentity(identity)) throw new SuperAdminTeamLoginBlocked();
+  }
   const sessionToken = generateSessionToken();
   const expiresAt = teamSessionExpiresAt();
   const userAgent = req?.headers.get("user-agent") || "";

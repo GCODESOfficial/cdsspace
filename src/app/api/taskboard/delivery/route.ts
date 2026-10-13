@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { fileDeliveryForOrder } from "@/lib/client-delivery-folders";
 import { getTaskboardViewer, type TaskboardPortal } from "@/lib/taskboard/server";
+import { approvalSummary, getApprovalState } from "@/lib/delivery-approvals";
+import { DeliveryWorkflowError, submitClientDelivery } from "@/lib/client-deliveries-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +20,20 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * is what lets a team open a draft for work that has no client yet.
  */
 export async function POST(request: Request) {
+  try {
+    return await handlePost(request);
+  } catch (error) {
+    // A thrown error used to leave the board showing "Could not open a
+    // delivery for this task" with no cause. Say what actually happened.
+    console.error("[taskboard/delivery]", error);
+    const message = error instanceof DeliveryWorkflowError
+      ? error.message
+      : error instanceof Error ? error.message : "The delivery could not be opened.";
+    return NextResponse.json({ error: message }, { status: error instanceof DeliveryWorkflowError ? error.status : 500 });
+  }
+}
+
+async function handlePost(request: Request) {
   const body = await request.json().catch(() => ({}));
   const portal: TaskboardPortal = body?.portal === "admin" ? "admin" : "team";
   const viewer = await getTaskboardViewer(portal);
@@ -59,16 +75,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Only someone assigned to this task can open its delivery." }, { status: 403 });
   }
 
-  // A second press returns the draft that already exists rather than opening a
-  // rival one the first uploader would never see.
-  const existing = await glashMaybeOne<{ id: string; status: string }>(
-    `select id, status from public.client_deliveries where source_task_id = $1`,
-    [taskId],
-  );
-  if (existing) {
-    return NextResponse.json({ ok: true, delivery_id: existing.id, status: existing.status, existing: true });
-  }
-
   // A task routed from a client order already knows whose work it is, so the
   // client and the originating request are carried across.
   const order = task.source_type === "design_request" && task.source_id && UUID.test(task.source_id)
@@ -77,6 +83,71 @@ export async function POST(request: Request) {
       [task.source_id],
     )
     : null;
+
+  // A second press returns the draft that already exists rather than opening a
+  // rival one the first uploader would never see.
+  //
+  // The order's delivery counts as that draft: a task routed from an order
+  // shares the order's delivery, and one delivery per design request is a
+  // unique index rather than a convention. Looking only at the task is what
+  // made the board try to insert a second one and fail on that index.
+  let existing = await glashMaybeOne<{ id: string; status: string }>(
+    `select id, status from public.client_deliveries where source_task_id = $1`,
+    [taskId],
+  );
+  if (!existing && order?.id) {
+    existing = await glashMaybeOne<{ id: string; status: string }>(
+      `select id, status from public.client_deliveries where source_design_request_id = $1`,
+      [order.id],
+    );
+    // Adopt it for this task, so the next press finds it by either route.
+    if (existing) {
+      await glashQuery(
+        `update public.client_deliveries set source_task_id = coalesce(source_task_id, $2), updated_at = now() where id = $1`,
+        [existing.id, taskId],
+      );
+    }
+  }
+  if (existing) {
+    // "send" submits the work the board has already prepared, so a delivery
+    // can leave the board without a detour through the deliveries desk. It
+    // enters the approval queue like every other delivery: submitting is not
+    // sending, and the submitter is never one of the approvers.
+    if (body?.action === "send") {
+      try {
+        await submitClientDelivery({
+          id: existing.id,
+          teamMemberId: viewer.kind === "team" ? viewer.memberId : null,
+          adminEmail: viewer.kind === "admin" ? viewer.admin?.email || null : null,
+        });
+      } catch (error) {
+        if (error instanceof DeliveryWorkflowError) {
+          return NextResponse.json({ error: error.message }, { status: error.status });
+        }
+        throw error;
+      }
+      const state = await getApprovalState(existing.id);
+      return NextResponse.json({
+        ok: true,
+        delivery_id: existing.id,
+        status: "submitted",
+        existing: true,
+        submitted: true,
+        approvals: state,
+        summary: approvalSummary(state),
+      });
+    }
+
+    const state = await getApprovalState(existing.id);
+    return NextResponse.json({
+      ok: true,
+      delivery_id: existing.id,
+      status: existing.status,
+      existing: true,
+      approvals: state,
+      summary: approvalSummary(state),
+    });
+  }
 
   const created = await glashQuery<{ id: string; status: string }>(
     `insert into public.client_deliveries

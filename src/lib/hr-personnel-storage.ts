@@ -24,9 +24,11 @@ export async function uploadHrPersonnelRecord(input: {
   dueAt: string | null;
   signedAt: string | null;
   actor: string;
+  /** Narrower than the default for flows that only take documents. */
+  allow?: Array<"pdf" | "office" | "image">;
 }) {
   const safe = await assertSafeUpload(input.file, {
-    allow: ["pdf", "office", "image"],
+    allow: input.allow || ["pdf", "office", "image"],
     maxBytes: 25 * 1024 * 1024,
     imageMaxDimension: 12000,
   });
@@ -74,6 +76,14 @@ export async function uploadHrPersonnelRecord(input: {
     await storage.storage.from(HR_PERSONNEL_BUCKET).remove([storagePath]).catch(() => undefined);
     throw error;
   }
+}
+
+/** Deletes the stored files behind records that are being discarded. */
+export async function removeHrPersonnelFiles(storagePaths: string[]) {
+  const paths = storagePaths.filter(Boolean);
+  if (!paths.length) return;
+  const storage = getGlashDbAdmin() as any;
+  await storage.storage.from(HR_PERSONNEL_BUCKET).remove(paths).catch(() => undefined);
 }
 
 export { UploadSecurityError };

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCreateActorFromRequest, type CreateActor } from "@/lib/create-platform/session";
 import { canUseLetterheadScope } from "@/lib/executive-board-letterhead-access";
-import { archiveLetterhead, getLetterhead, markLetterheadExported, updateLetterhead } from "@/lib/create-platform/letterheads";
+import { archiveLetterhead, getLetterhead, markLetterheadExported, renameLetterhead, setLetterheadArchived, updateLetterhead } from "@/lib/create-platform/letterheads";
 import type { LetterheadScope } from "@/lib/create-platform/letterheads";
 
 export const runtime = "nodejs";
@@ -61,13 +61,28 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const auth = await actorAndId(req, params);
   if ("response" in auth) return auth.response;
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
-  if (body.action !== "exported") return NextResponse.json({ error: "Unsupported action." }, { status: 400 });
+  const action = String(body.action || "");
+  if (!["exported", "rename", "archive", "restore"].includes(action)) {
+    return NextResponse.json({ error: "Unsupported action." }, { status: 400 });
+  }
   const current = await getLetterhead(auth.actor, auth.id, auth.scope);
   if (!current) return NextResponse.json({ error: "Letterhead not found." }, { status: 404 });
-  const denied = await executivePermissionResponse(auth.actor, current.scope, "view");
+  // Renaming and archiving change the document, so they need write access.
+  const denied = await executivePermissionResponse(auth.actor, current.scope, action === "exported" ? "view" : "manage");
   if (denied) return denied;
-  await markLetterheadExported(auth.actor, auth.id);
-  return NextResponse.json({ ok: true });
+
+  if (action === "exported") {
+    await markLetterheadExported(auth.actor, auth.id);
+  } else if (action === "rename") {
+    const nextTitle = String(body.title || "").trim();
+    if (!nextTitle) return NextResponse.json({ error: "Give the document a name." }, { status: 400 });
+    await renameLetterhead(auth.actor, auth.id, nextTitle, current.scope);
+  } else {
+    await setLetterheadArchived(auth.actor, auth.id, action === "archive", current.scope);
+  }
+
+  const updated = await getLetterhead(auth.actor, auth.id, auth.scope);
+  return NextResponse.json({ ok: true, letterhead: updated });
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

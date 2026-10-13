@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { glashMaybeOne } from "@/lib/glashdb/postgres";
 import { getTeamSessionFromToken } from "@/lib/team-auth";
 import { verifyAdminCookie } from "@/lib/admin-session-cookie";
+import { isSuperAdminIdentity } from "@/lib/super-admin-identity";
 
 export interface AdminSession {
   role: "super_admin" | "sub_admin";
@@ -96,6 +97,9 @@ export async function getAdminSession(): Promise<AdminSession | null> {
 
   const team = await getTeamSessionFromToken(teamToken);
   if (!team || !team.is_sub_admin) return null;
+  // The super admin's team account holds every permission, so it must not
+  // open the admin portal by itself: that needs the admin sign-in.
+  if (isSuperAdminIdentity(team)) return null;
 
     let permissions: string[] = Array.isArray(team.permissions) ? [...team.permissions] : [];
     const teamRoleTitle: string | null = team.role_title ?? null;

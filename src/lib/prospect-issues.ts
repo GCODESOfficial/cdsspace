@@ -36,6 +36,11 @@ export const PROSPECT_ISSUES = [
     blurb: "Social accounts exist but carry no readable profile artwork, so the feed has nothing branded to show.",
   },
   {
+    key: "broken_website",
+    label: "Broken website",
+    blurb: "A website is published but it does not load: a dead domain, a server error, or a page that never answers.",
+  },
+  {
     key: "poorly_designed_website",
     label: "Poorly designed website",
     blurb: "Table layouts, deprecated elements, or a low overall build quality score.",
@@ -97,6 +102,10 @@ export function detectProspectIssues(input: {
 }): ProspectIssue[] {
   const issues = new Set<ProspectIssue>();
   const score = typeof input.websiteScore === "number" ? input.websiteScore : null;
+
+  // A published address that does not answer is its own problem, and the one
+  // worth raising first: every other website finding assumes a page loaded.
+  if (input.websiteStatus === "broken") issues.add("broken_website");
 
   if (input.reachable) {
     if (

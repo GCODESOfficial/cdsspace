@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { activeResearchRun, advanceResearchRun } from "@/lib/prospect-research-runner";
+import { runDomainDiscoveryPass } from "@/lib/prospect-domain-discovery";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,9 +21,24 @@ function authorized(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  const batches = Number(new URL(req.url).searchParams.get("batches") || 2);
+  const url = new URL(req.url);
+  const batches = Number(url.searchParams.get("batches") || 2);
   const result = await advanceResearchRun({ batches: Number.isFinite(batches) ? batches : 2, budgetMs: 60_000 });
-  return NextResponse.json({ ok: true, ...result, run: await activeResearchRun() });
+
+  // Domain discovery rides along on the same schedule. It costs no model
+  // tokens, and every website it finds turns a dead register row into a
+  // company worth researching. `discover=0` turns it off for a sweep.
+  const discoverLimit = Number(url.searchParams.get("discover") ?? 25);
+  const discovery = Number.isFinite(discoverLimit) && discoverLimit > 0
+    ? await runDomainDiscoveryPass({ limit: discoverLimit, actor: "cron" }).catch(() => null)
+    : null;
+
+  return NextResponse.json({
+    ok: true,
+    ...result,
+    discovery: discovery ? { checked: discovery.checked, found: discovery.found, remaining: discovery.remaining } : null,
+    run: await activeResearchRun(),
+  });
 }
 
 export async function POST(req: NextRequest) {

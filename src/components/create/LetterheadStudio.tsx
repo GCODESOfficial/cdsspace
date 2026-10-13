@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Archive, Bookmark, Check, ChevronDown, CreditCard, ClipboardPaste, Copy, Download, FileText, Library, Loader2, LockKeyhole, PenLine, Plus, RefreshCw, Send, Stamp, Trash2, Upload, Users, X } from "lucide-react";
+import { ArrowLeft, Archive, Bookmark, Check, ChevronDown, CreditCard, ClipboardPaste, Copy, Download, FileText, FolderOpen, Library, Loader2, LockKeyhole, PenLine, Plus, RefreshCw, Send, Stamp, Trash2, Upload, Users, X, type LucideIcon } from "lucide-react";
 import { RichDocEditor } from "@/components/cdocs/rich-doc-editor";
 import { appConfirm } from "@/lib/app-notify";
 import { offerClientStorageRequest } from "@/lib/client-storage-ui";
@@ -195,6 +195,80 @@ async function cachePreview(base: string, blobs: Blob[]) {
  * Work begins only when the card approaches the viewport so a large library
  * does not build dozens of PDFs at once.
  */
+/** Renames a saved document without opening it. */
+function RenameDialog({ title, onClose, onSave }: { title: string; onClose: () => void; onSave: (value: string) => void | Promise<void> }) {
+  const [value, setValue] = useState(title);
+  const [saving, setSaving] = useState(false);
+  return (
+    <div
+      className="layer-modal fixed inset-0 flex items-center justify-center bg-[#07133B]/60 p-4 backdrop-blur-sm"
+      onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}
+    >
+      <form
+        onSubmit={async (event) => { event.preventDefault(); if (!value.trim()) return; setSaving(true); await onSave(value.trim()); }}
+        className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+      >
+        <h2 className="text-[15px] font-semibold text-[#07133B]">Rename document</h2>
+        <input
+          autoFocus
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}
+          className="mt-3 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]"
+        />
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="h-10 rounded-xl border border-slate-200 px-4 text-[12.5px] font-semibold text-slate-600 hover:bg-slate-50">Cancel</button>
+          <button type="submit" disabled={!value.trim() || saving} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0A4FE8] px-4 text-[12.5px] font-semibold text-white disabled:opacity-60">
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/**
+ * One action on a saved card: an icon, with its name shown on hover and read
+ * out to assistive technology, so six actions fit where three labels did.
+ */
+function CardAction({
+  label, icon: Icon, onClick, busy, disabled, primary, tone,
+}: {
+  label: string;
+  icon: LucideIcon;
+  onClick: () => void;
+  busy?: boolean;
+  disabled?: boolean;
+  primary?: boolean;
+  tone?: "danger";
+}) {
+  const base = primary
+    ? "bg-[#0A4FE8] text-white hover:bg-[#083EC0]"
+    : tone === "danger"
+      ? "border border-rose-200 bg-rose-50 text-rose-600 hover:border-rose-300 hover:bg-rose-100"
+      : "border border-gray-200 bg-white text-gray-600 hover:border-blue-200 hover:bg-blue-50 hover:text-[#0A4FE8]";
+  return (
+    <span className="group relative flex-1">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled || busy}
+        title={label}
+        aria-label={label}
+        className={`flex h-9 w-full items-center justify-center rounded-lg transition disabled:opacity-60 ${base}`}
+      >
+        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Icon className="h-3.5 w-3.5" />}
+      </button>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#07133B] px-2 py-1 text-[10.5px] font-semibold text-white opacity-0 shadow-sm transition group-hover:opacity-100"
+      >
+        {label}
+      </span>
+    </span>
+  );
+}
+
 function SavedLetterheadPreview({ item, workspaceKind, scope }: { item: Letterhead; workspaceKind: WorkspaceKind; scope: "create" | "executive_board" }) {
   const frame = useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = useState(false);
@@ -354,6 +428,11 @@ export function LetterheadStudio({
   const signaturePreviewRef = useRef<HTMLDivElement | null>(null);
   const stampPreviewRef = useRef<HTMLDivElement | null>(null);
   const multipleSignatureInput = useRef<HTMLInputElement | null>(null);
+  const [renameTarget, setRenameTarget] = useState<Letterhead | null>(null);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [totalItems, setTotalItems] = useState(0);
+  const [nextBefore, setNextBefore] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const previewUrls = useRef<string[]>([]);
   const deepLinkOpened = useRef(false);
 
@@ -364,7 +443,30 @@ export function LetterheadStudio({
     setLoading(false);
     if (!response.ok) { setError(payload.error || "Letterheads could not be loaded."); return; }
     setItems(payload.letterheads || []);
+    setTotalItems(Number(payload.total || (payload.letterheads || []).length));
+    setNextBefore(payload.nextBefore || null);
   }, [scope, workspaceKind]);
+
+  // There is no ceiling on how many documents a workspace keeps, so the list
+  // continues from the oldest one already on screen.
+  const loadMore = useCallback(async () => {
+    if (!nextBefore) return;
+    setLoadingMore(true);
+    try {
+      const path = `${apiPath("/api/create/letterheads", workspaceKind, scope)}${apiPath("/api/create/letterheads", workspaceKind, scope).includes("?") ? "&" : "?"}before=${encodeURIComponent(nextBefore)}`;
+      const response = await fetch(path, { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) { setError(payload.error || "More letterheads could not be loaded."); return; }
+      const more: Letterhead[] = payload.letterheads || [];
+      setItems((current) => {
+        const seen = new Set(current.map((entry) => entry.id));
+        return [...current, ...more.filter((entry) => !seen.has(entry.id))];
+      });
+      setNextBefore(payload.nextBefore || null);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [nextBefore, scope, workspaceKind]);
 
   const loadSavedSignatures = useCallback(async () => {
     const response = await fetch(apiPath("/api/create/signatures", workspaceKind, scope), { cache: "no-store" });
@@ -714,6 +816,39 @@ export function LetterheadStudio({
     setActive(null);
   }
 
+  /** Archiving files a letter away; restoring brings it back to the list. */
+  async function setArchived(source: Letterhead, archived: boolean) {
+    if (archivingId) return;
+    if (archived && !(await appConfirm(`Archive “${source.title}”? You can restore it later.`))) return;
+    setArchivingId(source.id);
+    setError(null);
+    try {
+      const response = await fetch(apiPath(`/api/create/letterheads/${source.id}`, workspaceKind, scope), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: archived ? "archive" : "restore" }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) { setError(payload.error || "The document could not be archived."); return; }
+      await load();
+    } finally {
+      setArchivingId(null);
+    }
+  }
+
+  async function renameLetterhead(source: Letterhead, nextTitle: string) {
+    const response = await fetch(apiPath(`/api/create/letterheads/${source.id}`, workspaceKind, scope), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "rename", title: nextTitle }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) { setError(payload.error || "The document could not be renamed."); return; }
+    const renamed: Letterhead | undefined = payload.letterhead;
+    setItems((current) => current.map((item) => (item.id === source.id ? { ...item, title: renamed?.title || nextTitle } : item)));
+    setActive((current) => (current && current.id === source.id ? { ...current, title: renamed?.title || nextTitle } : current));
+  }
+
   async function deleteLetterhead(source: Letterhead) {
     if (deletingId) return;
     if (!(await appConfirm(`Delete “${source.title}”? It will be removed from your saved documents.`))) return;
@@ -926,7 +1061,10 @@ export function LetterheadStudio({
         {items.length ? <section>
           <div className="mb-3">
             <h2 className="text-[15px] font-bold text-[#07133B]">Saved letterheads</h2>
-            <p className="mt-0.5 text-[12px] text-gray-500">Open, duplicate, or delete a saved document.</p>
+            <p className="mt-0.5 text-[12px] text-gray-500">
+              Open, duplicate, or delete a saved document.
+              {totalItems > items.length ? ` Showing ${items.length} of ${totalItems}.` : totalItems > 1 ? ` ${totalItems} documents.` : ""}
+            </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{items.map((item) => (
             <article key={item.id} className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md">
@@ -945,23 +1083,64 @@ export function LetterheadStudio({
                   <p className="mt-1 text-[11px] text-gray-400">{item.paperSize.toUpperCase()} · Updated {new Date(item.updatedAt).toLocaleDateString()}</p>
                 </div>
               </button>
-              <div className={`mx-4 mt-4 grid gap-2 border-t border-gray-100 pb-4 pt-3 ${scope === "executive_board" ? "grid-cols-2" : "grid-cols-3"}`}>
-                <button type="button" onClick={() => open(item)} className="flex-1 rounded-lg bg-[#0A4FE8] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#083EC0]">Open</button>
-                <button type="button" disabled={Boolean(duplicatingId) || deletingId === item.id} onClick={() => void duplicateLetterhead(item)} className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg border border-blue-100 bg-blue-50 px-2 py-2 text-[11px] font-bold text-[#0A4FE8] hover:bg-blue-100 disabled:opacity-60">
-                  {duplicatingId === item.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Copy className="h-3.5 w-3.5" />}Duplicate
-                </button>
-                <button type="button" disabled={Boolean(deletingId) || duplicatingId === item.id} onClick={() => void deleteLetterhead(item)} className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-2 text-[11px] font-bold text-rose-700 transition hover:border-rose-300 hover:bg-rose-100 disabled:opacity-60">
-                  {deletingId === item.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}Delete
-                </button>
+              {/* One row of actions. Each is an icon with its name on hover,
+                  so six actions fit a card without crowding it. */}
+              <div className="mx-4 mt-4 flex items-center gap-1 border-t border-gray-100 pb-4 pt-3">
+                <CardAction label="Open" icon={FolderOpen} primary onClick={() => open(item)} />
+                <CardAction
+                  label="Duplicate"
+                  icon={Copy}
+                  busy={duplicatingId === item.id}
+                  disabled={Boolean(duplicatingId) || deletingId === item.id}
+                  onClick={() => void duplicateLetterhead(item)}
+                />
+                <CardAction label="Rename" icon={PenLine} onClick={() => setRenameTarget(item)} />
                 {scope === "executive_board" && (
-                  <button type="button" onClick={() => setShareTarget(item)} className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-[11px] font-bold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#0A4FE8]">
-                    <Users className="h-3.5 w-3.5" />Share
-                  </button>
+                  <CardAction label="Share" icon={Users} onClick={() => setShareTarget(item)} />
                 )}
+                <CardAction
+                  label={item.status === "archived" ? "Restore" : "Archive"}
+                  icon={Archive}
+                  busy={archivingId === item.id}
+                  disabled={Boolean(archivingId)}
+                  onClick={() => void setArchived(item, item.status !== "archived")}
+                />
+                <CardAction
+                  label="Delete"
+                  icon={Trash2}
+                  tone="danger"
+                  busy={deletingId === item.id}
+                  disabled={Boolean(deletingId) || duplicatingId === item.id}
+                  onClick={() => void deleteLetterhead(item)}
+                />
               </div>
             </article>
           ))}</div>
+          {nextBefore && (
+            <div className="mt-4 flex justify-center">
+              <button
+                type="button"
+                onClick={() => void loadMore()}
+                disabled={loadingMore}
+                className="inline-flex h-11 items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-5 text-[12.5px] font-bold text-[#0A4FE8] hover:bg-blue-100 disabled:opacity-60"
+              >
+                {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : <Library className="h-4 w-4" />}
+                Load older documents
+              </button>
+            </div>
+          )}
         </section> : <div className="grid min-h-64 place-items-center rounded-2xl border border-dashed border-gray-200 bg-white text-center"><div><FileText className="mx-auto h-8 w-8 text-gray-300" /><p className="mt-3 text-sm font-semibold text-[#07133B]">No saved letterheads yet</p><p className="mt-1 text-[12px] text-gray-400">Create the first reusable corporate document.</p></div></div>}
+        {renameTarget && (
+          <RenameDialog
+            title={renameTarget.title}
+            onClose={() => setRenameTarget(null)}
+            onSave={async (nextTitle) => {
+              const target = renameTarget;
+              setRenameTarget(null);
+              if (target) await renameLetterhead(target, nextTitle);
+            }}
+          />
+        )}
         {shareTarget && (
           <LetterheadShareDialog letterheadId={shareTarget.id} title={shareTarget.title} onClose={() => setShareTarget(null)} />
         )}

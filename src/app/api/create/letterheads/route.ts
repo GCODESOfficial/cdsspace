@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createActorHasAdminPermission, getCreateActorFromRequest, type CreateActor } from "@/lib/create-platform/session";
-import { createLetterhead, letterheadScope, listLetterheads } from "@/lib/create-platform/letterheads";
+import { countLetterheads, createLetterhead, letterheadScope, listLetterheads } from "@/lib/create-platform/letterheads";
 import { applyCompanyLetterhead, getCompanyLetterhead } from "@/lib/create-platform/company-letterhead";
 import { canOpenLetterheadPage } from "@/lib/executive-board-letterhead-access";
 
@@ -44,8 +44,23 @@ export async function GET(request: NextRequest) {
   const scoped = await scopeOrResponse(request, auth.actor, "view");
   if ("response" in scoped) return scoped.response;
   try {
+    // One page at a time, with no ceiling on how many a workspace may hold.
+    const url = new URL(request.url);
+    const limit = Number(url.searchParams.get("limit")) || 60;
+    const before = url.searchParams.get("before") || undefined;
+    const [letterheads, total] = await Promise.all([
+      listLetterheads(auth.actor, scoped.scope, { limit, before }),
+      before ? Promise.resolve(0) : countLetterheads(auth.actor, scoped.scope),
+    ]);
     return NextResponse.json(
-      { ok: true, letterheads: await listLetterheads(auth.actor, scoped.scope) },
+      {
+        ok: true,
+        letterheads,
+        total,
+        nextBefore: letterheads.length >= Math.min(Math.max(limit, 1), 200)
+          ? letterheads[letterheads.length - 1]?.updatedAt || null
+          : null,
+      },
       { headers: { "Cache-Control": "private, no-store, max-age=0", Vary: "Cookie" } },
     );
   } catch (error) {

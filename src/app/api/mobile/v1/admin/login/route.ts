@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import { readMobileBody, str } from "@/lib/mobile-api";
-import { adminMobileJson, authenticateAdminLogin, issueAdminMobileToken, serializeAdmin } from "@/lib/admin-mobile";
+import { adminMobileJson, authenticateAdminLogin, issueAdminMobileToken, serializeAdmin, superAdminMobileClaims } from "@/lib/admin-mobile";
 import { clientRequestContext, consumeSecurityRateLimit } from "@/lib/client-login-security";
+import { insertActivityLog } from "@/lib/activity-log";
 import { BLOCKED_EMAIL_MESSAGE, isBlockedEmail } from "@/lib/security/email-blocklist";
 
 export const runtime = "nodejs";
@@ -32,6 +33,18 @@ export async function POST(req: NextRequest) {
   });
   if (!result.ok) return fail(result.status === 401 ? "Invalid email or password" : result.error, result.status);
 
-  const { token, expiresAt, issuedAt } = issueAdminMobileToken(result.claims);
-  return adminMobileJson({ ok: true, token, expiresAt, admin: serializeAdmin(result.claims, issuedAt) });
+  // The web second step does not apply here: the app signs the super admin
+  // in under its own configuration, and the token it gets works only as the
+  // app's Bearer, never as a browser session.
+  const claims = result.mfaRequired ? superAdminMobileClaims() : result.claims;
+  if (result.mfaRequired) {
+    void insertActivityLog({
+      actor_kind: "admin", actor_id: claims.email, actor_name: "Admin", actor_is_admin: true,
+      action: "admin.login", page: "login", resource_type: "admin_session", resource_label: "Super admin login (mobile app)",
+      metadata: { source: "admin_login_mobile", user_agent: req.headers.get("user-agent") || null },
+    }).catch((err) => console.error("[audit] admin login log failed:", err));
+  }
+
+  const { token, expiresAt, issuedAt } = issueAdminMobileToken(claims);
+  return adminMobileJson({ ok: true, token, expiresAt, admin: serializeAdmin(claims, issuedAt) });
 }

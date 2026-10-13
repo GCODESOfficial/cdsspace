@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/glashdb/middleware";
 import { guardIncomingRequest } from "@/lib/security/request-guard";
 import { adminMobileSessionLive, parseAdminBearer } from "@/lib/admin-mobile-session-core.mjs";
-import { verifyAdminCookie } from "@/lib/admin-session-cookie";
+import { MOBILE_APP_PROOF, MOBILE_BEARER_PROOF, signAdminCookie, verifyAdminCookie } from "@/lib/admin-session-cookie";
 
 export async function proxy(request: NextRequest) {
   const blocked = guardIncomingRequest(request);
@@ -23,15 +23,21 @@ function adminBearerRequest(request: NextRequest) {
   if (!request.nextUrl.pathname.startsWith("/api/")) return null;
   const value = parseAdminBearer(request.headers.get("authorization"));
   if (!value) return null;
-  const claims = verifyAdminCookie<{ issuedAt?: string }>(value);
+  // Only this Bearer path accepts the app's own super-admin sign-in.
+  const claims = verifyAdminCookie<{ issuedAt?: string; role?: string; mfa?: { method?: string } }>(value, { allowMobileApp: true });
   if (!claims || !adminMobileSessionLive(claims.issuedAt)) {
     return NextResponse.json(
       { ok: false, error: "Your admin session has ended. Sign in again." },
       { status: 401, headers: { "Cache-Control": "no-store" } },
     );
   }
+  // The app's super-admin token is not valid as a cookie, so the guards are
+  // handed a per-request stand-in that is never sent back to any client.
+  const forwarded = claims.role === "super_admin" && claims.mfa?.method === MOBILE_APP_PROOF
+    ? signAdminCookie({ ...claims, mfa: { at: new Date().toISOString(), method: MOBILE_BEARER_PROOF } })
+    : value;
   const headers = new Headers(request.headers);
-  headers.set("cookie", `admin_session=${value}`);
+  headers.set("cookie", `admin_session=${forwarded}`);
   headers.delete("authorization");
   headers.set("x-cds-client-path", `${request.nextUrl.pathname}${request.nextUrl.search}`);
   return NextResponse.next({ request: { headers } });

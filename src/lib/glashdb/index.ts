@@ -23,17 +23,36 @@ function createGlashCompatClient(serviceRole = false) {
 const compatBrowser = createGlashCompatClient(false);
 const compatAdmin = createGlashCompatClient(true);
 
+type CompatClient = NonNullable<ReturnType<typeof createGlashCompatClient>>;
+
+/**
+ * The compat client is null when GlashDB is not configured for this runtime.
+ * Callers reach for `.storage` and `.auth` directly, so handing them undefined
+ * turns a missing configuration into "cannot read properties of undefined" at
+ * the moment of an upload. These stand-ins fail with a sentence that says what
+ * is actually wrong instead.
+ */
+function unconfigured(part: string): never {
+  throw new Error(`GlashDB ${part} is not configured in this environment.`);
+}
+
+const storageOf = (client: CompatClient | null): CompatClient["storage"] =>
+  client?.storage ?? (new Proxy({}, { get: () => () => unconfigured("storage") }) as CompatClient["storage"]);
+
+const authOf = (client: CompatClient | null): CompatClient["auth"] =>
+  client?.auth ?? (new Proxy({}, { get: () => () => unconfigured("auth") }) as CompatClient["auth"]);
+
 export const glashdb = createGlashBrowserQueryClient({
-  auth: compatBrowser?.auth,
-  storage: compatBrowser?.storage,
+  auth: authOf(compatBrowser),
+  storage: storageOf(compatBrowser),
   channel: compatBrowser?.channel.bind(compatBrowser),
   removeChannel: compatBrowser?.removeChannel.bind(compatBrowser),
   getChannels: compatBrowser?.getChannels.bind(compatBrowser),
 });
 
 export const glashdbAdmin = createGlashBrowserQueryClient({
-  auth: compatAdmin?.auth,
-  storage: compatAdmin?.storage,
+  auth: authOf(compatAdmin),
+  storage: storageOf(compatAdmin),
   channel: compatAdmin?.channel.bind(compatAdmin),
   removeChannel: compatAdmin?.removeChannel.bind(compatAdmin),
   getChannels: compatAdmin?.getChannels.bind(compatAdmin),

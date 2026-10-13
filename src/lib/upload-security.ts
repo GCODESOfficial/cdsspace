@@ -51,7 +51,34 @@ const DOC_MAGIC: { kind: DocKind; ext: string; test: (b: Buffer) => boolean }[] 
 
 type DocKind = "pdf" | "zip" | "ole";
 
-type UploadFamily = "image" | "pdf" | "office" | "zip" | "design";
+/**
+ * Recorded media, identified by its container rather than by the type the
+ * browser claims. A voice note is a real file format with a real signature,
+ * so it is verified the same way an image is: nothing is trusted because of
+ * its extension or its Content-Type.
+ */
+const MEDIA_MAGIC: { ext: string; type: string; family: "audio" | "video"; test: (b: Buffer) => boolean }[] = [
+  // ISO base media (m4a, mp4, 3gp). The brand at bytes 8..12 says whether the
+  // track is audio-only, which is how an iPhone voice note arrives.
+  {
+    ext: "m4a", type: "audio/mp4", family: "audio",
+    test: (b) => b.length > 12 && b.subarray(4, 8).toString("latin1") === "ftyp" && /^M4[AB]/.test(b.subarray(8, 12).toString("latin1")),
+  },
+  {
+    ext: "mp4", type: "video/mp4", family: "video",
+    test: (b) => b.length > 12 && b.subarray(4, 8).toString("latin1") === "ftyp",
+  },
+  { ext: "webm", type: "audio/webm", family: "audio", test: (b) => b.length > 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 },
+  { ext: "ogg", type: "audio/ogg", family: "audio", test: (b) => b.subarray(0, 4).toString("latin1") === "OggS" },
+  { ext: "wav", type: "audio/wav", family: "audio", test: (b) => b.length > 12 && b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WAVE" },
+  { ext: "mp3", type: "audio/mpeg", family: "audio", test: (b) => b.length > 3 && (b.subarray(0, 3).toString("latin1") === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) },
+  { ext: "aac", type: "audio/aac", family: "audio", test: (b) => b.length > 2 && b[0] === 0xff && (b[1] === 0xf1 || b[1] === 0xf9) },
+  { ext: "flac", type: "audio/flac", family: "audio", test: (b) => b.subarray(0, 4).toString("latin1") === "fLaC" },
+  { ext: "caf", type: "audio/x-caf", family: "audio", test: (b) => b.subarray(0, 4).toString("latin1") === "caff" },
+  { ext: "amr", type: "audio/amr", family: "audio", test: (b) => b.subarray(0, 5).toString("latin1") === "#!AMR" },
+];
+
+type UploadFamily = "image" | "pdf" | "office" | "zip" | "design" | "audio" | "video";
 
 const DANGEROUS_ARCHIVE_EXTENSIONS = new Set([
   "apk", "app", "bat", "bin", "class", "cmd", "com", "cpl", "deb", "dll", "dmg", "drv",
@@ -498,7 +525,7 @@ export interface SafeUpload {
   buffer: Buffer;
   contentType: string;
   ext: string;
-  kind: "image" | "pdf" | "office" | "zip" | "archive" | "document";
+  kind: "image" | "pdf" | "office" | "zip" | "archive" | "document" | "audio" | "video";
   width?: number;
   height?: number;
 }
@@ -537,6 +564,22 @@ export async function assertSafeUpload(
       skipMalwareScan: true,
     });
     return { buffer: img.buffer, contentType: img.contentType, ext: img.ext, kind: "image", width: img.width, height: img.height };
+  }
+
+  // Recorded media: a voice note or a video clip. A Matroska container can
+  // hold either, so an audio-only gate still accepts webm, which is what every
+  // browser recorder produces.
+  if (opts.allow.includes("audio") || opts.allow.includes("video")) {
+    const media = MEDIA_MAGIC.find((entry) => entry.test(buffer));
+    if (media) {
+      const declared = String(file.type || "").toLowerCase();
+      const isAudio = media.family === "audio" || declared.startsWith("audio/");
+      if (isAudio && !opts.allow.includes("audio")) throw new UploadSecurityError("Audio is not allowed here.");
+      if (!isAudio && !opts.allow.includes("video")) throw new UploadSecurityError("Video is not allowed here.");
+      const contentType = isAudio && media.family === "video" ? "audio/mp4" : media.type;
+      const ext = isAudio && media.ext === "mp4" ? "m4a" : media.ext;
+      return { buffer, contentType, ext, kind: isAudio ? "audio" : "video" };
+    }
   }
 
   const doc = DOC_MAGIC.find((m) => m.test(buffer));

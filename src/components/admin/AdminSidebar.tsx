@@ -194,6 +194,12 @@ const clientEngagementNavItems = [
     icon: PackageCheck,
     permission: "deliveries",
   },
+  {
+    label: "Awaiting approval",
+    href: "/admin/clients/deliveries/approvals",
+    icon: ShieldCheck,
+    permission: "deliveries.send",
+  },
 ];
 
 const dealsNavItems = [
@@ -550,6 +556,12 @@ const hrmNavItems = [
     href: "/admin/sub-admins",
     icon: ShieldCheck,
     permission: "sub_admins",
+  },
+  {
+    label: "Admin security",
+    href: "/admin/security",
+    icon: KeyRound,
+    permission: "super_admin_only",
   },
   {
     label: "Applications",

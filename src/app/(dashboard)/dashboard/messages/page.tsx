@@ -48,6 +48,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { isVoiceNote, isVoiceNoteCaption, VoiceNotePlayer } from "@/components/chat/VoiceNotePlayer";
+import { VoiceRecorder, voiceNoteCaption } from "@/components/chat/VoiceRecorder";
 
 const EmbeddedMeetingPanel = dynamic(
   () => import("@/components/chat/EmbeddedMeetingPanel").then((module) => module.EmbeddedMeetingPanel),
@@ -526,6 +527,31 @@ export default function ClientMessagesPage() {
     }
   };
 
+  /** Sends a recorded voice note, with the caption both apps read the length from. */
+  const sendVoiceNote = async (file: File, seconds: number) => {
+    if (!selected || selected.isAnnouncementOnly) return;
+    const check = validateChatUpload(file.size, file.type || "");
+    if (!check.ok) { await appAlert(check.error); return; }
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.set("file", file);
+      if (selected.kind === "project") formData.set("threadId", selected.id);
+      const response = await fetch("/api/client/chat/upload", { method: "POST", body: formData });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) throw new Error(payload.error || "The voice note could not be uploaded");
+      await sendMessage({
+        text: voiceNoteCaption(seconds),
+        attachmentUrl: payload.publicUrl,
+        fileName: payload.fileName,
+        fileSizeBytes: payload.fileSizeBytes,
+        mimeType: payload.mimeType,
+      });
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handlePhotoPaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
     if (!selected || selected.isAnnouncementOnly || uploading || sending) return;
     const photos = Array.from(event.clipboardData.items)
@@ -876,6 +902,11 @@ export default function ClientMessagesPage() {
                     <button onClick={() => fileRef.current?.click()} disabled={uploading || sending} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-blue-50 hover:text-[#0A4FE8] disabled:opacity-40" title="Send a photo or document" aria-label="Send a photo or document">
                       {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
                     </button>
+                    <VoiceRecorder
+                      disabled={uploading || sending}
+                      onSend={sendVoiceNote}
+                      onError={(message) => void appAlert(message)}
+                    />
                     <button type="button" onClick={() => setStickersOpen((current) => !current)} disabled={sending} className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl transition disabled:opacity-40 ${stickersOpen ? "bg-blue-50 text-[#0A4FE8]" : "text-slate-500 hover:bg-blue-50 hover:text-[#0A4FE8]"}`} title="Stickers" aria-label="Open stickers">
                       <Sticker className="h-4 w-4" />
                     </button>

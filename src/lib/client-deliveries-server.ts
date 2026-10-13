@@ -2,6 +2,9 @@ import "server-only";
 
 import { after } from "next/server";
 import { glashMaybeOne, glashPool, glashQuery } from "@/lib/glashdb/postgres";
+import { getApprovalState, recordApproval, type ApprovalState } from "@/lib/delivery-approvals";
+import { notifySuperAdmin } from "@/lib/notify-admin";
+import { sendAdminAlert } from "@/lib/admin-alerts";
 import { getGlashDbAdmin } from "@/lib/glashdb";
 import { assertSafeUpload, UploadSecurityError } from "@/lib/upload-security";
 import { BRAND_IDENTITY_BUCKET } from "@/lib/brand-identity";
@@ -44,6 +47,8 @@ export interface ClientDeliveryRow {
   cover_updated_at: string | null;
   brand_identity_delivery_id: string | null;
   delivery_group_id?: string | null;
+  /** The taskboard task this delivery was raised from, when it came from one. */
+  source_task_id?: string | null;
   created_by: string;
 }
 
@@ -636,16 +641,118 @@ export async function submitClientDelivery(input: {
       where id = $1`,
     [delivery.id, effectiveUrl || null, input.teamMemberId || null, input.adminEmail || null],
   );
+
+  // Submitted work is work waiting on somebody. Tell the admins who can
+  // release it, rather than leaving it to be noticed on a page nobody has
+  // open: it lands on the Sales Hub deliveries desk and the approval queue.
+  const reviewLink = "/admin/clients/deliveries/approvals";
+  await notifySuperAdmin({
+    type: "status_change",
+    title: "Delivery awaiting approval",
+    message: `${delivery.title} is ready for review. Two admins, or one super admin, release it to the client.`,
+    link: reviewLink,
+  }).catch(() => undefined);
+  await sendAdminAlert({
+    kind: "delivery_approval",
+    subject: delivery.title,
+    details: [
+      ["Delivery", delivery.title],
+      ["Type", delivery.delivery_type === "brand_identity" ? "Brand identity" : "Design"],
+      ["Submitted by", input.adminEmail || input.teamMemberId || "the team"],
+    ],
+    actionPath: reviewLink,
+    actionLabel: "Review the approval queue",
+  }).catch(() => undefined);
+
   return getClientDelivery(delivery.id);
 }
 
+/**
+ * One admin's sign-off, and the send when it completes the quorum.
+ *
+ * Every surface that releases work calls this: the deliveries desk, the Sales
+ * Hub handover and the taskboard. Each of them records who approved, and only
+ * the approval that reaches two admins (or arrives from a super admin) sends
+ * anything. Nobody can complete a quorum alone, and the submitter is refused
+ * outright.
+ */
+export async function approveClientDelivery(input: {
+  id: string;
+  approverEmail: string;
+  approverMemberId?: string | null;
+  isSuperAdmin?: boolean;
+  note?: string | null;
+  /** Needed only to send: without it the approval is recorded and held. */
+  clientUserId?: string | null;
+}): Promise<{ state: ApprovalState; sent: boolean }> {
+  const delivery = await getClientDelivery(input.id);
+  if (!delivery) throw new DeliveryWorkflowError("Delivery was not found.", 404);
+
+  // The person who made the work is never one of the people who check it.
+  if (
+    input.approverMemberId
+    && delivery.submitted_by_team_member_id
+    && input.approverMemberId === delivery.submitted_by_team_member_id
+  ) {
+    throw new DeliveryWorkflowError("The person who submitted this work cannot approve it.", 403);
+  }
+  if (
+    delivery.submitted_by_admin
+    && delivery.submitted_by_admin.toLowerCase() === input.approverEmail.toLowerCase()
+  ) {
+    throw new DeliveryWorkflowError("The admin who submitted this work cannot approve it.", 403);
+  }
+
+  const state = await recordApproval({
+    deliveryId: input.id,
+    email: input.approverEmail,
+    memberId: input.approverMemberId,
+    isSuperAdmin: input.isSuperAdmin,
+    note: input.note,
+  });
+
+  if (!state.satisfied || !input.clientUserId) return { state, sent: false };
+
+  await publishClientDelivery({
+    id: input.id,
+    clientUserId: input.clientUserId,
+    approverEmail: input.approverEmail,
+    approverMemberId: input.approverMemberId,
+    approvalNote: input.note,
+    approvalState: state,
+  });
+  return { state, sent: true };
+}
+
+/**
+ * Sends approved work to a client.
+ *
+ * The quorum is checked here rather than in the routes that call it: a quality
+ * gate that each caller has to remember is a gate that one caller eventually
+ * forgets. Every path to a client goes through this function, so this is the
+ * one place it cannot be skipped.
+ *
+ * `skipQuorum` exists for the flows that have already recorded the approvals
+ * themselves and hold the resulting state, never to waive the rule.
+ */
 export async function publishClientDelivery(input: {
   id: string;
   clientUserId: string;
   approverEmail: string;
   approverMemberId?: string | null;
   approvalNote?: string | null;
+  approvalState?: ApprovalState;
 }) {
+  const quorum = input.approvalState ?? (await getApprovalState(input.id));
+  if (!quorum.satisfied) {
+    throw new DeliveryWorkflowError(
+      quorum.approvals.length
+        ? "This delivery has one approval. It needs a second admin, or a super admin, before it can be sent."
+        : "This delivery needs two admin approvals, or one super admin, before it can be sent.",
+      409,
+    );
+  }
+
   const client = await glashPool.connect();
   let leadId: string | null = null;
   let title = "New deliverable";

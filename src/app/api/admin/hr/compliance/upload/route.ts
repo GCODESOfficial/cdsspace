@@ -22,10 +22,17 @@ export async function POST(req: NextRequest) {
   const summary = hrText(form?.get("summary"), 10000);
   const eventDate = hrDateOnly(form?.get("event_date")) || new Date().toISOString().slice(0, 10);
   const effectiveDate = form?.get("effective_date") ? hrDateOnly(form.get("effective_date")) : null;
+  // Bulk uploads arrive one file at a time as soon as each is chosen. They
+  // wait as drafts until the admin presses Save, so a refresh loses nothing,
+  // and they are limited to the two formats that flow accepts.
+  const staged = form?.get("staged") === "1";
   const statusValue = form?.get("status");
-  const status = isHrRecordStatus(statusValue) ? statusValue : "issued";
+  const status = staged ? "draft" : isHrRecordStatus(statusValue) ? statusValue : "issued";
   if (!(file instanceof File) || !teamMemberId || !isHrRecordType(recordType) || !title) {
     return NextResponse.json({ ok: false, error: "Choose a file, team member, record type, and title." }, { status: 400 });
+  }
+  if (staged && !/\.(pdf|docx)$/i.test(file.name)) {
+    return NextResponse.json({ ok: false, error: "Upload a PDF or DOCX file." }, { status: 400 });
   }
   if (recordType === "bank_statement" && session.role !== "super_admin" && !hasPermission(session.permissions || [], "hr_compliance.financial")) {
     return NextResponse.json({ ok: false, error: "You do not have permission to manage bank statements." }, { status: 403 });
@@ -45,7 +52,9 @@ export async function POST(req: NextRequest) {
       dueAt: form?.get("due_at") ? new Date(String(form.get("due_at"))).toISOString() : null,
       signedAt: form?.get("signed_at") ? new Date(String(form.get("signed_at"))).toISOString() : null,
       actor: session.name || session.email || "Administrator",
+      allow: staged ? ["pdf", "office"] : undefined,
     });
+    if (staged) return NextResponse.json({ ok: true, record: { ...record, full_name: member.full_name } });
     const key = session.memberId || String(session.email || "administrator").trim().toLowerCase();
     await glashQuery(
       `delete from public.hr_personnel_record_drafts where actor_key=$1`,

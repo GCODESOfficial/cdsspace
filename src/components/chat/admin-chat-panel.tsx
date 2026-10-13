@@ -66,6 +66,7 @@ import {
   type CustomChatSticker,
 } from "@/lib/chat-stickers";
 import { isVoiceNote, isVoiceNoteCaption, VoiceNotePlayer } from "@/components/chat/VoiceNotePlayer";
+import { VoiceRecorder, voiceNoteCaption } from "@/components/chat/VoiceRecorder";
 import { useChatPins } from "@/hooks/use-chat-pins";
 
 // Quick reactions shared with the mobile app's long-press menu (MessageActions.js).
@@ -763,6 +764,41 @@ export function AdminChatPanel() {
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  /**
+   * Sends a recorded voice note. It takes the same upload and message path as
+   * any attachment, with the caption the mobile app uses so both clients show
+   * the length before the audio loads.
+   */
+  const sendVoiceNote = async (file: File, seconds: number) => {
+    if (!selectedRoom) return;
+    const check = validateChatUpload(file.size, file.type || "");
+    if (!check.ok) { await appAlert(check.error); return; }
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.set("file", file);
+      formData.set("roomId", selectedRoom);
+      const uploadResponse = await fetch("/api/chat/upload", { method: "POST", body: formData });
+      const upload = await uploadResponse.json();
+      if (!uploadResponse.ok || !upload.ok) throw new Error(upload.error || "The voice note could not be uploaded");
+
+      const sendResponse = await fetch("/api/chat/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          roomId: selectedRoom,
+          message: voiceNoteCaption(seconds),
+          fileUrl: upload.publicUrl,
+        }),
+      });
+      const sent = await sendResponse.json();
+      if (!sendResponse.ok) throw new Error(sent.error || "The voice note could not be sent");
+      await Promise.all([fetchMessages(), fetchRooms()]);
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -1631,6 +1667,11 @@ export function AdminChatPanel() {
                     >
                       {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
                     </button>
+                    <VoiceRecorder
+                      disabled={uploading || isSending}
+                      onSend={sendVoiceNote}
+                      onError={(message) => void appAlert(message)}
+                    />
                     <button type="button" onClick={() => setStickersOpen((current) => !current)} disabled={isSending} className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl transition disabled:opacity-40 ${stickersOpen ? "bg-white/10 text-blue-300" : "text-slate-400 hover:bg-white/5 hover:text-blue-300"}`} title="Stickers" aria-label="Open stickers">
                       <Sticker className="h-4 w-4" />
                     </button>

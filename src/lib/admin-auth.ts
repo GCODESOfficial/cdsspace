@@ -27,9 +27,10 @@ async function readAdminSessionCookie(): Promise<
 
 /**
  * Verify the current request is from an authenticated admin (super_admin or sub_admin).
- * Recognises BOTH admin-portal sessions:
- *   1. The `admin_session` cookie set by /api/admin-login (primary).
- *   2. Legacy: a Supabase-auth session for ceo@cdsspace.pro.
+ * Recognises only the signed `admin_session` cookie set by the admin
+ * sign-in. A provider (Supabase-auth) session for the super admin's email
+ * used to be accepted here as well; it skipped the admin password and the
+ * second sign-in step entirely, so it no longer grants admin access.
  *
  * Returns { id, email, role } where `id` is the admin's profiles.id (used as
  * sender_id for chat inserts), or null if not authenticated.
@@ -56,12 +57,7 @@ export async function verifyAdmin() {
     };
   }
 
-  // Legacy path: Supabase-auth session for the super-admin email.
-  const supabase = await createClient();
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) return null;
-  if (user.email !== "ceo@cdsspace.pro") return null;
-  return user;
+  return null;
 }
 
 /**

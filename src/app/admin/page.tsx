@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { UploadedWorksTable } from "@/components/uploaded-works-table";
 import { FeaturedWorksList } from "@/components/featured-brands-list";
@@ -14,7 +15,6 @@ const CarrierLinkModal = dynamic(() => import("@/components/carrier-link-modal")
 const AdvertisementModal = dynamic(() => import("@/components/advertisement-modal").then((m) => m.AdvertisementModal), { ssr: false });
 const FeaturedWorksModal = dynamic(() => import("@/components/featured-brands-modal").then((m) => m.FeaturedWorksModal), { ssr: false });
 import { Search, Star, Megaphone, Link2, TrendingUp, Globe, FolderOpen, BarChart3, ShieldCheck, Mail, BriefcaseBusiness, Building2, KeyRound, CheckCircle2, ArrowRight, ArrowRightLeft, MessageSquare, MessagesSquare, CalendarClock, Plane, ShoppingBag, FileText, Users, UserCheck, PhoneCall } from "lucide-react";
-import { logVisit } from "@/utils/logVisit";
 import { BirthdayReminder } from "@/components/admin/BirthdayCelebrate";
 import { useAdminSession, type AdminSession } from "@/hooks/use-admin-session";
 import { ALL_PERMISSIONS, PERMISSION_GROUPS, hasPermission } from "@/lib/admin-permissions";
@@ -33,6 +33,7 @@ export default function AdminDashboard() {
 	const [workCount, setWorkCount] = useState(0);
 	const [isLoading, setIsLoading] = useState(true);
 	const [visits, setVisits] = useState(0);
+	const [traffic, setTraffic] = useState({ visitors: 0, last7Views: 0, liveNow: 0, countryCount: 0 });
 	const [countryList, setCountryList] = useState<{ name: string; count: number }[]>([]);
 	const [last7days, setLast7days] = useState<{ date: string; count: number }[]>([]);
 	const [actionCounts, setActionCounts] = useState<Record<string, number>>({});
@@ -68,20 +69,30 @@ export default function AdminDashboard() {
 
 	useEffect(() => {
 		if (!hasDashboardAccess) return;
-		logVisit().catch((err) => console.error("Failed to log visit:", err));
+		// Opening the dashboard is not website traffic: the public site reports
+		// its own page views through TrafficBeacon.
 	}, [hasDashboardAccess]);
 
 	useEffect(() => {
 		if (!hasDashboardAccess) return;
 		const fetchTraffic = async () => {
-			const res = await fetch("/api/traffic-summary");
-			const data = await res.json();
-			setVisits(data.total);
+			const res = await fetch("/api/traffic-summary", { cache: "no-store" }).catch(() => null);
+			if (!res?.ok) return;
+			const data = await res.json().catch(() => ({}));
+			if (!data.ok) return;
+			setVisits(data.total || 0);
+			setTraffic({
+				visitors: data.visitors || 0,
+				last7Views: data.last7Views || 0,
+				liveNow: data.liveNow || 0,
+				countryCount: data.countryCount || 0,
+			});
 			setCountryList(data.countries || []);
 			setLast7days(data.last7days || []);
 		};
-		fetchTraffic();
-		const interval = setInterval(() => { if (!document.hidden) fetchTraffic(); }, 30000);
+		void fetchTraffic();
+		// Kept close to live, and paused while the tab is in the background.
+		const interval = setInterval(() => { if (!document.hidden) void fetchTraffic(); }, 15000);
 		return () => clearInterval(interval);
 	}, [hasDashboardAccess]);
 
@@ -161,15 +172,21 @@ export default function AdminDashboard() {
 				/>
 				<StatCard
 					icon={<TrendingUp className="w-5 h-5 text-[#059669]" />}
+					href="/admin/analytics"
 					label="Website Traffic"
-					value={visits.toString()}
-					subtitle={`${last7Total} last 7 days`}
+					value={visits.toLocaleString()}
+					subtitle={
+						traffic.liveNow > 0
+							? `${traffic.liveNow} reading now · ${traffic.last7Views.toLocaleString()} last 7 days`
+							: `${traffic.last7Views.toLocaleString()} last 7 days · ${traffic.visitors.toLocaleString()} visitors`
+					}
 					color="green"
 				/>
 				<StatCard
 					icon={<Globe className="w-5 h-5 text-[#EA580C]" />}
+					href="/admin/analytics"
 					label="Countries"
-					value={`${countryList.length}+`}
+					value={traffic.countryCount.toString()}
 					color="orange"
 					tooltip={
 						countryList.length > 0 ? (
@@ -177,7 +194,7 @@ export default function AdminDashboard() {
 								{countryList.slice(0, 8).map((c) => (
 									<div key={c.name} className="flex justify-between gap-6 text-xs">
 										<span>{c.name}</span>
-										<span className="text-gray-400">{((c.count / visits) * 100).toFixed(1)}%</span>
+										<span className="text-gray-400">{traffic.visitors > 0 ? `${((c.count / traffic.visitors) * 100).toFixed(1)}%` : "-"}</span>
 									</div>
 								))}
 							</div>
@@ -419,6 +436,7 @@ function StatCard({
 	subtitle,
 	color,
 	tooltip,
+	href,
 }: {
 	icon: React.ReactNode;
 	label: string;
@@ -426,6 +444,8 @@ function StatCard({
 	subtitle?: string;
 	color: "blue" | "purple" | "green" | "orange";
 	tooltip?: React.ReactNode;
+	/** Where the detail behind this number lives, when there is one. */
+	href?: string;
 }) {
 	const bgMap = {
 		blue: "bg-blue-50",
@@ -440,9 +460,8 @@ function StatCard({
 		orange: "bg-orange-100",
 	};
 
-	return (
-		<div className="relative group">
-			<div className={`${bgMap[color]} min-h-[150px] rounded-2xl p-4 transition hover:-translate-y-0.5 hover:shadow-md sm:min-h-[176px] sm:p-5`}>
+	const body = (
+		<div className={`${bgMap[color]} min-h-[150px] rounded-2xl p-4 transition hover:-translate-y-0.5 hover:shadow-md sm:min-h-[176px] sm:p-5 ${href ? "cursor-pointer" : ""}`}>
 				<div className="flex items-center justify-between mb-4">
 					<div className={`${iconBgMap[color]} w-10 h-10 rounded-xl flex items-center justify-center`}>
 						{icon}
@@ -453,7 +472,12 @@ function StatCard({
 				{subtitle && (
 					<p className="text-[11px] text-gray-400 mt-1">{subtitle}</p>
 				)}
-			</div>
+		</div>
+	);
+
+	return (
+		<div className="relative group">
+			{href ? <Link href={href} aria-label={`${label}: open the detailed analytics`}>{body}</Link> : body}
 			{tooltip && (
 				<div className="absolute left-0 top-full mt-2 z-50 bg-white rounded-xl shadow-xl border border-gray-100 p-4 min-w-[200px] opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition-all duration-200 scale-95 group-hover:scale-100">
 					{tooltip}

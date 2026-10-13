@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCreateActorFromRequest } from "@/lib/create-platform/session";
+import { getCreateActorFromRequest, type CreateActor } from "@/lib/create-platform/session";
 import { canUseLetterheadScope } from "@/lib/executive-board-letterhead-access";
 import { glashMaybeOne } from "@/lib/glashdb/postgres";
 import { getGlashDbAdmin } from "@/lib/supabase";
-import { isCreatePrivateAssetPath, LETTERHEAD_BUCKET } from "@/lib/create-platform/letterheads";
+import { getLetterhead, isCreatePrivateAssetPath, letterheadScope, LETTERHEAD_BUCKET } from "@/lib/create-platform/letterheads";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,12 +30,36 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   // Ownership is enforced in the query itself: another account's letterhead
   // returns nothing, exactly as a letterhead that does not exist would.
   const column = COLUMN[kind as keyof typeof COLUMN];
-  const row = await glashMaybeOne<{ path: string | null; scope: string }>(
+  let row = await glashMaybeOne<{ path: string | null; scope: string }>(
     `select ${column} as path, scope from public.create_letterheads
       where id = $3::uuid and owner_kind = $1 and owner_id = $2 and deleted_at is null`,
     [actor.kind, actor.id, id],
   );
-  if (!row?.path || !isCreatePrivateAssetPath(actor, row.path)) {
+
+  // A letter shared with this admin still shows its stationery and the company
+  // seal. A signature never follows the letter: it belongs to whoever signed,
+  // so a reader who is not the owner uploads their own.
+  let ownerOfPath: Pick<CreateActor, "kind" | "id"> = { kind: actor.kind, id: actor.id };
+  if (!row && kind !== "signature") {
+    const scoped = await glashMaybeOne<{ scope: string; owner_kind: string; owner_id: string }>(
+      `select scope, owner_kind, owner_id from public.create_letterheads where id = $1::uuid and deleted_at is null`,
+      [id],
+    );
+    if (scoped) {
+      // getLetterhead applies the sharing rule, so this only resolves for an
+      // admin the document was actually shared with.
+      const shared = await getLetterhead(actor, id, letterheadScope(scoped.scope));
+      const path = shared
+        ? kind === "firstPage" ? shared.firstPagePath : kind === "secondPage" ? shared.secondPagePath : shared.stampPath
+        : null;
+      if (path) {
+        row = { path, scope: scoped.scope };
+        ownerOfPath = { kind: scoped.owner_kind as CreateActor["kind"], id: scoped.owner_id };
+      }
+    }
+  }
+
+  if (!row?.path || !isCreatePrivateAssetPath(ownerOfPath, row.path)) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
   if (!(await canUseLetterheadScope(actor, row.scope, "view"))) {
