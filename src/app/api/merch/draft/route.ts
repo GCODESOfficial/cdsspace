@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { announceOrderStartedSafely, noteOrderNoLongerDraft } from "@/lib/order-chat-announcement";
 import { verifyUser } from "@/lib/admin-auth";
 import { supabaseAdmin } from "@/lib/supabase";
 
@@ -75,6 +76,15 @@ export async function POST(request: Request) {
     const displayId = `MRC-${String((count ?? 0) + 1).padStart(3, "0")}`;
     const { data, error } = await supabaseAdmin.from("merch_orders").insert({ ...row, user_id: session.user.id, display_id: displayId, status: "DRAFT", currency: "NGN", details: {} }).select().single();
     if (error) throw error;
+    // The order has only just started, which is exactly when a conversation is
+    // worth having. Announced once, on creation, never on the autosaves after.
+    await announceOrderStartedSafely({
+      kind: "merch",
+      orderId: data.id,
+      userId: session.user.id,
+      displayId: data.display_id || displayId,
+      title: data.title || null,
+    });
     return NextResponse.json({ draft: data, savedAt: now });
   } catch (error) {
     console.error("[merch-draft] autosave failed", error);
@@ -89,5 +99,8 @@ export async function DELETE(request: Request) {
   if (!id || !UUID.test(id)) return NextResponse.json({ error: "Invalid merch draft." }, { status: 400 });
   const { error } = await supabaseAdmin.from("merch_orders").delete().eq("id", id).eq("user_id", session.user.id).eq("status", "DRAFT");
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // The draft is gone, so the chat line should stop reading as something still
+  // waiting to be finished.
+  await noteOrderNoLongerDraft(id);
   return NextResponse.json({ ok: true });
 }

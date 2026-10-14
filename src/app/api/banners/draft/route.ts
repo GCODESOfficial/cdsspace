@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { announceOrderStartedSafely } from "@/lib/order-chat-announcement";
 import { verifyUser } from "@/lib/admin-auth";
 import { supabaseAdmin } from "@/lib/supabase";
 
@@ -123,6 +124,15 @@ export async function POST(request: Request) {
     const displayId = `BNR-${String((count ?? 0) + 1).padStart(3, "0")}`;
     const { data, error } = await supabaseAdmin.from("banner_requests").insert({ ...row, user_id: session.user.id, display_id: displayId, status: "DRAFT" }).select().single();
     if (error) throw error;
+    // Announced once, on creation, so the team sees a request the moment it
+    // starts rather than only if the client finishes it.
+    await announceOrderStartedSafely({
+      kind: "banner",
+      orderId: data.id,
+      userId: session.user.id,
+      displayId: data.display_id || displayId,
+      title: data.title || null,
+    });
     return NextResponse.json({ draft: data, savedAt: now });
   } catch (error) {
     console.error("[banner-draft] autosave failed", error);
