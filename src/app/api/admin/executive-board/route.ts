@@ -86,9 +86,24 @@ async function repeatBudgetLines(ids: string[], months: number, actor: string) {
   return created;
 }
 
+/**
+ * A calendar date, as yyyy-mm-dd.
+ *
+ * A `date` column has no time and no zone, but the driver hands it back as a
+ * JS Date, which serializes to an instant like 2026-08-31T23:00:00.000Z for a
+ * row holding 2026-09-01. Reading such a value back used to be rejected here,
+ * which made every saved plan impossible to edit. Queries now return these
+ * columns as text, and anything that still arrives as an instant is reduced to
+ * its UTC calendar date rather than refused.
+ */
 function isoDate(value: unknown) {
   const candidate = str(value, 40);
-  return /^\d{4}-\d{2}-\d{2}$/.test(candidate) ? candidate : null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(candidate)) return candidate;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(candidate)) {
+    const parsed = new Date(candidate);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
+  }
+  return null;
 }
 
 function pick<T extends readonly string[]>(value: unknown, allowed: T, fallback: T[number]): T[number] {
@@ -176,10 +191,10 @@ async function loadBoard(draftActorId: string, view: ExecutiveBoardView) {
   const overview = view === "overview";
   const [budgets, expansionBudgets, expansionDrafts, models, steps, targets, folders, files, shares] = await Promise.all([
     overview || view === "budgets"
-      ? glashQuery<any>(`select * from public.executive_budgets order by budget_year desc, budget_month desc, created_at desc limit 2000`)
+      ? glashQuery<any>(`select *, to_char(period_start,'YYYY-MM-DD') as period_start, to_char(period_end,'YYYY-MM-DD') as period_end from public.executive_budgets order by budget_year desc, budget_month desc, created_at desc limit 2000`)
       : Promise.resolve([]),
     overview || view === "expansion-budgets"
-      ? glashQuery<any>(`select * from public.executive_expansion_budgets order by target_start asc, created_at desc limit 500`)
+      ? glashQuery<any>(`select *, to_char(target_start,'YYYY-MM-DD') as target_start, to_char(target_end,'YYYY-MM-DD') as target_end from public.executive_expansion_budgets order by executive_expansion_budgets.target_start asc, created_at desc limit 500`)
       : Promise.resolve([]),
     view === "expansion-budgets"
       ? glashQuery<any>(
@@ -194,10 +209,10 @@ async function loadBoard(draftActorId: string, view: ExecutiveBoardView) {
       ? glashQuery<any>(`select * from public.executive_revenue_models order by position asc, created_at asc limit 200`)
       : Promise.resolve([]),
     overview || view === "models"
-      ? glashQuery<any>(`select * from public.executive_revenue_steps order by position asc, created_at asc limit 2000`)
+      ? glashQuery<any>(`select *, to_char(due_on,'YYYY-MM-DD') as due_on from public.executive_revenue_steps order by position asc, created_at asc limit 2000`)
       : Promise.resolve([]),
     overview || view === "targets"
-      ? glashQuery<any>(`select * from public.executive_targets order by due_on asc nulls last, created_at desc limit 500`)
+      ? glashQuery<any>(`select *, to_char(due_on,'YYYY-MM-DD') as due_on, to_char(period_month,'YYYY-MM-DD') as period_month from public.executive_targets order by executive_targets.due_on asc nulls last, created_at desc limit 500`)
       : Promise.resolve([]),
     overview || view === "vault"
       ? glashQuery<any>(`select id, parent_id, name, description, password_hash, created_at from public.executive_vault_folders order by name asc limit 500`)
@@ -340,7 +355,7 @@ export async function POST(req: NextRequest) {
                     target_end=$6, currency=$7, estimated_amount=$8, contingency_amount=$9,
                     committed_amount=$10, funding_source=$11, owner=$12, priority=$13,
                     status=$14, expected_outcome=$15, notes=$16, updated_by=$17, updated_at=now()
-              where id=$18 returning *`,
+              where id=$18 returning *, to_char(target_start,'YYYY-MM-DD') as target_start, to_char(target_end,'YYYY-MM-DD') as target_end`,
             [...values, id],
           )
         : await glashMaybeOne<any>(
@@ -349,7 +364,7 @@ export async function POST(req: NextRequest) {
                 contingency_amount,committed_amount,funding_source,owner,priority,status,expected_outcome,
                 notes,created_by,updated_by)
              values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17)
-             returning *`,
+             returning *, to_char(target_start,'YYYY-MM-DD') as target_start, to_char(target_end,'YYYY-MM-DD') as target_end`,
             values,
           );
       if (!row) return NextResponse.json({ ok: false, error: "Expansion budget not found." }, { status: 404 });
@@ -418,13 +433,13 @@ export async function POST(req: NextRequest) {
                 set title=$1, category=$2, period_label=$3, period_start=$4, period_end=$5, currency=$6,
                     planned_amount=$7, actual_amount=$8, owner=$9, status=$10, notes=$11,
                     updated_by=$12, budget_year=$13, budget_month=$14, updated_at=now()
-              where id=$15 returning *`,
+              where id=$15 returning *, to_char(period_start,'YYYY-MM-DD') as period_start, to_char(period_end,'YYYY-MM-DD') as period_end`,
             [...values, id],
           )
         : await glashMaybeOne<any>(
             `insert into public.executive_budgets
                (title,category,period_label,period_start,period_end,currency,planned_amount,actual_amount,owner,status,notes,created_by,updated_by,budget_year,budget_month)
-             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12,$13,$14) returning *`,
+             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12,$13,$14) returning *, to_char(period_start,'YYYY-MM-DD') as period_start, to_char(period_end,'YYYY-MM-DD') as period_end`,
             values,
           );
       const repeatMonths = Math.trunc(Number(body.repeat_months || 0));
@@ -523,13 +538,13 @@ export async function POST(req: NextRequest) {
             `update public.executive_targets
                 set title=$1, metric=$2, unit=$3, target_value=$4, current_value=$5, due_on=$6,
                     owner=$7, model_id=$8, status=$9, notes=$10, updated_by=$11, updated_at=now()
-              where id=$12 returning *`,
+              where id=$12 returning *, to_char(due_on,'YYYY-MM-DD') as due_on, to_char(period_month,'YYYY-MM-DD') as period_month`,
             [...values, id],
           )
         : await glashMaybeOne<any>(
             `insert into public.executive_targets
                (title,metric,unit,target_value,current_value,due_on,owner,model_id,status,notes,created_by,updated_by)
-             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11) returning *`,
+             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11) returning *, to_char(due_on,'YYYY-MM-DD') as due_on, to_char(period_month,'YYYY-MM-DD') as period_month`,
             values,
           );
       await logActivity({
@@ -631,13 +646,13 @@ export async function POST(req: NextRequest) {
         ? await glashMaybeOne<any>(
             `update public.executive_revenue_steps
                 set title=$1, detail=$2, owner=$3, due_on=$4, status=$5, updated_at=now()
-              where id=$6 returning *`,
+              where id=$6 returning *, to_char(due_on,'YYYY-MM-DD') as due_on`,
             [...values, id],
           )
         : await glashMaybeOne<any>(
             `insert into public.executive_revenue_steps (model_id,position,title,detail,owner,due_on,status)
              values ($6, coalesce((select max(position) + 1 from public.executive_revenue_steps where model_id=$6), 0), $1,$2,$3,$4,$5)
-             returning *`,
+             returning *, to_char(due_on,'YYYY-MM-DD') as due_on`,
             [...values, modelId],
           );
       return NextResponse.json({ ok: true, step: row });
