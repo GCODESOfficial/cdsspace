@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Check, ChevronLeft, ChevronRight, Eye, FileCheck2, FileSearch, Heart,
+  Check, ChevronLeft, ChevronRight, Eye, FileCheck2, FileSearch, Heart, ImagePlus,
   Loader2, Pencil, Plus, Save, Search, ShieldCheck, Trash2, Upload, X,
 } from "lucide-react";
 import { AssetUrlField } from "@/components/admin/AssetUrlField";
+import { RichTextEditor } from "@/components/admin/RichTextEditor";
 import { appAlert, appConfirm, appToast } from "@/lib/app-notify";
 import {
   BLOG_STATUSES, INTELLIGENCE_ACCESS_LEVELS,
@@ -48,7 +49,7 @@ const PUBLICATION_FILTERS: Array<{ key: ModuleView; label: string }> = [
   { key: "cases", label: "Case Studies" },
 ];
 
-const WIZARD_STEPS = ["Type & details", "PDF & access", "Review & publish"];
+const WIZARD_STEPS = ["Type & details", "Article", "PDF & access", "Review & publish"];
 const input = "h-11 w-full rounded-[8px] border border-[#DDE5F4] bg-white px-3 text-[12px] text-[#07123F] outline-none transition focus:border-[#075BE5] focus:ring-2 focus:ring-blue-100";
 const textarea = `${input} h-auto min-h-24 py-3 resize-y`;
 
@@ -195,6 +196,32 @@ function LegacyPublicationWizard({ initial, authors, onDone, onCancel }: { initi
       {step === 7 && <section className={panel}><div className="grid gap-5 sm:grid-cols-2"><div><Label>Access level</Label><select value={form.access_level} onChange={(e) => set("access_level", e.target.value)} className={`${input} mt-2`}>{INTELLIGENCE_ACCESS_LEVELS.map((level) => <option key={level} value={level}>{level.replaceAll("_", " ")}</option>)}</select></div><div><Label>Access expiry</Label><input type="datetime-local" value={form.access_expires_at} onChange={(e) => set("access_expires_at", e.target.value)} className={`${input} mt-2`} /></div>{form.access_level === "private_client" && <div className="sm:col-span-2"><Label>Assigned client UUID</Label><input value={form.assigned_client_id} onChange={(e) => set("assigned_client_id", e.target.value)} className={`${input} mt-2`} placeholder="Client auth user ID" /></div>}<div className="sm:col-span-2"><Label>Internal notes</Label><textarea value={form.internal_notes} onChange={(e) => set("internal_notes", e.target.value)} className={`${textarea} mt-2`} placeholder="Never shown publicly." /></div></div></section>}
       {step === 8 && <section className={panel}><div className="grid gap-6 lg:grid-cols-[1fr_320px]"><div><p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#075BE5]">{form.publication_type}</p><h3 className="mt-3 text-[30px] font-bold leading-tight tracking-[-.03em]">{form.title || "Untitled publication"}</h3><p className="mt-3 text-[13px] leading-6 text-[#667085]">{form.subtitle || form.excerpt || "Add a subtitle or excerpt to complete the preview."}</p>{form.cover_url && <img src={form.cover_url} alt="" className="mt-5 aspect-[16/8] w-full rounded-[12px] object-cover" />}<div className="mt-5 rounded-[12px] bg-[#EEF4FF] p-5"><p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#075BE5]">Executive summary</p><p className="mt-2 whitespace-pre-line text-[12px] leading-6">{form.executive_summary || "No executive summary added yet."}</p></div></div><aside className="space-y-4"><div className="rounded-[12px] border border-[#DDE5F4] p-4"><h4 className="text-[12px] font-bold">Publication checklist</h4><div className="mt-4 space-y-2">{[["Title", form.title], ["Excerpt", form.excerpt], ["Content", form.content], ["SEO description", form.seo_description], ["Author", form.author_id], ["Cover", form.cover_url]].map(([label, value]) => <div key={label as string} className="flex items-center justify-between text-[10px]"><span className="text-[#667085]">{label}</span><span className={value ? "text-emerald-600" : "text-amber-600"}>{value ? "Ready" : "Optional / missing"}</span></div>)}</div></div><div className="rounded-[12px] border border-[#DDE5F4] p-4"><Label>Workflow status</Label><select value={form.status} onChange={(e) => set("status", e.target.value)} className={`${input} mt-2`}>{BLOG_STATUSES.filter((status) => status !== "deleted").map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select>{form.status === "scheduled" && <><Label>Publish at</Label><input type="datetime-local" value={form.published_at} onChange={(e) => set("published_at", e.target.value)} className={`${input} mt-2`} /></>}<div className="mt-4 grid gap-2"><button onClick={() => save()} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-[8px] border border-[#DDE5F4] px-4 py-3 text-[11px] font-semibold">{saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}Save with status</button><button onClick={() => save("published")} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-[8px] bg-[#075BE5] px-4 py-3 text-[11px] font-semibold text-white"><Check className="size-4" />Publish now</button></div></div></aside></div></section>}
     </div>
+    {preview && (
+      <div className="layer-modal fixed inset-0 flex items-start justify-center overflow-y-auto bg-[#07123F]/60 p-4 backdrop-blur-sm" onClick={() => setPreview(null)}>
+        <div className="my-8 w-full max-w-[860px] overflow-hidden rounded-[20px] bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+          <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[#EDF1F7] bg-white/95 px-6 py-4 backdrop-blur">
+            <div className="min-w-0">
+              <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#075BE5]">Preview</p>
+              <p className="truncate text-[12px] font-semibold text-[#07123F]">Exactly what a reader will see</p>
+            </div>
+            <button onClick={() => setPreview(null)} className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#DDE5F4] px-3 py-2 text-[10px] font-semibold"><X className="size-3.5" />Close</button>
+          </header>
+          <div className="px-6 py-7 sm:px-10 sm:py-9">
+            <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#075BE5]">{form.publication_type}</p>
+            <h1 className="mt-3 text-[32px] font-bold leading-tight tracking-[-.03em] text-[#07123F]">{form.title || "Untitled publication"}</h1>
+            <p className="mt-3 text-[11px] text-[#98A2B3]">{selectedAuthor?.name || "CDS Space Research"} · {preview.readingTime} min read · {preview.words.toLocaleString()} words</p>
+            {form.cover_url && <img src={form.cover_url} alt="" className="mt-6 aspect-[16/9] w-full rounded-[14px] object-cover" />}
+            {form.excerpt && <p className="mt-6 rounded-[12px] border border-[#DDE5F4] bg-[#FAFBFE] p-4 text-[13px] leading-6 text-[#475467]">{form.excerpt}</p>}
+            {preview.html
+              ? <div className="legal-prose blog-content intelligence-content mt-7" dangerouslySetInnerHTML={{ __html: preview.html }} />
+              : <p className="mt-7 rounded-[12px] border border-dashed border-[#DDE5F4] p-6 text-center text-[11px] text-[#98A2B3]">No article written yet. This publication will show its summary and PDF alone.</p>}
+            {(pdf || form.pdf_storage_path) && <p className="mt-7 rounded-[12px] border border-[#DDE5F4] bg-[#F5F8FF] p-4 text-[11px] text-[#475467]">The PDF reader appears here, below the article. It is compressed and linearized on upload so the first page shows before the whole file has arrived.</p>}
+            {preview.removedSomething && <p className="mt-6 rounded-[12px] border border-amber-200 bg-amber-50 p-4 text-[10px] leading-4 text-amber-800">Some formatting was removed to keep the published page safe. What you see above is what will go live.</p>}
+          </div>
+        </div>
+      </div>
+    )}
+
     <footer className="mt-5 flex items-center justify-between"><button onClick={() => step ? setStep(step - 1) : onCancel()} className="inline-flex items-center gap-1 rounded-[8px] border border-[#DDE5F4] bg-white px-4 py-2.5 text-[11px] font-semibold"><ChevronLeft className="size-4" />{step ? "Previous" : "Cancel"}</button>{step < WIZARD_STEPS.length - 1 && <button onClick={() => setStep(step + 1)} className="inline-flex items-center gap-1 rounded-[8px] bg-[#07123F] px-4 py-2.5 text-[11px] font-semibold text-white">Continue <ChevronRight className="size-4" /></button>}</footer>
   </div>;
 }
@@ -205,8 +232,18 @@ function PublicationWizard({ initial, authors, onDone, onCancel }: { initial: Po
   const [form, setForm] = useState<any>(() => initial ? formFrom(initial) : emptyForm());
   const [pdf, setPdf] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
+  // In-article images: uploaded first, then handed to the editor to insert at
+  // the caret. The editor never holds base64, so the saved HTML stays small.
+  const [insertImage, setInsertImage] = useState<{ id: string; src: string; alt?: string } | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const bodyImageInputRef = useRef<HTMLInputElement | null>(null);
+  const [preview, setPreview] = useState<{ html: string; words: number; readingTime: number; removedSomething: boolean } | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const [optimizing, setOptimizing] = useState(false);
   const selectedAuthor = authors.find((author) => author.id === form.author_id);
   const pattern = publicationPattern(form.publication_type);
+  // An empty editor still emits "<p></p>", so emptiness is judged on the text.
+  const hasArticle = String(form.content || "").replace(/<[^>]*>/g, "").trim().length > 0;
   const panel = "rounded-[16px] border border-[#DDE5F4] bg-white p-5 sm:p-6";
   const set = (key: string, value: unknown) => setForm((current: any) => ({ ...current, [key]: value }));
 
@@ -229,6 +266,86 @@ function PublicationWizard({ initial, authors, onDone, onCancel }: { initial: Po
       executive_summary: !current.executive_summary || current.executive_summary === current.excerpt ? value : current.executive_summary,
       seo_description: !current.seo_description || current.seo_description === current.excerpt ? value : current.seo_description,
     }));
+  }
+
+  /**
+   * Uploads one in-article image and queues it for insertion.
+   *
+   * The generic admin uploader already checks magic bytes and re-encodes the
+   * image, so the editor only ever receives a URL it is safe to publish.
+   */
+  async function uploadBodyImage(file: File) {
+    setUploadingImage(true);
+    try {
+      const data = new FormData();
+      data.set("file", file);
+      data.set("folder", "intelligence/article");
+      const response = await fetch("/api/admin/upload", { method: "POST", credentials: "include", body: data });
+      const json = await response.json();
+      if (!response.ok || !json.ok) throw new Error(json.error || "The image could not be uploaded.");
+      setInsertImage({ id: `${Date.now()}-${file.name}`, src: json.url, alt: "" });
+    } catch (error) {
+      appAlert(error instanceof Error ? error.message : "The image could not be uploaded.");
+    } finally {
+      setUploadingImage(false);
+    }
+  }
+
+  /**
+   * Shows the article exactly as it will publish.
+   *
+   * The sanitizer runs on the server, so the preview asks the server for the
+   * cleaned HTML rather than guessing in the browser. That way a tag the
+   * sanitizer drops is missing from the preview too, instead of appearing here
+   * and vanishing once it is live.
+   */
+  async function openPreview() {
+    setPreviewing(true);
+    try {
+      const response = await fetch("/api/admin/intelligence/preview", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: form.content || "" }),
+      });
+      const json = await response.json();
+      if (!response.ok || !json.ok) throw new Error(json.error || "The preview could not be built.");
+      setPreview({ html: json.html, words: json.words, readingTime: json.readingTime, removedSomething: json.removedSomething });
+    } catch (error) {
+      appAlert(error instanceof Error ? error.message : "The preview could not be built.");
+    } finally {
+      setPreviewing(false);
+    }
+  }
+
+  /**
+   * Re-runs the compressor over a document that is already stored.
+   *
+   * Documents uploaded before the optimizer existed are the slow ones, and
+   * re-uploading them by hand would create a pointless new version.
+   */
+  async function reoptimizeDocument() {
+    if (!form.id) return appAlert("Save the publication first.");
+    setOptimizing(true);
+    try {
+      const response = await fetch("/api/admin/intelligence/upload", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ postId: form.id }),
+      });
+      const json = await response.json();
+      if (!response.ok || !json.ok) throw new Error(json.error || "The document could not be optimized.");
+      if (!json.changed) return appToast(json.message || "This document is already optimized.");
+      const saved = Number(json.optimization?.savedBytes || 0);
+      appToast(saved > 0
+        ? `Document reduced by ${json.optimization.savingsPercent}%, now ${(json.optimization.storedBytes / 1024 / 1024).toFixed(1)}MB`
+        : "First page cached, so the document now opens instantly.");
+    } catch (error) {
+      appAlert(error instanceof Error ? error.message : "The document could not be optimized.");
+    } finally {
+      setOptimizing(false);
+    }
   }
 
   function continueFlow() {
@@ -319,7 +436,7 @@ function PublicationWizard({ initial, authors, onDone, onCancel }: { initial: Po
       <button onClick={() => save("draft")} disabled={saving} className="inline-flex items-center gap-2 rounded-[8px] border border-[#DDE5F4] bg-white px-4 py-2.5 text-[11px] font-semibold disabled:opacity-50"><Save className="size-4" />Save draft</button>
     </header>
 
-    <div className="mt-6 grid grid-cols-3 gap-2 rounded-[12px] border border-[#DDE5F4] bg-white p-2">
+    <div className="mt-6 grid grid-cols-2 gap-2 rounded-[12px] border border-[#DDE5F4] bg-white p-2 sm:grid-cols-4">
       {WIZARD_STEPS.map((label, index) => <button key={label} onClick={() => setStep(index)} className={`rounded-[8px] px-3 py-2.5 text-[10px] font-semibold transition ${step === index ? "bg-[#075BE5] text-white" : index < step ? "bg-emerald-50 text-emerald-700" : "text-[#98A2B3] hover:bg-[#F4F7FC]"}`}>{index + 1}. {label}</button>)}
     </div>
 
@@ -336,10 +453,66 @@ function PublicationWizard({ initial, authors, onDone, onCancel }: { initial: Po
       </section>}
 
       {step === 1 && <section className={panel}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <Label>Article</Label>
+            <p className="mt-1 text-[10px] leading-4 text-[#98A2B3]">Write the publication the way a reader meets it: headings, quotes, lists, links and images between the paragraphs. A publication can be an article, a PDF, or both.</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              ref={bodyImageInputRef}
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void uploadBodyImage(file);
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => bodyImageInputRef.current?.click()}
+              disabled={uploadingImage}
+              className="inline-flex items-center gap-2 rounded-[8px] border border-[#DDE5F4] bg-white px-3 py-2 text-[10px] font-semibold disabled:opacity-50"
+            >
+              {uploadingImage ? <Loader2 className="size-3.5 animate-spin" /> : <ImagePlus className="size-3.5" />}
+              Insert image
+            </button>
+            <button
+              type="button"
+              onClick={() => void openPreview()}
+              disabled={previewing}
+              className="inline-flex items-center gap-2 rounded-[8px] border border-[#DDE5F4] bg-white px-3 py-2 text-[10px] font-semibold disabled:opacity-50"
+            >
+              {previewing ? <Loader2 className="size-3.5 animate-spin" /> : <Eye className="size-3.5" />}
+              Preview
+            </button>
+          </div>
+        </div>
+        <div className="mt-4">
+          <RichTextEditor
+            value={form.content || ""}
+            onChange={(html) => set("content", html)}
+            placeholder="Open with the finding, then the evidence behind it."
+            insertImage={insertImage}
+            onGenerateVisual={() => bodyImageInputRef.current?.click()}
+          />
+        </div>
+        <p className="mt-3 text-[9px] leading-4 text-[#98A2B3]">Images upload as you insert them and are published from our own storage, so nothing depends on a link that may disappear.</p>
+      </section>}
+
+      {step === 2 && <section className={panel}>
         <div className="grid gap-6 lg:grid-cols-[1.1fr_.9fr]">
           <div>
             <Label>Publication PDF <span className="normal-case">(75MB max)</span></Label>
             <label className="mt-2 grid min-h-[220px] cursor-pointer place-items-center rounded-[12px] border border-dashed border-[#8CB2FF] bg-[#F5F8FF] p-6 text-center transition hover:bg-[#EEF4FF]"><input type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(event) => setPdf(event.target.files?.[0] || null)} /><span><Upload className="mx-auto size-8 text-[#075BE5]" /><strong className="mt-3 block text-[12px]">{pdf?.name || form.pdf_display_name || "Choose PDF"}</strong><span className="mt-1 block text-[9px] leading-4 text-[#98A2B3]">Automatically compressed and optimized for fast online reading before it is saved.</span></span></label>
+            {form.id && form.pdf_storage_path && !pdf && (
+              <button type="button" onClick={() => void reoptimizeDocument()} disabled={optimizing} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-[8px] border border-[#DDE5F4] bg-white px-4 py-2.5 text-[10px] font-semibold disabled:opacity-50">
+                {optimizing ? <Loader2 className="size-3.5 animate-spin" /> : <FileCheck2 className="size-3.5" />}
+                Compress the stored document again
+              </button>
+            )}
             <div className="mt-4"><Label>Reader permission</Label><select value={form.pdf_access_mode} onChange={(event) => set("pdf_access_mode", event.target.value)} className={`${input} mt-2`}>{INTELLIGENCE_PDF_ACCESS.map((mode) => <option key={mode} value={mode}>{mode === "view" ? "View only" : mode === "download" ? "View and download" : "View, download and print"}</option>)}</select></div>
           </div>
           <div className="space-y-4">
@@ -350,18 +523,19 @@ function PublicationWizard({ initial, authors, onDone, onCancel }: { initial: Po
         </div>
       </section>}
 
-      {step === 2 && <section className={panel}>
+      {step === 3 && <section className={panel}>
         <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
           <div>
             <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#075BE5]">{form.publication_type}</p>
             <h3 className="mt-3 text-[30px] font-bold leading-tight tracking-[-.03em]">{form.title || "Untitled publication"}</h3>
             <p className="mt-3 text-[13px] leading-6 text-[#667085]">{form.excerpt || "No short summary added."}</p>
-            <div className="mt-5 flex flex-wrap gap-2 text-[9px] font-semibold"><span className="rounded-[4px] bg-[#EEF4FF] px-2 py-1 text-[#075BE5]">{pattern.category}</span><span className="rounded-[4px] bg-[#F2F4F8] px-2 py-1 text-[#667085]">{selectedAuthor?.name || "CDS Space Research"}</span>{(pdf || form.pdf_storage_path) && <span className="rounded-[4px] bg-emerald-50 px-2 py-1 text-emerald-700">PDF ready</span>}</div>
+            <div className="mt-5 flex flex-wrap gap-2 text-[9px] font-semibold"><span className="rounded-[4px] bg-[#EEF4FF] px-2 py-1 text-[#075BE5]">{pattern.category}</span><span className="rounded-[4px] bg-[#F2F4F8] px-2 py-1 text-[#667085]">{selectedAuthor?.name || "CDS Space Research"}</span>{(pdf || form.pdf_storage_path) && <span className="rounded-[4px] bg-emerald-50 px-2 py-1 text-emerald-700">PDF ready</span>}{hasArticle && <span className="rounded-[4px] bg-emerald-50 px-2 py-1 text-emerald-700">Article written</span>}</div>
+            <button type="button" onClick={() => void openPreview()} disabled={previewing} className="mt-5 inline-flex items-center gap-2 rounded-[8px] border border-[#DDE5F4] bg-white px-4 py-2.5 text-[11px] font-semibold disabled:opacity-50">{previewing ? <Loader2 className="size-4 animate-spin" /> : <Eye className="size-4" />}Preview before publishing</button>
             <details className="mt-6 rounded-[12px] border border-[#DDE5F4] bg-[#FAFBFE] p-4"><summary className="cursor-pointer text-[11px] font-semibold">Optional publishing controls</summary><div className="mt-4 grid gap-3 sm:grid-cols-2"><Toggle label="Featured" checked={Boolean(form.featured)} onChange={(value) => set("featured", value)} /><Toggle label="Comments" checked={Boolean(form.comments_enabled)} onChange={(value) => set("comments_enabled", value)} /><Toggle label="Reactions" checked={Boolean(form.reactions_enabled)} onChange={(value) => set("reactions_enabled", value)} /><Toggle label="Sharing" checked={Boolean(form.sharing_enabled)} onChange={(value) => set("sharing_enabled", value)} /><div className="sm:col-span-2"><Label>SEO title <span className="normal-case">(optional)</span></Label><input value={form.seo_title} onChange={(event) => set("seo_title", event.target.value)} className={`${input} mt-2`} /></div></div></details>
           </div>
           <aside className="rounded-[12px] border border-[#DDE5F4] p-4">
             <h4 className="text-[12px] font-bold">Ready to publish</h4>
-            <div className="mt-4 space-y-2">{[["Title", form.title], ["Short summary", form.excerpt], ["PDF", pdf || form.pdf_storage_path], ["Saved cover", form.cover_url || pdf], ["Original source", !selectedAuthor?.is_external || form.original_source_url]].map(([label, value]) => <div key={String(label)} className="flex items-center justify-between text-[10px]"><span className="text-[#667085]">{label}</span><span className={value ? "text-emerald-600" : "text-amber-600"}>{value ? "Ready" : label === "PDF" ? "Recommended" : "Required"}</span></div>)}</div>
+            <div className="mt-4 space-y-2">{[["Title", form.title], ["Short summary", form.excerpt], ["Article or PDF", hasArticle || pdf || form.pdf_storage_path], ["Saved cover", form.cover_url || pdf], ["Original source", !selectedAuthor?.is_external || form.original_source_url]].map(([label, value]) => <div key={String(label)} className="flex items-center justify-between text-[10px]"><span className="text-[#667085]">{label}</span><span className={value ? "text-emerald-600" : "text-amber-600"}>{value ? "Ready" : label === "Saved cover" ? "Recommended" : "Required"}</span></div>)}</div>
             <div className="mt-5"><Label>Status</Label><select value={form.status} onChange={(event) => set("status", event.target.value)} className={`${input} mt-2`}>{BLOG_STATUSES.filter((status) => status !== "deleted").map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select></div>
             {form.status === "scheduled" && <div className="mt-4"><Label>Publish at</Label><input type="datetime-local" value={form.published_at} onChange={(event) => set("published_at", event.target.value)} className={`${input} mt-2`} /></div>}
             <div className="mt-5 grid gap-2"><button onClick={() => save()} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-[8px] border border-[#DDE5F4] px-4 py-3 text-[11px] font-semibold disabled:opacity-50">{saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}Save</button><button onClick={() => save("published")} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-[8px] bg-[#075BE5] px-4 py-3 text-[11px] font-semibold text-white disabled:opacity-50"><Check className="size-4" />Publish now</button></div>
