@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle, ArrowDownWideNarrow, Ban, ArrowUpNarrowWide, Bookmark, Building2, ChevronDown, ChevronUp, Chrome, ClipboardCheck, Download, ExternalLink, EyeOff, FileText, Globe, Landmark, Library, Link2, Loader2,
-  Hourglass, Mail, MapPin, MonitorSmartphone, Palette, Play, Plus, RefreshCw, Search, Send, Share2, SlidersHorizontal, Square, Target, Trash2, TrendingUp, Unplug, Users, X,
+  AlertTriangle, ArrowDownWideNarrow, Ban, ArrowUpNarrowWide, Bookmark, Building2, CalendarPlus, ChevronDown, ChevronUp, Chrome, ClipboardCheck, Download, ExternalLink, EyeOff, FileText, Globe, Landmark, Library, Link2, Loader2,
+  AtSign, Hourglass, Mail, MapPin, MonitorSmartphone, Palette, Play, Plus, RefreshCw, Search, Send, Share2, SlidersHorizontal, Square, Target, Trash2, TrendingUp, Unplug, Users, X,
 } from "lucide-react";
 import { appConfirm } from "@/lib/app-notify";
 import { DIRECTORY_TARGET, SIZE_BANDS, STOCK_EXCHANGES } from "@/lib/prospect-directory";
@@ -16,7 +16,7 @@ import { ProposalPreviewModal } from "@/components/deals/ProposalPreviewModal";
 import { FirstEmailComposer } from "@/components/deals/FirstEmailComposer";
 
 type Company = ProspectResearch;
-type Totals = { total: number; queued: number; running: number; enriched: number; failed: number; active_companies: number; needs_website: number; high_priority: number; promoted: number; multi_country: number; countries_covered: number; reachable_decision_makers: number; issue_outdated_website: number; issue_poor_branding: number; issue_non_responsive: number; issue_poor_social_design: number; issue_broken_website: number };
+type Totals = { total: number; queued: number; running: number; enriched: number; failed: number; active_companies: number; needs_website: number; high_priority: number; promoted: number; multi_country: number; countries_covered: number; reachable_decision_makers: number; issue_outdated_website: number; issue_poor_branding: number; issue_non_responsive: number; issue_poor_social_design: number; issue_broken_website: number; added_last_day?: number; added_last_week?: number };
 type Registry = { key: string; label: string; country: string | null; description: string; needsBrowser: boolean; ready: boolean; keyEnv: string | null };
 type RegistryRun = { registry_key: string; id: string; cursor: any; exhausted: boolean; created_count: number; last_run_at: string | null };
 type Batch = { id: string; label: string; source_kind: string; source_url: string | null; discovered_count: number; created_count: number; duplicate_count: number; created_at: string };
@@ -25,7 +25,7 @@ const EMPTY_FILTERS = {
   q: "", country: "", industry: "", size_band: "", status: "", review: "", priority: "",
   website_status: "", activity: "", is_public: "", is_startup: "", multi_country: "",
   founded_from: "", founded_to: "", staff_from: "", staff_to: "", exchange: "", letter: "",
-  has_website: "", hide_inactive: "", hide_queued: "", exclude_us: "", issues: "", issues_any: "", reachable_decision_maker: "",
+  has_website: "", hide_inactive: "", hide_queued: "", exclude_us: "", exclude_ee: "", added_recently: "", issues: "", issues_any: "", reachable_decision_maker: "",
   score_from: "", score_to: "",
 };
 
@@ -57,7 +57,7 @@ const FILTER_LABELS: Record<keyof typeof EMPTY_FILTERS, string> = {
   q: "Search", country: "Country", industry: "Industry", size_band: "Company size", status: "Research state", review: "Review state",
   priority: "Priority", website_status: "Website", activity: "Trading status", is_public: "Publicly traded", is_startup: "Startup",
   multi_country: "More than one country", founded_from: "Founded from", founded_to: "Founded to", staff_from: "Staff from", staff_to: "Staff to",
-  exchange: "Stock exchange", letter: "Starts with", has_website: "Has a website", hide_inactive: "Hide inactive companies", hide_queued: "Ignore queued companies", exclude_us: "Exclude United States",
+  exchange: "Stock exchange", letter: "Starts with", has_website: "Has a website", hide_inactive: "Hide inactive and dormant", hide_queued: "Ignore queued companies", added_recently: "Added in the last 7 days", exclude_us: "Exclude United States", exclude_ee: "Exclude Estonia",
   issues: "Issues", issues_any: "Issue theme", reachable_decision_maker: "Reachable decision maker", score_from: "Deal score from", score_to: "Deal score to",
 };
 
@@ -127,7 +127,7 @@ export default function ProspectGenerationPage() {
   const [registries, setRegistries] = useState<Registry[]>([]);
   const [registryRuns, setRegistryRuns] = useState<RegistryRun[]>([]);
   const [browser, setBrowser] = useState<{ connected: boolean; hint: string }>({ connected: false, hint: "" });
-  const [mode, setMode] = useState<"url" | "text" | "registry">("url");
+  const [mode, setMode] = useState<"url" | "text" | "email" | "registry">("url");
   const [useBrowser, setUseBrowser] = useState(false);
   const [scrolls, setScrolls] = useState("12");
   const [clickSelector, setClickSelector] = useState("");
@@ -417,7 +417,7 @@ export default function ProspectGenerationPage() {
     event.preventDefault(); setBusy("import"); setNotice(null);
     try {
       const json = await post({
-        action: "import", source_kind: mode === "text" ? "text" : "url", source_url: sourceUrl, raw_input: rawInput,
+        action: "import", source_kind: mode === "text" ? "text" : mode === "email" ? "email" : "url", source_url: sourceUrl, raw_input: rawInput,
         label, country: importCountry, max_pages: Number(maxPages) || 5,
         render: mode === "url" && useBrowser, scrolls: Number(scrolls) || 12, click_selector: clickSelector,
       });
@@ -699,6 +699,14 @@ export default function ProspectGenerationPage() {
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-600"><Target className="h-4 w-4 text-[#0A4FE8]" /> Directory progress toward {DIRECTORY_TARGET.toLocaleString()} companies worldwide</div>
             <p className="mt-1 text-3xl font-bold text-[#07133B]">{(totals?.total || 0).toLocaleString()} <span className="text-base font-semibold text-slate-400">/ {DIRECTORY_TARGET.toLocaleString()}</span></p>
             <p className="mt-1 text-xs text-slate-500">{(totals?.enriched || 0).toLocaleString()} fully researched across {(totals?.countries_covered || 0).toLocaleString()} countries</p>
+            {totals && (
+              <p className="mt-2 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs text-emerald-700">
+                <TrendingUp className="h-3.5 w-3.5" />
+                <span><span className="font-semibold">{(totals.added_last_day || 0) > 0 ? "+" : ""}{(totals.added_last_day || 0).toLocaleString()}</span> added in the last 24 hours</span>
+                <span className="hidden text-emerald-600/70 sm:inline">·</span>
+                <span><span className="font-semibold">{(totals.added_last_week || 0).toLocaleString()}</span> in the last 7 days</span>
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <a href={`/api/admin/deals/prospect-generation?resource=export&${queryString}`} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8]"><Download className="h-4 w-4" /> Export this view</a>
@@ -706,7 +714,7 @@ export default function ProspectGenerationPage() {
           </div>
         </div>
         <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#0A4FE8] transition-all" style={{ width: `${Math.max(progress, totals?.total ? 0.4 : 0)}%` }} /></div>
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <Stat label="Awaiting research" value={totals?.queued} icon={RefreshCw} onClick={() => applyCardView({ status: "queued" })} />
           <Stat label="Outdated website" value={totals?.issue_outdated_website} icon={Globe} onClick={() => applyCardView({ issues_any: "outdated_website" })} />
           <Stat label="Poor branding" value={totals?.issue_poor_branding} icon={Palette} onClick={() => applyCardView({ issues_any: "poor_branding,inconsistent_communications" })} />
@@ -744,6 +752,7 @@ export default function ProspectGenerationPage() {
           <div className="mt-4 inline-flex rounded-xl border border-slate-200 p-1">
             <button type="button" onClick={() => setMode("url")} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${mode === "url" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Link2 className="h-4 w-4" /> Link to a list</button>
             <button type="button" onClick={() => setMode("text")} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${mode === "text" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Building2 className="h-4 w-4" /> Paste company data</button>
+            <button type="button" onClick={() => setMode("email")} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${mode === "email" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><AtSign className="h-4 w-4" /> From email addresses</button>
             <button type="button" onClick={() => setMode("registry")} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${mode === "registry" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Library className="h-4 w-4" /> Official registers</button>
           </div>
           {mode === "registry" ? <div className="mt-4">
@@ -777,7 +786,13 @@ export default function ProspectGenerationPage() {
                 <label className="sm:col-span-2"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Link to the company list</span><input type="url" required value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="https://directory.example.com/members or https://example.com/sitemap.xml" className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]" /></label>
                 <label><span className="mb-1.5 block text-xs font-semibold text-slate-600">Pages to follow</span><input type="number" min={1} max={40} value={maxPages} onChange={(event) => setMaxPages(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]" /></label>
               </>
-              : <label className="sm:col-span-2"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Company data</span><textarea required rows={7} value={rawInput} onChange={(event) => setRawInput(event.target.value)} placeholder={"Acme Foods, acmefoods.ng, Nigeria\nBrightline Logistics | brightline.com | freight\nZenith Manufacturing Limited\nhttps://thirdcompany.co"} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#0A4FE8]" /></label>}
+              : mode === "email"
+                ? <label className="sm:col-span-2">
+                  <span className="mb-1.5 block text-xs font-semibold text-slate-600">Email addresses</span>
+                  <textarea required rows={8} value={rawInput} onChange={(event) => setRawInput(event.target.value)} placeholder={"hr@example.ae\ncareers@anothercompany.com\n1- recruitment@thirdcompany.sa"} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#0A4FE8]" />
+                  <span className="mt-1.5 block text-xs text-slate-400">Each address is worked back to the company that owns its domain, and that company&apos;s own site is read for the name it uses. Numbered or comma-separated lists are fine, several addresses at one company become one company, and a personal mailbox such as gmail is reported rather than guessed at.</span>
+                </label>
+                : <label className="sm:col-span-2"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Company data</span><textarea required rows={7} value={rawInput} onChange={(event) => setRawInput(event.target.value)} placeholder={"Acme Foods, acmefoods.ng, Nigeria\nBrightline Logistics | brightline.com | freight\nZenith Manufacturing Limited\nhttps://thirdcompany.co"} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#0A4FE8]" /></label>}
             <label><span className="mb-1.5 block text-xs font-semibold text-slate-600">Country of this list (optional)</span><input value={importCountry} onChange={(event) => setImportCountry(event.target.value)} placeholder="United Arab Emirates" className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]" /></label>
             <label className={mode === "url" ? "" : "sm:col-span-1"}><span className="mb-1.5 block text-xs font-semibold text-slate-600">List name (optional)</span><input value={label} onChange={(event) => setLabel(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]" /></label>
           </div>
@@ -866,7 +881,7 @@ export default function ProspectGenerationPage() {
             active={filters.hide_inactive === "true"}
             onClick={() => setFilter("hide_inactive", filters.hide_inactive === "true" ? "" : "true")}
             icon={EyeOff}
-            label="Hide inactive companies"
+            label="Hide inactive and dormant"
           />
           <Toggle
             active={filters.has_website === "true"}
@@ -883,6 +898,21 @@ export default function ProspectGenerationPage() {
             onClick={() => setFilter("exclude_us", filters.exclude_us === "true" ? "" : "true")}
             icon={Ban}
             label="Exclude United States"
+          />
+          {/* Estonia's open register is large enough to crowd out the rest. */}
+          <Toggle
+            active={filters.exclude_ee === "true"}
+            onClick={() => setFilter("exclude_ee", filters.exclude_ee === "true" ? "" : "true")}
+            icon={Ban}
+            label="Exclude Estonia"
+          />
+          {/* What the sweeps have brought in this week, so a new batch can be
+              reviewed without hunting through the whole directory. */}
+          <Toggle
+            active={filters.added_recently === "true"}
+            onClick={() => setFilter("added_recently", filters.added_recently === "true" ? "" : "true")}
+            icon={CalendarPlus}
+            label="Added this week"
           />
           <Toggle
             active={filters.hide_queued === "true"}
@@ -1047,6 +1077,20 @@ export default function ProspectGenerationPage() {
                         disabled={!company.website}
                         onClick={() => runAudit(company)}
                       />
+                      {/* Findings go stale, and a site that refused the first
+                          check often answers a later one. This puts the company
+                          back at the front of the research queue. */}
+                      <RowAction
+                        label="Re-check"
+                        title={`Research ${company.company_name} again and refresh its findings`}
+                        icon={RefreshCw}
+                        busy={busy === company.id}
+                        onClick={() => act(
+                          company.id,
+                          { action: "requeue", id: company.id },
+                          `${company.company_name} is queued for a fresh check. Run the research queue to pick it up.`,
+                        )}
+                      />
                       <RowAction
                         label="Proposal"
                         title={`Draft a proposal for ${company.company_name}`}
@@ -1141,15 +1185,15 @@ function Stat({ label, value, icon: Icon, onClick }: {
   onClick?: () => void;
 }) {
   const body = <>
-    <div className="flex items-center gap-2 text-xs font-semibold text-slate-500"><Icon className="h-4 w-4 text-[#0A4FE8]" /> {label}</div>
-    <p className="mt-1.5 text-2xl font-bold text-[#07133B]">{(value || 0).toLocaleString()}</p>
+    <div className="flex items-start gap-1.5 text-xs font-semibold leading-snug text-slate-500"><Icon className="mt-px h-4 w-4 shrink-0 text-[#0A4FE8]" /> <span className="min-w-0">{label}</span></div>
+    <p className="mt-1.5 text-xl font-bold text-[#07133B] sm:text-2xl">{(value || 0).toLocaleString()}</p>
   </>;
-  if (!onClick) return <div className="rounded-2xl border border-slate-200 p-4">{body}</div>;
+  if (!onClick) return <div className="rounded-2xl border border-slate-200 p-3.5">{body}</div>;
   return <button
     type="button"
     onClick={onClick}
     title={`Show ${label.toLowerCase()} in the directory`}
-    className="rounded-2xl border border-slate-200 p-4 text-left transition hover:border-[#0A4FE8] hover:bg-blue-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0A4FE8]"
+    className="rounded-2xl border border-slate-200 p-3.5 text-left transition hover:border-[#0A4FE8] hover:bg-blue-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0A4FE8]"
   >
     {body}
   </button>;

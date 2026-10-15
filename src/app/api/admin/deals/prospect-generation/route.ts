@@ -7,6 +7,7 @@ import { checkIntelligenceRateLimit } from "@/lib/intelligence/rate-limit";
 import { runDomainDiscoveryPass } from "@/lib/prospect-domain-discovery";
 import { dedupeCandidates, harvestFromUrl, parseCompanyInput, type CompanyCandidate } from "@/lib/prospect-generation";
 import { mergeCandidates, runRegistryImport } from "@/lib/prospect-import";
+import { reverseEngineerFromEmails } from "@/lib/prospect-email-reverse";
 import { runEnrichmentPass } from "@/lib/prospect-research-pass";
 import { activeResearchRun, advanceResearchRun, startResearchRun, stopResearchRun } from "@/lib/prospect-research-runner";
 import { DIRECTORY_TARGET, SIZE_BANDS, companyNameKey, normalizeCountry, sizeBandFor } from "@/lib/prospect-directory";
@@ -123,6 +124,8 @@ function csvCell(value: unknown) {
 
 /** How the registers spell the United States. */
 const US_NAMES = ["united states", "united states of america", "usa", "u.s.a.", "us", "u.s.", "america"];
+// Estonia's open register is large enough to crowd the list on its own.
+const ESTONIA_NAMES = ["estonia", "republic of estonia", "eesti", "ee"];
 
 // A company found under a different spelling in another country's register is
 // still the company being searched for. At most this many are folded in, which
@@ -181,6 +184,8 @@ async function companyFilters(params: URLSearchParams) {
   const hideInactive = boolValue(params.get("hide_inactive"));
   const hideQueued = boolValue(params.get("hide_queued"));
   const excludeUs = boolValue(params.get("exclude_us"));
+  const addedRecently = boolValue(params.get("added_recently"));
+  const excludeEstonia = boolValue(params.get("exclude_ee"));
 
   // One checked value stays an equality test so the planner keeps using the
   // same index; several become "any of these".
@@ -208,10 +213,18 @@ async function companyFilters(params: URLSearchParams) {
   if (isStartup === false) conditions.push("is_startup is not true");
   if (multiCountry === true) conditions.push("country_count > 1");
   // A company the register already calls dead is never worth showing by default.
-  if (hideInactive === true) conditions.push("activity_status <> 'inactive'");
+  // A dormant company is not trading either, so hiding "inactive" has to mean
+  // both. It used to exclude only the literal 'inactive' status, which is why
+  // dormant companies kept appearing under a filter meant to remove them.
+  // 'unknown' is left in: that is a company nobody has researched yet, not one
+  // known to be dead, and excluding it would hide most of the directory.
+  if (hideInactive === true) conditions.push("coalesce(activity_status, 'unknown') not in ('inactive', 'dormant')");
   // A company still waiting on research has nothing to judge yet, so the list
   // can be narrowed to the ones that have actually been looked at.
   if (hideQueued === true) conditions.push("enrichment_status <> 'queued'");
+  // What arrived this week. created_at is never null on this table, and it is
+  // indexed, so the window stays an index read rather than a scan.
+  if (addedRecently === true) conditions.push("created_at >= now() - interval '7 days'");
   if (hasWebsite === true) conditions.push("website is not null");
   if (hasWebsite === false) conditions.push("website is null");
   if (/^[a-z]$/i.test(letter)) add((index) => `name_key like $${index}`, `${letter.toLowerCase()}%`);
@@ -336,8 +349,12 @@ async function companyFilters(params: URLSearchParams) {
   // United States companies turn up in every register, so the list can be
   // narrowed to everywhere else. Matched on the spellings the registers use,
   // and on the home country rather than on everywhere a company trades.
-  if (excludeUs === true) {
-    values.push(US_NAMES);
+  const excludedCountries = [
+    ...(excludeUs === true ? US_NAMES : []),
+    ...(excludeEstonia === true ? ESTONIA_NAMES : []),
+  ];
+  if (excludedCountries.length) {
+    values.push(excludedCountries);
     // A company with no recorded country is not a United States company, so
     // the empty fallback keeps it in the list rather than letting NULL drop it.
     conditions.push(`coalesce(lower(nullif(trim(hq_country), '')), lower(nullif(trim(country), '')), '') <> all($${values.length}::text[])`);
@@ -345,6 +362,11 @@ async function companyFilters(params: URLSearchParams) {
 
   return { where: conditions.length ? `where ${conditions.join(" and ")}` : "", values, rank };
 }
+
+// Email found first, then the most visible issues (see
+// 20261030_prospect_issue_ranking.sql, which mirrors companyForOutput's rule
+// for which issues are shown).
+const OUTREACH_RANK = "public.prospect_has_email(emails) desc, public.prospect_visible_issue_count(issues, brand_consistency) desc";
 
 const SORTS: Record<string, string> = {
   score: "deal_score desc, updated_at desc",
@@ -409,7 +431,13 @@ export async function GET(req: NextRequest) {
         (select count(*)::int from public.prospect_companies
           where issues && array['poor_social_design']::text[]) issue_poor_social_design,
         (select count(*)::int from public.prospect_companies
-          where issues && array['broken_website']::text[]) issue_broken_website`);
+          where issues && array['broken_website']::text[]) issue_broken_website,
+        -- How fast the directory is growing. The created_at index keeps these
+        -- to a short range read of the newest rows.
+        (select count(*)::int from public.prospect_companies
+          where created_at >= now() - interval '24 hours') added_last_day,
+        (select count(*)::int from public.prospect_companies
+          where created_at >= now() - interval '7 days') added_last_week`);
       const counters = summary?.counters || {};
       const value = (bucket: string) => Number(counters[bucket] || 0);
       return NextResponse.json({
@@ -431,6 +459,8 @@ export async function GET(req: NextRequest) {
           issue_non_responsive: Number(summary?.issue_non_responsive || 0),
           issue_poor_social_design: Number(summary?.issue_poor_social_design || 0),
           issue_broken_website: Number(summary?.issue_broken_website || 0),
+          added_last_day: Number(summary?.added_last_day || 0),
+          added_last_week: Number(summary?.added_last_week || 0),
         },
         batches: summary?.batches || [],
         topCountries: summary?.top_countries || [],
@@ -457,8 +487,13 @@ export async function GET(req: NextRequest) {
       const limit = intValue(params.get("limit"), 50, 1, 200);
       const offset = intValue(params.get("offset"), 0, 0, 5_000_000);
       // When a name has been typed, the closest name comes first whatever the
-      // chosen sort; the sort then orders the companies of equal closeness.
-      const sort = `${rank ? `${rank}, ` : ""}${SORTS[str(params.get("sort"), 20)] || SORTS.score}`;
+      // chosen sort. After that the directory is ranked for outreach: a
+      // company with an email found leads, because outreach can start on it
+      // today; within each, the more issues it shows the higher it sits, and a
+      // company with nothing to fix comes last. The chosen sort orders what is
+      // left. The ranking matches the rank indexes exactly, which is what keeps
+      // this answering from an index rather than a full sort.
+      const sort = `${rank ? `${rank}, ` : ""}${OUTREACH_RANK}, ${SORTS[str(params.get("sort"), 20)] || SORTS.score}`;
 
       // The page, its contacts, its countries and the total all arrive in ONE
       // round trip. They used to be four queries in two waves, and against a
@@ -706,7 +741,7 @@ export async function POST(req: NextRequest) {
       const rate = checkIntelligenceRateLimit(`prospect-import:${actor}`, 60, 60 * 60 * 1000);
       if (!rate.allowed) return NextResponse.json({ error: "Import limit reached for this hour. Try again shortly." }, { status: 429 });
 
-      const sourceKind = body.source_kind === "url" ? "url" : "text";
+      const sourceKind = body.source_kind === "url" ? "url" : body.source_kind === "email" ? "email" : "text";
       const rawInput = str(body.raw_input, 4_000_000);
       const sourceUrl = str(body.source_url, 1000);
       const country = normalizeCountry(str(body.country, 60));
@@ -716,23 +751,46 @@ export async function POST(req: NextRequest) {
       const clickSelector = str(body.click_selector, 200);
       if (sourceKind === "url" && !sourceUrl) return NextResponse.json({ error: "Paste the link to the company list." }, { status: 400 });
       if (sourceKind === "text" && !rawInput) return NextResponse.json({ error: "Paste the company details to research." }, { status: 400 });
+      if (sourceKind === "email" && !rawInput) return NextResponse.json({ error: "Paste the email addresses to work back from." }, { status: 400 });
 
       let candidates: CompanyCandidate[] = [];
       let warnings: string[] = [];
       let label = str(body.label, 180);
+      let emailOutcomes: Awaited<ReturnType<typeof reverseEngineerFromEmails>>["outcomes"] = [];
       if (sourceKind === "url") {
         const harvest = await harvestFromUrl(sourceUrl, { country, maxPages, render, scrolls, clickSelector: clickSelector || undefined });
         candidates = harvest.candidates;
         warnings = harvest.warnings;
         label = label || harvest.title || harvest.sourceUrl;
+      } else if (sourceKind === "email") {
+        // Each address is worked back to the company that owns its domain.
+        const reversed = await reverseEngineerFromEmails({
+          raw: rawInput,
+          country,
+          sourceUrl: sourceUrl || null,
+          lookupWebsites: body.lookup_websites !== false,
+        });
+        candidates = reversed.candidates;
+        emailOutcomes = reversed.outcomes;
+        const free = reversed.outcomes.filter((entry) => entry.status === "free_mailbox");
+        const unusable = reversed.outcomes.filter((entry) => entry.status === "unusable");
+        const merged = reversed.outcomes.filter((entry) => entry.status === "merged");
+        if (free.length) warnings.push(`${free.length} address${free.length === 1 ? "" : "es"} belong to a mailbox provider rather than a company, so no company could be worked back from ${free.length === 1 ? "it" : "them"}.`);
+        if (unusable.length) warnings.push(`${unusable.length} entr${unusable.length === 1 ? "y" : "ies"} could not be read as an email address.`);
+        if (merged.length) warnings.push(`${merged.length} address${merged.length === 1 ? "es" : "es"} shared a company with another address and were merged into it.`);
+        if (reversed.resolvedFromWebsite) warnings.push(`${reversed.resolvedFromWebsite} company name${reversed.resolvedFromWebsite === 1 ? " was" : "s were"} read from the company's own website rather than guessed from the domain.`);
+        label = label || `Emails, ${new Date().toISOString().slice(0, 10)}`;
       } else {
         candidates = parseCompanyInput(rawInput, { country, source_url: sourceUrl || null });
         label = label || `Pasted list, ${new Date().toISOString().slice(0, 10)}`;
       }
       if (!candidates.length) {
         return NextResponse.json({
-          error: warnings[0] || "No companies could be read from that input. Include company names or website addresses.",
+          error: sourceKind === "email"
+            ? warnings[0] || "No company could be worked back from those addresses."
+            : warnings[0] || "No companies could be read from that input. Include company names or website addresses.",
           warnings,
+          emailOutcomes,
         }, { status: 422 });
       }
 
@@ -753,7 +811,7 @@ export async function POST(req: NextRequest) {
       });
       return NextResponse.json({
         batch: { ...batch, created_count: created, duplicate_count: merged },
-        created, merged, countriesAdded, discovered: entries.length, warnings,
+        created, merged, countriesAdded, discovered: entries.length, warnings, emailOutcomes,
       });
     }
 
