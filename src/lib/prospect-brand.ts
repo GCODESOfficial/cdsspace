@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { chatComplete, type ChatContentPart } from "@/lib/ai/openai";
+import { visionCallBudget } from "@/lib/prospect-ai-mode";
 import sharp from "sharp";
 
 /**
@@ -48,6 +49,19 @@ export interface DomainVariant {
  * not rewrite genuine reviewed differences; only the old known false-positive
  * explanations are converted to a neutral variant or unchecked state.
  */
+/**
+ * Brand findings that look like a difference but are not one. Artwork that is
+ * merely formatted differently is a variant; a page that does not show the
+ * name is inconclusive. Neither counts as an inconsistency.
+ *
+ * The database ranks the prospect directory by the issues a row shows, so
+ * public.prospect_visible_issue_count repeats these two patterns in SQL.
+ * scripts/check-prospect-issue-rule.mjs fails the build if they drift apart:
+ * change one, ship a migration that changes the other.
+ */
+export const BRAND_VARIANT_PATTERN = /different image file from the closest brand image|does not match any brand image.*different shape/i;
+export const BRAND_INCONCLUSIVE_PATTERN = /does not visibly carry the company name/i;
+
 export function normalizeBrandFindings(value: unknown): BrandFinding[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((raw) => {
@@ -64,7 +78,7 @@ export function normalizeBrandFindings(value: unknown): BrandFinding[] {
       : "unchecked";
     if (!area || !detail) return [];
 
-    if (knownStatus === "differs" && /different image file from the closest brand image|does not match any brand image.*different shape/i.test(detail)) {
+    if (knownStatus === "differs" && BRAND_VARIANT_PATTERN.test(detail)) {
       return [{
         area,
         status: "variant" as const,
@@ -72,7 +86,7 @@ export function normalizeBrandFindings(value: unknown): BrandFinding[] {
         evidence,
       }];
     }
-    if (knownStatus === "differs" && /does not visibly carry the company name/i.test(detail)) {
+    if (knownStatus === "differs" && BRAND_INCONCLUSIVE_PATTERN.test(detail)) {
       return [{
         area,
         status: "unchecked" as const,
@@ -287,6 +301,12 @@ export async function assessBrandConsistency(input: {
     });
   }
 
+  // Comparing logos is the only part of research that pays for vision, and a
+  // company with six accounts used to mean six calls. The free checks below
+  // (identical bytes, matching shape) run on every account regardless; only
+  // the genuinely ambiguous ones spend the budget, closest shape first.
+  let visionBudget = visionCallBudget();
+
   for (const social of input.socials.slice(0, 6)) {
     let html = "";
     try {
@@ -334,12 +354,19 @@ export async function assessBrandConsistency(input: {
         if (bestRatio === null) return asset;
         return Math.abs(current - profileRatio) < Math.abs(bestRatio - profileRatio) ? asset : best;
       }, siteAsset);
-    const visualReview = sameFile ? null : await reviewBrandRelationship({
+    // An identical file, or a shape that matches a site asset closely, is
+    // already an answer. Vision is reserved for what those cannot settle.
+    const comparableRatio = ratio(comparable);
+    const shapeMatches = profileRatio !== null && comparableRatio !== null
+      && Math.abs(comparableRatio - profileRatio) <= 0.08;
+    const settledForFree = sameFile || (shapeMatches && handleMatches);
+    const visualReview = settledForFree || visionBudget <= 0 ? null : await reviewBrandRelationship({
       companyName: input.companyName,
       platform: social.platform,
       profile: profileAsset,
       website: siteAssets,
     });
+    if (visualReview) visionBudget -= 1;
     const confirmedDifferent = handleMatches && visualReview?.relationship === "different_brand" && visualReview.confidence >= 0.9;
     const confirmedVariant = visualReview?.relationship === "same_brand_variant" && visualReview.confidence >= 0.55;
 

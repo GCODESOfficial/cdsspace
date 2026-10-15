@@ -13,6 +13,8 @@ import { detectListing, looksLikeStartup, normalizeCountry, sizeBandFor, type Si
 import { isExcludedDomain } from "@/lib/prospect-exclusions";
 import { assessBrandConsistency, checkDomainVariants, domainVariantFinding, type BrandFinding, type DomainVariant } from "@/lib/prospect-brand";
 import { EMPTY_WEBSITE_SIGNALS, detectProspectIssues, type ProspectIssue, type WebsiteSignals } from "@/lib/prospect-issues";
+import { extractFacts, factsForPrompt, bandForCount, type ExtractedFacts } from "@/lib/prospect-facts";
+import { aiAllowed, evidenceBudget, prospectAiMode, shouldAskModelForCompetitors } from "@/lib/prospect-ai-mode";
 import { likelyMailboxes, traceDomainContacts, type DnsContact } from "@/lib/prospect-dns";
 import {
   competitorIdentity,
@@ -185,7 +187,12 @@ function assessWebsite(html: string, research: SiteResearch | null): { status: W
 }
 
 /** Recent public mentions are the cheapest proxy for "is this company still trading". */
-function assessActivity(input: { reachable: boolean; html: string; mentions: Array<{ title: string; description: string }> }): { status: ActivityStatus; evidence: string } {
+function assessActivity(input: { reachable: boolean; blocked?: boolean; html: string; mentions: Array<{ title: string; description: string }> }): { status: ActivityStatus; evidence: string } {
+  // A site that refused the check tells us nothing about whether the company
+  // trades, so it must not be read as a company gone quiet.
+  if (input.blocked) {
+    return { status: "unknown", evidence: "The website refused automated checks, so trading status was not assessed." };
+  }
   if (!input.reachable) {
     return { status: "unknown", evidence: "The website could not be reached, so trading status could not be confirmed from the site itself." };
   }
@@ -309,7 +316,7 @@ async function competitorsFromKnowledge(input: {
 }
 
 function canUseAi() {
-  return Boolean(process.env.OPENAI_API_KEY);
+  return aiAllowed();
 }
 
 async function synthesise(input: {
@@ -327,15 +334,16 @@ async function synthesise(input: {
   brandFindings: string[];
   domainNotes: string;
   mailNotes: string;
+  facts: ExtractedFacts;
 }) {
   const fallback = {
     brief: input.research?.description || `${input.companyName} is a company sourced from a pasted prospect list; public detail was limited, so confirm the business description before outreach.`,
-    industry: "",
+    industry: input.facts.industry || "",
     country: input.country || "",
-    city: "",
-    employee_range: "",
-    employee_count: 0,
-    founded_year: 0,
+    city: input.facts.city || "",
+    employee_range: input.facts.employee_range || "",
+    employee_count: input.facts.employee_count || 0,
+    founded_year: input.facts.founded_year || 0,
     countries: [] as string[],
     pain_points: [...input.websiteFindings, ...input.brandFindings, input.domainNotes, input.mailNotes].filter(Boolean).slice(0, 6),
     how_we_help: ["Review the brand and digital experience against the findings above, then propose the smallest change that removes the biggest friction."],
@@ -352,6 +360,8 @@ async function synthesise(input: {
   // Business custom in the company's own country, researched once per country
   // and corrected by the team on the outreach training page.
   const countryGuidance = (await outreachGuidanceFor(input.country).catch(() => ({ instruction: "" }))).instruction;
+  const budget = evidenceBudget();
+  const known = factsForPrompt(input.facts);
 
   const prompt = [
     `Company: ${input.companyName}`,
@@ -362,13 +372,16 @@ async function synthesise(input: {
     `Brand consistency between the website and the social accounts: ${input.brandFindings.join(" ") || "not assessed"}`,
     `Domain configuration: ${input.domainNotes || "not assessed"}`,
     `Mail configuration: ${input.mailNotes || "not assessed"}`,
-    `Homepage summary: ${clip(input.research?.description || input.research?.title, 600)}`,
-    `Site text sample: ${clip(input.research?.text, 6000)}`,
+    // Facts already read from the company's own markup and prose. Naming them
+    // stops the model being paid to work out what is settled.
+    known ? `Already established from the company's own pages, treat as correct and do not contradict: ${known}` : "",
+    `Homepage summary: ${clip(input.research?.description || input.research?.title, budget.homepage)}`,
+    `Site text sample: ${clip(input.research?.text, budget.siteText)}`,
     `Stock listing signals read from the site: ${input.listing.is_public ? `${input.listing.exchanges.join(", ") || "investor relations pages present"}${input.listing.ticker ? ` ticker ${input.listing.ticker}` : ""}` : "none found"}`,
     `Named people found publicly: ${input.contacts.map((contact) => `${contact.full_name} (${contact.job_title || "title unknown"})`).join("; ") || "none"}`,
-    `Public mentions: ${input.mentions.map((entry) => `${entry.title} - ${entry.description}`).join(" | ").slice(0, 2500)}`,
-    `Possible local-market competitors from search: ${input.localResults.map((entry) => `[${entry.type}] ${entry.title} (${entry.url}) - ${entry.description}`).join("; ").slice(0, 4000)}`,
-    `Possible global competitors from search: ${input.globalResults.map((entry) => `[${entry.type}] ${entry.title} (${entry.url}) - ${entry.description}`).join("; ").slice(0, 4000)}`,
+    `Public mentions: ${input.mentions.map((entry) => `${entry.title} - ${entry.description}`).join(" | ").slice(0, budget.mentions)}`,
+    `Possible local-market competitors from search: ${input.localResults.map((entry) => `[${entry.type}] ${entry.title} (${entry.url}) - ${entry.description}`).join("; ").slice(0, budget.competitorResults)}`,
+    `Possible global competitors from search: ${input.globalResults.map((entry) => `[${entry.type}] ${entry.title} (${entry.url}) - ${entry.description}`).join("; ").slice(0, budget.competitorResults)}`,
     `CDS Space services: ${SERVICE_NAMES.join("; ")}`,
   ].filter(Boolean).join("\n");
 
@@ -595,6 +608,16 @@ export async function enrichCompany(input: {
   let research: SiteResearch | null = null;
   let html = "";
   let reachable = false;
+  /**
+   * The site answered, but refused us.
+   *
+   * Cloudflare, Akamai and similar return 403, 429 or 503 to anything that is
+   * not a browser. That is a live, healthy website defending itself, and
+   * calling it broken is a false finding we would put in front of a client:
+   * upwork.com answers 403 to every automated request and was being listed as
+   * a broken website.
+   */
+  let blocked = false;
   const searchResolved = !input.website;
   if (website) {
     try {
@@ -602,8 +625,11 @@ export async function enrichCompany(input: {
       reachable = true;
       sources.push(...research.sources);
       domain = domain || research.domain;
-    } catch {
+    } catch (error) {
       reachable = false;
+      // A refusal carries a status code; a dead site does not answer at all.
+      const message = error instanceof Error ? error.message : "";
+      blocked = /\b(401|403|405|406|409|418|429|451|503)\b/.test(message);
     }
     if (reachable) {
       try {
@@ -647,11 +673,16 @@ export async function enrichCompany(input: {
   const websiteAssessment = website && reachable
     ? assessWebsite(html, research)
     : {
-        status: (website ? "broken" : "missing") as WebsiteStatus,
-        score: website ? 15 : 0,
+        // A site that turned us away is recorded as unknown, not broken. We
+        // learned nothing about it, which is different from finding it dead,
+        // and only one of those is safe to tell a client.
+        status: (website ? (blocked ? "unknown" : "broken") : "missing") as WebsiteStatus,
+        score: website ? (blocked ? 0 : 15) : 0,
         signals: { ...EMPTY_WEBSITE_SIGNALS },
         findings: [website
-          ? "The website did not return a usable page when checked, so customers may be hitting the same failure."
+          ? (blocked
+            ? "The website refused automated checks, which is normal for a protected site. It was not assessed, and nothing here should be read as a fault."
+            : "The website did not return a usable page when checked, so customers may be hitting the same failure.")
           : "No public website could be found for this company."],
       };
 
@@ -661,7 +692,7 @@ export async function enrichCompany(input: {
     ? await Promise.all([checkDomainVariants(domain), traceDomainContacts(domain)])
     : [[] as DomainVariant[], [] as DnsContact[]];
 
-  const activity = assessActivity({ reachable, html, mentions });
+  const activity = assessActivity({ reachable, blocked, html, mentions });
 
   // A ticker printed on the company's own site is far stronger evidence of a
   // listing than any model guess, so it is read from the markup first.
@@ -731,6 +762,10 @@ export async function enrichCompany(input: {
     }
   }
 
+  // Read for free from the company's own markup and prose before anything is
+  // asked of a model. These are statements of fact, not judgements.
+  const facts = extractFacts({ html, text: research?.text, description: research?.description });
+
   const synthesis = await synthesise({
     companyName: input.company_name,
     website,
@@ -746,6 +781,7 @@ export async function enrichCompany(input: {
     brandFindings: brandConsistency.filter((entry) => entry.status === "differs" || entry.status === "missing").map((entry) => `${entry.area}: ${entry.detail}`),
     domainNotes: variantFinding || domainVariants.map((entry) => `${entry.host} ${entry.note}`).join("; "),
     mailNotes: dnsContacts.map((entry) => entry.detail).join(" "),
+    facts,
   });
 
   // The model may read a title the page markup did not label clearly; it can only
@@ -791,8 +827,12 @@ export async function enrichCompany(input: {
     emails: publicEmails.length,
   });
 
-  const foundedYear = synthesis.founded_year > 1700 && synthesis.founded_year <= new Date().getFullYear() ? synthesis.founded_year : null;
-  const employeeCount = synthesis.employee_count > 0 && synthesis.employee_count < 5_000_000 ? synthesis.employee_count : null;
+  // A figure the company published about itself beats a figure a model
+  // inferred, so the freely read fact wins wherever there is one.
+  const modelFoundedYear = synthesis.founded_year > 1700 && synthesis.founded_year <= new Date().getFullYear() ? synthesis.founded_year : null;
+  const foundedYear = facts.founded_year ?? modelFoundedYear;
+  const modelEmployeeCount = synthesis.employee_count > 0 && synthesis.employee_count < 5_000_000 ? synthesis.employee_count : null;
+  const employeeCount = facts.employee_count ?? modelEmployeeCount;
   // The head office country leads, then every other country the evidence named.
   const countries = Array.from(new Set([
     normalizeCountry(synthesis.country || input.country),
@@ -803,14 +843,21 @@ export async function enrichCompany(input: {
   // Search-backed competitors lead. Competitors identified from what the
   // company does fill the rest, so a scope is not left empty just because no
   // search result happened to list them.
-  const knowledge = await competitorsFromKnowledge({
-    companyName: input.company_name,
-    website,
-    country: normalizeCountry(synthesis.country || input.country) || "",
-    industry: synthesis.industry || input.industry || "",
-    brief: synthesis.brief || "",
-    services: [research?.title || "", research?.description || ""].filter(Boolean),
-  });
+  //
+  // That second call used to run for every company and then have its answer
+  // thrown away whenever the synthesis had already named competitors, so it is
+  // now made only when the free evidence genuinely came up short.
+  const competitorsAlreadyNamed = synthesis.competitors_local.length + synthesis.competitors_global.length;
+  const knowledge = shouldAskModelForCompetitors(competitorsAlreadyNamed)
+    ? await competitorsFromKnowledge({
+      companyName: input.company_name,
+      website,
+      country: normalizeCountry(synthesis.country || input.country) || "",
+      industry: synthesis.industry || input.industry || "",
+      brief: synthesis.brief || "",
+      services: [research?.title || "", research?.description || ""].filter(Boolean),
+    })
+    : { local: [], global: [] };
   // Raw search hits are only a last resort: with no AI reading of the evidence
   // they match on words, not markets (an advanced-materials maker was handed
   // Vietnamese medical suppliers), and they carry no country to sort by.
@@ -833,9 +880,9 @@ export async function enrichCompany(input: {
     domain: domain ? normalizeDomain(domain) : null,
     website: website || null,
     country: synthesis.country || input.country || null,
-    city: synthesis.city || null,
+    city: facts.city || synthesis.city || null,
     industry: synthesis.industry || input.industry || null,
-    employee_range: synthesis.employee_range || null,
+    employee_range: (employeeCount ? bandForCount(employeeCount) : null) || synthesis.employee_range || null,
     employee_count: employeeCount,
     size_band: sizeBandFor(employeeCount),
     is_public: listing.is_public ? true : null,
