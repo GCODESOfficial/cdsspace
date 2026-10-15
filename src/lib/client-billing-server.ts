@@ -41,3 +41,28 @@ export async function resolveClientBillingCurrency(
 export function clientCurrencyOrDefault(value: unknown): ClientBillingCurrency {
   return normalizeClientBillingCurrency(value) || "USD";
 }
+
+/**
+ * The currency a document is actually raised in.
+ *
+ * A client account's own billing currency is the right default, but it must
+ * not overrule a currency a person deliberately picked: an invoice saved in
+ * dollars was being rewritten to the client's naira default while keeping the
+ * dollar figures, so a 12,500 dollar invoice became a 12,500 naira one and
+ * undercharged by the exchange rate.
+ *
+ * So an explicit, valid choice wins. The client's stored currency is consulted
+ * only when no choice was made, and the supplied fallback only when neither
+ * exists.
+ */
+export async function resolveDocumentCurrency(
+  db: ProfileCurrencyQuery,
+  email: unknown,
+  chosen: unknown,
+  allowed: readonly string[],
+  fallback: string,
+): Promise<string> {
+  const requested = typeof chosen === "string" ? chosen.trim().toUpperCase() : "";
+  if (requested && allowed.includes(requested)) return requested;
+  return resolveClientBillingCurrency(db, email, fallback);
+}

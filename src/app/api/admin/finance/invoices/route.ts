@@ -4,7 +4,7 @@ import { CURRENCIES, formatMoney, generateInvoiceNumber, randomToken } from "@/l
 import { isMissingInvoiceExtensionColumn, stripInvoiceExtensionFields } from "@/lib/finance/invoice-schema-fallback";
 import { logActivity } from "@/lib/activity-log";
 import { recordResourceVersion } from "@/lib/admin-versioning";
-import { resolveClientBillingCurrency } from "@/lib/client-billing-server";
+import { resolveDocumentCurrency } from "@/lib/client-billing-server";
 import { INVOICE_VALID_DAYS } from "@/lib/finance/invoice-expiry";
 
 export async function GET(req: NextRequest) {
@@ -59,10 +59,9 @@ export async function POST(req: NextRequest) {
   ).toISOString();
 
   const sb = financeDb();
-  const requestedCurrencyCode = CURRENCIES.includes(String(requestedCurrency).toUpperCase() as (typeof CURRENCIES)[number])
-    ? String(requestedCurrency).toUpperCase()
-    : "NGN";
-  const currency = await resolveClientBillingCurrency(sb, client_email, requestedCurrencyCode);
+  // The currency chosen on the invoice wins. A registered client's own billing
+  // currency is only the default for a contact who was not given one.
+  const currency = await resolveDocumentCurrency(sb, client_email, requestedCurrency, CURRENCIES, "NGN");
   const insertPayload = {
     invoice_number, project_id, milestone_id, client_name,
     client_email: client_email || null, client_address: client_address || null,

@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { financeDb, requireFinanceAdminAsync } from "@/lib/finance/api-auth";
 import { logActivity } from "@/lib/activity-log";
 import { recordResourceVersion } from "@/lib/admin-versioning";
-import { resolveClientBillingCurrency } from "@/lib/client-billing-server";
+import { resolveDocumentCurrency } from "@/lib/client-billing-server";
 import { CURRENCIES } from "@/lib/finance/types";
 
 async function getQuotationSnapshot(sb: any, id: string) {
@@ -98,10 +98,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const requestedCurrency = CURRENCIES.includes(String(body.currency || before.quotation.currency).toUpperCase() as (typeof CURRENCIES)[number])
       ? String(body.currency || before.quotation.currency).toUpperCase()
       : String(before.quotation.currency || "NGN");
-    patch.currency = await resolveClientBillingCurrency(
+    patch.currency = await resolveDocumentCurrency(
       sb,
       body.client_email ?? before.quotation.client_email,
       requestedCurrency,
+      CURRENCIES,
+      String(before.quotation.currency || "NGN"),
     );
   }
 

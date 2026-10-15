@@ -4,7 +4,7 @@ import { financeDb, requireFinanceAdminAsync } from "@/lib/finance/api-auth";
 import { isMissingInvoiceExtensionColumn, stripInvoiceExtensionFields } from "@/lib/finance/invoice-schema-fallback";
 import { logActivity } from "@/lib/activity-log";
 import { recordResourceVersion } from "@/lib/admin-versioning";
-import { resolveClientBillingCurrency } from "@/lib/client-billing-server";
+import { resolveDocumentCurrency } from "@/lib/client-billing-server";
 import { CURRENCIES, formatMoney } from "@/lib/finance/types";
 import { emailInvoiceReceipt } from "@/lib/finance/receipt-server";
 import { deliverInvoicePaymentConfirmation } from "@/lib/finance/payment-confirmation";
@@ -189,10 +189,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const requestedCurrency = CURRENCIES.includes(String(body.currency || before.invoice.currency).toUpperCase() as (typeof CURRENCIES)[number])
       ? String(body.currency || before.invoice.currency).toUpperCase()
       : String(before.invoice.currency || "NGN");
-    patch.currency = await resolveClientBillingCurrency(
+    patch.currency = await resolveDocumentCurrency(
       sb,
       body.client_email ?? before.invoice.client_email,
       requestedCurrency,
+      CURRENCIES,
+      String(before.invoice.currency || "NGN"),
     );
     if (Number(before.invoice.amount_paid || 0) > 0 && String(patch.currency) !== String(before.invoice.currency)) {
       return NextResponse.json({ error: "The invoice currency cannot change after a payment has been recorded." }, { status: 409 });

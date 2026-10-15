@@ -14,9 +14,19 @@ const PAYSTACK_API = "https://api.paystack.co";
  * Client billing currencies Paystack can charge. Every Paystack checkout
  * (card setup, invoices, subscriptions) charges in the client's or invoice's
  * own currency; any other currency gets no Paystack option at all.
- * Add "USD" once Paystack approves international payments for the account.
+ *
+ * Dollar invoices now offer Paystack beside the dollar bank account. Whether a
+ * dollar charge succeeds depends on international payments being approved on
+ * the Paystack account itself, which cannot be read from here, so the list is
+ * overridable: setting PAYSTACK_CURRENCIES to "NGN" withdraws the dollar
+ * option immediately without a deploy if Paystack declines it.
  */
-export const PAYSTACK_CURRENCIES: ReadonlySet<string> = new Set(["NGN"]);
+export const PAYSTACK_CURRENCIES: ReadonlySet<string> = new Set(
+  (process.env.PAYSTACK_CURRENCIES || "NGN,USD")
+    .split(",")
+    .map((code) => code.trim().toUpperCase())
+    .filter(Boolean),
+);
 
 /** Card verification charge per currency, in minor units (NGN 50, USD 2). */
 const CARD_SETUP_AMOUNTS: Record<string, number> = {

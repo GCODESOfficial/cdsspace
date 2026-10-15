@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { callerSeesClientIdentity, financeDb, requireFinanceAdminAsync } from "@/lib/finance/api-auth";
 import { maskClientRows } from "@/lib/client-identity";
 import { ensureProjectChannel } from "@/lib/team-chat-channels";
-import { resolveClientBillingCurrency } from "@/lib/client-billing-server";
+import { resolveDocumentCurrency } from "@/lib/client-billing-server";
 import { CURRENCIES } from "@/lib/finance/types";
 
 export async function GET(req: NextRequest) {
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Project end date cannot be before the start date." }, { status: 400 });
   }
   const sb = financeDb();
-  const currency = await resolveClientBillingCurrency(sb, clientEmail, requestedCurrency);
+  const currency = await resolveDocumentCurrency(sb, clientEmail, requestedCurrency, CURRENCIES, "NGN");
   const { data, error } = await sb
     .from("finance_projects")
     .insert({ name, client, client_email: clientEmail || null, currency, duration_start: start, duration_end: end, notes: (typeof notes === "string" && notes.trim()) || null })

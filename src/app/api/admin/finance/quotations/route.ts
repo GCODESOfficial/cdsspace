@@ -4,7 +4,7 @@ import { financeDb, requireFinanceAdminAsync } from "@/lib/finance/api-auth";
 import { CURRENCIES, generateQuotationNumber, randomToken, DEFAULT_QUOTATION_ESTIMATE_NOTE } from "@/lib/finance/types";
 import { logActivity } from "@/lib/activity-log";
 import { recordResourceVersion } from "@/lib/admin-versioning";
-import { resolveClientBillingCurrency } from "@/lib/client-billing-server";
+import { resolveDocumentCurrency } from "@/lib/client-billing-server";
 
 function cleanSamples(samples: unknown[]) {
   return samples
@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
   const requestedCurrencyCode = CURRENCIES.includes(String(requestedCurrency).toUpperCase() as (typeof CURRENCIES)[number])
     ? String(requestedCurrency).toUpperCase()
     : "NGN";
-  const currency = await resolveClientBillingCurrency(sb, client_email, requestedCurrencyCode);
+  const currency = await resolveDocumentCurrency(sb, client_email, requestedCurrencyCode, CURRENCIES, "NGN");
 
   const insertPayload = {
     quotation_number,
