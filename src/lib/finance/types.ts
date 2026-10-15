@@ -276,14 +276,26 @@ export const QUOTATION_DELIVERY_PERIODS = [
 // Legacy Nigerian account data. New invoices receive currency-matched account
 // records from Sales settings; this remains a safe NGN fallback while older
 // deployments are upgraded.
+//
+// Kuda was retired in favour of Zenith. It is kept here, commented out rather
+// than deleted, because invoices already sent name it and a receipt reconciled
+// against that account has to stay explicable.
+//   {
+//     bank: "Kuda Bank",
+//     account_name: "CDS Space Branding Agency Ltd",
+//     account_number: "3002258183",
+//     color: "#40196D", // kuda purple
+//     initial: "K",
+//     logo: "/kuda.png",
+//   },
 export const CDS_BANK_ACCOUNTS = [
   {
-    bank: "Kuda Bank",
+    bank: "Zenith Bank",
     account_name: "CDS Space Branding Agency Ltd",
-    account_number: "3002258183",
-    color: "#40196D", // kuda purple
-    initial: "K",
-    logo: "/kuda.png",
+    account_number: "1312897650",
+    color: "#E31B23", // zenith red
+    initial: "Z",
+    logo: "/zenith.png",
   },
   {
     bank: "Wema Bank",
