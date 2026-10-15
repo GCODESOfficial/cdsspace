@@ -25,7 +25,8 @@
     "start": "next start",
     "lint": "eslint .",
     "populate-prospects": "npx --yes esbuild@0.24.0 scripts/populate-prospects.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/populate-prospects.cjs --alias:@=./src --alias:server-only=./scripts/server-only-stub.js --external:pg --log-level=warning && node -r dotenv/config node_modules/.cache/populate-prospects.cjs",
-    "import-prospect-emails": "npx --yes esbuild@0.24.0 scripts/import-prospect-emails.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/import-prospect-emails.cjs --alias:@=./src --alias:server-only=./scripts/server-only-stub.js --external:pg --log-level=warning && node -r dotenv/config node_modules/.cache/import-prospect-emails.cjs"
+    "import-prospect-emails": "npx --yes esbuild@0.24.0 scripts/import-prospect-emails.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/import-prospect-emails.cjs --alias:@=./src --alias:server-only=./scripts/server-only-stub.js --external:pg --log-level=warning && node -r dotenv/config node_modules/.cache/import-prospect-emails.cjs",
+    "research-prospect-batch": "npx --yes esbuild@0.24.0 scripts/research-prospect-batch.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/research-prospect-batch.cjs --alias:@=./src --alias:server-only=./scripts/server-only-stub.js --external:pg --external:sharp --external:unpdf --external:@napi-rs/canvas --external:pdfjs-dist --log-level=warning && node -r dotenv/config node_modules/.cache/research-prospect-batch.cjs"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
