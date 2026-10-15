@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { appAlert, appConfirm, appPrompt } from "@/lib/app-notify";
 import { validateChatUpload } from "@/lib/chat-upload-limits";
 import { buildCMeetPath } from "@/lib/cmeet-links";
@@ -46,6 +47,7 @@ import {
 } from "lucide-react";
 import { Linkified, LinkPreview, firstUrl } from "@/components/chat/message-links";
 import { useAdminSession } from "@/hooks/use-admin-session";
+import { ClientGroupRow, ManageClientGroupDialog, clientGroupsRequest, groupChatHref, type AdminClientGroup } from "@/components/chat/AdminClientGroups";
 import { ChatSidebarPreview } from "@/components/chat/chat-sidebar-preview";
 import { PlatformMediaViewer } from "@/components/media/PlatformMediaViewer";
 import { ChatAttachmentCard, ChatAttachmentDownload } from "@/components/chat/ChatAttachment";
@@ -243,6 +245,7 @@ function clientBirthdaySummary(value: string | null | undefined) {
 export function AdminChatPanel() {
   const { session: adminSession } = useAdminSession();
   const isSuperAdmin = adminSession?.role === "super_admin";
+  const router = useRouter();
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -267,6 +270,11 @@ export function AdminChatPanel() {
   // The call buttons ask how to meet before anything is created.
   const [meetingPrompt, setMeetingPrompt] = useState<"voice" | "video" | null>(null);
   const [showClientPicker, setShowClientPicker] = useState(false);
+  // Super admin only: client groups, the list tabs, and what the picker is for.
+  const [listTab, setListTab] = useState<"all" | "chat" | "groups">("all");
+  const [clientGroups, setClientGroups] = useState<AdminClientGroup[]>([]);
+  const [managingGroupId, setManagingGroupId] = useState<string | null>(null);
+  const [pickerAddToGroup, setPickerAddToGroup] = useState<string | null>(null);
   const [clientPickerLoading, setClientPickerLoading] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
   const [platformClients, setPlatformClients] = useState<PlatformClientLite[]>([]);
@@ -492,6 +500,38 @@ export function AdminChatPanel() {
     await navigator.clipboard.writeText(responseAdvice.suggestedReply);
     setResponseAdviceCopied(true);
     window.setTimeout(() => setResponseAdviceCopied(false), 1600);
+  };
+
+  const loadClientGroups = useCallback(async () => {
+    if (!isSuperAdmin) return;
+    try {
+      const payload = await clientGroupsRequest("GET");
+      setClientGroups(payload.groups || []);
+    } catch { /* groups are an extra; the client list still works */ }
+  }, [isSuperAdmin]);
+
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    void loadClientGroups();
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void loadClientGroups(); }, 15000);
+    return () => window.clearInterval(timer);
+  }, [isSuperAdmin, loadClientGroups]);
+
+  const createClientGroup = async (name: string, clientIds: string[]) => {
+    const payload = await clientGroupsRequest("POST", { name, clientIds });
+    setClientGroups(payload.groups || []);
+    setShowClientPicker(false);
+    setClientSearch("");
+    setListTab("groups");
+    if (payload.id) router.push(groupChatHref(payload.id));
+  };
+
+  const addClientsToGroup = async (groupId: string, clientIds: string[]) => {
+    const payload = await clientGroupsRequest("PATCH", { id: groupId, addClientIds: clientIds });
+    setClientGroups(payload.groups || []);
+    setShowClientPicker(false);
+    setPickerAddToGroup(null);
+    setClientSearch("");
   };
 
   const openClientPicker = async () => {
@@ -802,6 +842,18 @@ export function AdminChatPanel() {
     }
   };
 
+  /** Sends a batch of attachments in the order they were chosen. */
+  const uploadDocuments = async (files: File[]) => {
+    for (const file of files) {
+      // One failure stops the batch rather than carrying on silently: the
+      // sender is told which file failed by uploadDocument's own alert.
+      // eslint-disable-next-line no-await-in-loop
+      // Never staged for a caption: staging is for a pasted photo, and a
+      // chosen batch is meant to send.
+      await uploadDocument(file, false);
+    }
+  };
+
   const handlePhotoPaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
     if (!selectedRoom?.startsWith("client_") || uploading || isSending) return;
     const photos = Array.from(event.clipboardData.items)
@@ -1059,77 +1111,22 @@ export function AdminChatPanel() {
     rooms.filter((r) => Boolean(r.archivedAt) === showArchived),
     (r) => `room:${r.roomId}`,
   );
-  const selectedClient = selectedRoomData?.client || null;
-  const selectedClientBirthday = clientBirthdaySummary(selectedClient?.birthday);
-  const selectedClientName = selectedRoomData ? getClientName(selectedRoomData) : "Client";
-  const selectedClientBrand = selectedClient?.brand_name || selectedClientName;
-  const totalUnreadCount = rooms.reduce((total, room) => total + Math.max(0, room.unreadCount || 0), 0);
-
-  return (
-    <div data-chat-shell className="flex h-full overflow-hidden rounded-xl border border-[#2a3578]">
-      {/* Sidebar - Room List */}
-      <div
-        className={`flex w-full shrink-0 flex-col border-e border-[#2a3578] bg-[#1a2255] md:w-80 lg:w-96 ${
-          mobileShowThread ? "hidden md:flex" : "flex"
-        }`}
-      >
-        {/* Sidebar Header */}
-        <div className="px-5 py-4 border-b border-[#2a3578] shrink-0">
-          <div className="flex items-center gap-2">
-            <MessageSquare className="w-5 h-5 text-[#5BA8FF]" />
-            <h2 className="text-white font-semibold text-lg">Conversations</h2>
-            {totalUnreadCount > 0 && (
-              <span className="ms-auto grid h-6 min-w-6 place-items-center rounded-full bg-[#5BA8FF] px-1.5 text-[10px] font-bold leading-none text-white">
-                {totalUnreadCount > 99 ? "99+" : totalUnreadCount}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => void openClientPicker()}
-              className={`${totalUnreadCount > 0 ? "" : "ms-auto"} grid h-9 w-9 place-items-center rounded-xl bg-[#0A4FE8] text-white transition hover:bg-[#0B45C7]`}
-              title="Start a chat with a client"
-              aria-label="Start a chat with a client"
-            >
-              <MessageSquarePlus className="h-4 w-4" />
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => void openWelcomeEditor()}
-            className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-[#344185] bg-[#222D6B] px-3 text-[11px] font-semibold text-[#B9D9FF] transition hover:border-[#5BA8FF] hover:text-white"
-          >
-            <PenLine className="h-3.5 w-3.5" />
-            Edit welcome msg
-          </button>
-          {isSuperAdmin && (archivedCount > 0 || showArchived) ? (
-            <button
-              type="button"
-              onClick={() => setShowArchived((value) => !value)}
-              aria-pressed={showArchived}
-              className={`mt-2 inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border px-3 text-[11px] font-semibold transition ${
-                showArchived
-                  ? "border-[#5BA8FF] bg-[#0A4FE8] text-white"
-                  : "border-[#344185] bg-[#222D6B] text-[#B9D9FF] hover:border-[#5BA8FF] hover:text-white"
-              }`}
-            >
-              <Archive className="h-3.5 w-3.5" />
-              {showArchived ? "Back to conversations" : `Archived (${archivedCount})`}
-            </button>
-          ) : null}
-        </div>
-
-        {/* Room List */}
-        <div className="flex-1 overflow-y-auto">
-          {isLoadingRooms ? (
-            <div className="p-5 text-center text-gray-400 text-sm">
-              Loading conversations...
-            </div>
-          ) : listedRooms.length === 0 ? (
-            <div className="p-5 text-center text-gray-400 text-sm">
-              {showArchived ? "No archived conversations" : "No conversations yet"}
-            </div>
-          ) : (
-            listedRooms.map((room) => (
+  // The tabs are the super admin's: other admins only ever see client chats.
+  const visibleTab = isSuperAdmin && !showArchived ? listTab : "chat";
+  type ListItem = { type: "room"; room: ChatRoom } | { type: "group"; group: AdminClientGroup };
+  const listedItems: ListItem[] = (() => {
+    const roomItems: ListItem[] = listedRooms.map((room) => ({ type: "room", room }));
+    const groupItems: ListItem[] = clientGroups.map((group) => ({ type: "group", group }));
+    if (visibleTab === "chat") return roomItems;
+    if (visibleTab === "groups") return groupItems;
+    // All: pinned chats stay on top, then chats and groups by latest activity.
+    const at = (item: ListItem) => new Date((item.type === "room" ? item.room.lastMessageAt : item.group.lastMessageAt) || 0).getTime();
+    const pinned = roomItems.filter((item) => item.type === "room" && chatPins.isPinned(`room:${item.room.roomId}`));
+    const rest = [...roomItems.filter((item) => !pinned.includes(item)), ...groupItems].sort((a, b) => at(b) - at(a));
+    return [...pinned, ...rest];
+  })();
+  const managingGroup = clientGroups.find((group) => group.id === managingGroupId) || null;
+  const renderRoom = (room: ChatRoom) => (
               <button
                 key={room.roomId}
                 onClick={() => handleSelectRoom(room.roomId)}
@@ -1186,7 +1183,96 @@ export function AdminChatPanel() {
                   </div>
                 </div>
               </button>
-            ))
+  );
+  const selectedClient = selectedRoomData?.client || null;
+  const selectedClientBirthday = clientBirthdaySummary(selectedClient?.birthday);
+  const selectedClientName = selectedRoomData ? getClientName(selectedRoomData) : "Client";
+  const selectedClientBrand = selectedClient?.brand_name || selectedClientName;
+  const totalUnreadCount = rooms.reduce((total, room) => total + Math.max(0, room.unreadCount || 0), 0);
+
+  return (
+    <div data-chat-shell data-surface="dark" className="flex h-full overflow-hidden rounded-xl border border-[#2a3578]">
+      {/* Sidebar - Room List */}
+      <div
+        className={`flex w-full shrink-0 flex-col border-e border-[#2a3578] bg-[#1a2255] md:w-80 lg:w-96 ${
+          mobileShowThread ? "hidden md:flex" : "flex"
+        }`}
+      >
+        {/* Sidebar Header */}
+        <div className="px-5 py-4 border-b border-[#2a3578] shrink-0">
+          <div className="flex items-center gap-2">
+            <MessageSquare className="w-5 h-5 text-[#5BA8FF]" />
+            <h2 className="text-white font-semibold text-lg">Conversations</h2>
+            {totalUnreadCount > 0 && (
+              <span className="ms-auto grid h-6 min-w-6 place-items-center rounded-full bg-[#5BA8FF] px-1.5 text-[10px] font-bold leading-none text-white">
+                {totalUnreadCount > 99 ? "99+" : totalUnreadCount}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => void openClientPicker()}
+              className={`${totalUnreadCount > 0 ? "" : "ms-auto"} grid h-9 w-9 place-items-center rounded-xl bg-[#0A4FE8] text-white transition hover:bg-[#0B45C7]`}
+              title="Start a chat with a client"
+              aria-label="Start a chat with a client"
+            >
+              <MessageSquarePlus className="h-4 w-4" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => void openWelcomeEditor()}
+            className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-[#344185] bg-[#222D6B] px-3 text-[11px] font-semibold text-[#B9D9FF] transition hover:border-[#5BA8FF] hover:text-white"
+          >
+            <PenLine className="h-3.5 w-3.5" />
+            Edit welcome msg
+          </button>
+          {isSuperAdmin && (archivedCount > 0 || showArchived) ? (
+            <button
+              type="button"
+              onClick={() => setShowArchived((value) => !value)}
+              aria-pressed={showArchived}
+              className={`mt-2 inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border px-3 text-[11px] font-semibold transition ${
+                showArchived
+                  ? "border-[#5BA8FF] bg-[#0A4FE8] text-white"
+                  : "border-[#344185] bg-[#222D6B] text-[#B9D9FF] hover:border-[#5BA8FF] hover:text-white"
+              }`}
+            >
+              <Archive className="h-3.5 w-3.5" />
+              {showArchived ? "Back to conversations" : `Archived (${archivedCount})`}
+            </button>
+          ) : null}
+          {isSuperAdmin && !showArchived && (
+            <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl bg-[#111a4a] p-1" role="tablist" aria-label="Conversation type">
+              {([["all", "All"], ["chat", "Chat"], ["groups", "Groups"]] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={listTab === key}
+                  onClick={() => setListTab(key)}
+                  className={`h-8 rounded-lg text-[11.5px] font-semibold transition ${listTab === key ? "bg-[#0A4FE8] text-white" : "text-[#9fb4e8] hover:text-white"}`}
+                >
+                  {label}{key === "groups" && clientGroups.length > 0 ? ` (${clientGroups.length})` : ""}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Room List */}
+        <div className="flex-1 overflow-y-auto">
+          {isLoadingRooms ? (
+            <div className="p-5 text-center text-gray-400 text-sm">
+              Loading conversations...
+            </div>
+          ) : listedItems.length === 0 ? (
+            <div className="p-5 text-center text-gray-400 text-sm">
+              {showArchived ? "No archived conversations" : visibleTab === "groups" ? "No groups yet. Use the new chat button to create one." : "No conversations yet"}
+            </div>
+          ) : (
+            listedItems.map((item) => item.type === "group"
+              ? <ClientGroupRow key={`group:${item.group.id}`} group={item.group} timeLabel={item.group.lastMessageAt ? formatRoomTime(item.group.lastMessageAt) : ""} onManage={() => setManagingGroupId(item.group.id)} />
+              : renderRoom(item.room))
           )}
         </div>
       </div>
@@ -1649,11 +1735,15 @@ export function AdminChatPanel() {
                 <input
                   ref={fileInputRef}
                   type="file"
+                  multiple
                   className="hidden"
                   accept="image/*,video/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv"
                   onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (file) void uploadDocument(file);
+                    // Several at once, sent one after another so the order the
+                    // sender picked is the order the client receives.
+                    const files = Array.from(event.target.files || []);
+                    event.target.value = "";
+                    if (files.length) void uploadDocuments(files);
                   }}
                 />
                 {selectedRoom.startsWith("client_") && (
@@ -1729,7 +1819,19 @@ export function AdminChatPanel() {
           search={clientSearch}
           onSearch={setClientSearch}
           onChoose={beginClientConversation}
-          onClose={() => { setShowClientPicker(false); setClientSearch(""); }}
+          canCreateGroup={isSuperAdmin}
+          addToGroup={pickerAddToGroup ? clientGroups.find((group) => group.id === pickerAddToGroup) || null : null}
+          onCreateGroup={createClientGroup}
+          onAddToGroup={addClientsToGroup}
+          onClose={() => { setShowClientPicker(false); setPickerAddToGroup(null); setClientSearch(""); }}
+        />
+      )}
+      {managingGroup && (
+        <ManageClientGroupDialog
+          group={managingGroup}
+          onClose={() => setManagingGroupId(null)}
+          onChanged={setClientGroups}
+          onAddClients={() => { setPickerAddToGroup(managingGroup.id); setManagingGroupId(null); void openClientPicker(); }}
         />
       )}
       {showWelcomeEditor && (
@@ -1794,7 +1896,7 @@ function WelcomeMessageEditor({
   const valid = message.trim().length >= 50 && message.length <= 12_000;
 
   return (
-    <div className="fixed inset-0 z-[115] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="layer-modal-top fixed inset-0 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-[#2A3578] bg-[#0F1740] text-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center gap-3 border-b border-[#2A3578] px-5 py-4 sm:px-6">
           <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#0A4FE8]"><PenLine className="h-4 w-4" /></div>
@@ -1871,6 +1973,10 @@ function ClientConversationPicker({
   onSearch,
   onChoose,
   onClose,
+  canCreateGroup = false,
+  addToGroup = null,
+  onCreateGroup,
+  onAddToGroup,
 }: {
   clients: PlatformClientLite[];
   loading: boolean;
@@ -1878,23 +1984,69 @@ function ClientConversationPicker({
   onSearch: (value: string) => void;
   onChoose: (client: PlatformClientLite) => void;
   onClose: () => void;
+  /** Super admin only: pick several clients and make a group of them. */
+  canCreateGroup?: boolean;
+  /** Set when adding clients to an existing group. */
+  addToGroup?: AdminClientGroup | null;
+  onCreateGroup?: (name: string, clientIds: string[]) => Promise<void>;
+  onAddToGroup?: (groupId: string, clientIds: string[]) => Promise<void>;
 }) {
+  const [mode, setMode] = useState<"chat" | "group">(addToGroup ? "group" : "chat");
+  const [groupName, setGroupName] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const alreadyIn = new Set((addToGroup?.clients || []).map((client) => client.id));
   const query = search.trim().toLowerCase();
-  const filtered = clients.filter((client) => !query || [client.name, client.brand_name, client.email]
-    .some((value) => value?.toLowerCase().includes(query)));
+  const filtered = clients.filter((client) => !alreadyIn.has(client.platform_user_id) && (!query || [client.name, client.brand_name, client.email]
+    .some((value) => value?.toLowerCase().includes(query))));
+  const grouping = mode === "group";
+  const toggle = (id: string) => setPicked((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]);
+  const submitGroup = async () => {
+    if (!picked.length) return;
+    // The name is asked for here rather than above the list: a second box over
+    // the search read as a second search bar, and the name is only needed once
+    // the members are actually chosen.
+    let name = groupName.trim();
+    if (!addToGroup) {
+      const answer = await appPrompt({
+        title: "Name this group",
+        message: `${picked.length} ${picked.length === 1 ? "client" : "clients"} selected.`,
+        placeholder: "For example Founders circle",
+        defaultValue: name,
+        confirmLabel: "Create group",
+      });
+      if (answer === null) return;
+      name = answer.trim();
+      if (!name) return void appAlert("Give the group a name so the clients in it know what it is.");
+      setGroupName(name);
+    }
+    setSaving(true);
+    try {
+      if (addToGroup) await onAddToGroup?.(addToGroup.id, picked);
+      else await onCreateGroup?.(name, picked);
+    } catch (issue) {
+      await appAlert(issue instanceof Error ? issue.message : "The group could not be saved.");
+    } finally { setSaving(false); }
+  };
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="layer-modal-top fixed inset-0 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="flex max-h-[78vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-[#2a3578] bg-[#0F1740] text-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center gap-3 border-b border-[#2a3578] px-5 py-4">
           <div className="grid h-10 w-10 place-items-center rounded-2xl bg-[#0A4FE8]"><MessageSquarePlus className="h-4 w-4" /></div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-[15px] font-bold">Start Chat/Meet</h3>
-            <p className="text-[11px] text-white/50">Choose any client with a CDS Space account.</p>
+            <h3 className="text-[15px] font-bold">{addToGroup ? `Add clients to ${addToGroup.name}` : grouping ? "New client group" : "Start Chat/Meet"}</h3>
+            <p className="text-[11px] text-white/50">{grouping ? "Tick the clients to put in the group." : "Choose any client with a CDS Space account."}</p>
           </div>
           <button type="button" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-xl text-white/60 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
         </div>
-        <div className="border-b border-[#2a3578] p-4">
+        <div className="space-y-3 border-b border-[#2a3578] p-4">
+          {canCreateGroup && !addToGroup && (
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#1A2255] p-1" role="tablist" aria-label="Chat or group">
+              <button type="button" role="tab" aria-selected={!grouping} onClick={() => setMode("chat")} className={`h-8 rounded-lg text-[12px] font-semibold ${!grouping ? "bg-[#0A4FE8] text-white" : "text-white/60 hover:text-white"}`}>Chat with a client</button>
+              <button type="button" role="tab" aria-selected={grouping} onClick={() => setMode("group")} className={`h-8 rounded-lg text-[12px] font-semibold ${grouping ? "bg-[#0A4FE8] text-white" : "text-white/60 hover:text-white"}`}>New group</button>
+            </div>
+          )}
           <label className="relative block">
             <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35" />
             <input
@@ -1915,8 +2067,9 @@ function ClientConversationPicker({
             <button
               key={client.platform_user_id}
               type="button"
-              onClick={() => onChoose(client)}
-              className="mb-2 flex w-full items-center gap-3 rounded-2xl border border-transparent px-3 py-3 text-start transition hover:border-[#2a3578] hover:bg-[#1A2255]"
+              onClick={() => (grouping ? toggle(client.platform_user_id) : onChoose(client))}
+              aria-pressed={grouping ? picked.includes(client.platform_user_id) : undefined}
+              className={`mb-2 flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-start transition hover:border-[#2a3578] hover:bg-[#1A2255] ${grouping && picked.includes(client.platform_user_id) ? "border-[#5BA8FF] bg-[#1A2255]" : "border-transparent"}`}
             >
               <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#233071] text-[11px] font-bold uppercase text-[#75B5FF]">
                 {client.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}
@@ -1925,10 +2078,25 @@ function ClientConversationPicker({
                 <p className="truncate text-[13px] font-bold">{client.name}</p>
                 <p className="truncate text-[11px] text-white/45">{client.email || client.brand_name || "CDS Space client"}</p>
               </div>
-              <MessageSquare className="h-4 w-4 text-[#5BA8FF]" />
+              {grouping
+                ? <span className={`grid h-5 w-5 place-items-center rounded-md border ${picked.includes(client.platform_user_id) ? "border-[#5BA8FF] bg-[#0A4FE8] text-white" : "border-white/30"}`}>{picked.includes(client.platform_user_id) && <Check className="h-3.5 w-3.5" />}</span>
+                : <MessageSquare className="h-4 w-4 text-[#5BA8FF]" />}
             </button>
           ))}
         </div>
+        {grouping && (
+          <div className="flex items-center justify-between gap-3 border-t border-[#2a3578] px-5 py-4">
+            <p className="text-[12px] text-white/55">{picked.length} {picked.length === 1 ? "client" : "clients"} selected</p>
+            <button
+              type="button"
+              onClick={() => void submitGroup()}
+              disabled={saving || !picked.length}
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 text-[12.5px] font-semibold text-white disabled:opacity-40"
+            >
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />} {addToGroup ? "Add to group" : "Create group"}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -2077,7 +2245,7 @@ function ClientMsgForwardDialog({
     .some((value) => value?.toLowerCase().includes(search.toLowerCase())));
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
+    <div className="layer-modal-top fixed inset-0 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
       <div className="bg-white rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
           <div>

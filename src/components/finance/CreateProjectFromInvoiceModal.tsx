@@ -32,7 +32,7 @@ function seedNotes(inv: InvoiceForProject): string {
   if (inv.scope?.trim()) lines.push(inv.scope.trim());
   const delivery = [inv.delivery_period, inv.delivery_speed].filter(Boolean).join(" · ");
   if (delivery) lines.push(`Delivery: ${delivery}`);
-  if (inv.working_hours) lines.push(`Working hours: ${inv.working_hours}`);
+  if (inv.working_hours) lines.push(`Service hours: ${inv.working_hours}`);
   if (inv.revisions_note) lines.push(`Revisions: ${inv.revisions_note}`);
   if (inv.notes?.trim()) lines.push(inv.notes.trim());
   if (lines.length) lines.push("");

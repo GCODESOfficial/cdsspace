@@ -114,7 +114,9 @@ export default function FinanceHome() {
           invoiceQueueRes,
         ] = await Promise.all([
           supabase.from("finance_projects").select("id, status"),
-          supabase.from("finance_invoices").select("id, total, amount_paid, balance_due, payment_percentage, status, currency, client_name, issue_date, due_date").order("created_at", { ascending: false }),
+          // An archived invoice is out of the books: it must not reach a total,
+          // a chart or an outstanding balance on this page.
+          supabase.from("finance_invoices").select("id, total, amount_paid, balance_due, payment_percentage, status, currency, client_name, issue_date, due_date").is("deleted_at", null).order("created_at", { ascending: false }),
           supabase.from("finance_expenditures").select("id, amount, currency, title, spent_on").order("spent_on", { ascending: false }),
           supabase.from("finance_contractors").select("id"),
           supabase.from("finance_employees").select("id, base_salary, currency").eq("active", true),

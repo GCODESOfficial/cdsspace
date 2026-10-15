@@ -177,16 +177,25 @@ async function loadTaskboard(viewer: TaskboardViewer, requestedBoardId: string |
     : [];
   const [allLists, tasks, members] = await Promise.all([
     glashQuery<any>(
-      `select id, board_id, title, position, created_by_kind, created_by_id
+      // Archived lists come back too, flagged, so the board can offer them
+      // under an "Archived" heading instead of losing them.
+      `select id, board_id, title, position, created_by_kind, created_by_id,
+              archived_at, archived_by
          from public.task_board_lists
         where board_id = $1
-        order by position, created_at`,
+        order by (archived_at is not null), position, created_at`,
       [boardId],
     ),
     glashQuery<any>(
       `select id, board_id, list_id, title, notes, priority, due_at, position,
               completed_at, created_by_kind, created_by_id, created_by_name, created_at, updated_at,
-              completed_by_kind, completed_by_id, completed_by_name
+              completed_by_kind, completed_by_id, completed_by_name,
+              (select d.status
+                 from public.client_deliveries d
+                where d.source_task_id = t.id
+                   or (t.source_type = 'design_request' and d.source_design_request_id = t.source_id)
+                order by (d.source_task_id = t.id) desc nulls last, d.updated_at desc
+                limit 1) as delivery_status
          from public.task_board_tasks t
         where board_id = $1
           and (
@@ -699,6 +708,97 @@ export async function POST(req: NextRequest) {
       }
       await glashQuery("delete from public.task_board_lists where id = $1 and board_id = $2", [listId, boardId]);
       return NextResponse.json({ ok: true });
+    }
+
+    if (action === "archive_list" || action === "restore_list") {
+      const listId = cleanText(body.list_id, 40);
+      const list = await glashMaybeOne<{ created_by_kind: "admin" | "team" | null; created_by_id: string | null; title: string }>(
+        `select created_by_kind, created_by_id, title
+           from public.task_board_lists
+          where id = $1 and board_id = $2
+          limit 1`,
+        [listId, boardId],
+      );
+      if (!list) return NextResponse.json({ ok: false, error: "List not found." }, { status: 404 });
+
+      const canManageList = await canManageBoard(viewer, boardId)
+        || (list.created_by_kind === viewer.kind && list.created_by_id === viewer.id);
+      if (!canManageList) {
+        return NextResponse.json({ ok: false, error: "Only the list creator or board owner can archive this list." }, { status: 403 });
+      }
+
+      const archiving = action === "archive_list";
+      // Archiving keeps the tasks: the point is to put finished work away with
+      // its record intact, not to make somebody empty the list first.
+      await glashQuery(
+        `update public.task_board_lists
+            set archived_at = ${archiving ? "now()" : "null"},
+                archived_by = ${archiving ? "$3" : "null"},
+                updated_at = now()
+          where id = $1 and board_id = $2`,
+        archiving ? [listId, boardId, viewer.name || viewer.id] : [listId, boardId],
+      );
+      return NextResponse.json({ ok: true, archived: archiving, title: list.title });
+    }
+
+    if (action === "merge_lists") {
+      const sourceId = cleanText(body.list_id, 40);
+      const targetId = cleanText(body.target_list_id, 40);
+      if (!sourceId || !targetId || sourceId === targetId) {
+        return NextResponse.json({ ok: false, error: "Choose a different list to merge into." }, { status: 400 });
+      }
+
+      const lists = await glashQuery<{ id: string; title: string; created_by_kind: "admin" | "team" | null; created_by_id: string | null }>(
+        `select id, title, created_by_kind, created_by_id
+           from public.task_board_lists
+          where board_id = $1 and id = any($2::uuid[])`,
+        [boardId, [sourceId, targetId]],
+      );
+      const source = lists.find((entry) => entry.id === sourceId);
+      const target = lists.find((entry) => entry.id === targetId);
+      if (!source || !target) return NextResponse.json({ ok: false, error: "List not found." }, { status: 404 });
+
+      const canManageList = await canManageBoard(viewer, boardId)
+        || (source.created_by_kind === viewer.kind && source.created_by_id === viewer.id);
+      if (!canManageList) {
+        return NextResponse.json({ ok: false, error: "Only the list creator or board owner can merge this list." }, { status: 403 });
+      }
+
+      // The tasks move across and keep everything about themselves: their
+      // assignees, comments and attachments hang off the task, not the list.
+      // They go to the end of the target so the order people already read
+      // there is undisturbed.
+      const moved = await glashQuery<{ id: string }>(
+        // The running order is worked out in a CTE: Postgres does not allow a
+        // window function inside UPDATE ... SET.
+        `with ordered as (
+           select id, row_number() over (order by position, created_at) as rank
+             from public.task_board_tasks
+            where list_id = $1 and board_id = $3
+         ), next_position as (
+           select coalesce(max(position), 0) as top
+             from public.task_board_tasks where list_id = $2 and board_id = $3
+         )
+         update public.task_board_tasks t
+            set list_id = $2,
+                position = (select top from next_position) + ordered.rank,
+                updated_at = now()
+           from ordered
+          where t.id = ordered.id
+          returning t.id`,
+        [sourceId, targetId, boardId],
+      );
+
+      // The emptied list is archived rather than deleted, so a merge made in
+      // error leaves something to look at.
+      await glashQuery(
+        `update public.task_board_lists
+            set archived_at = now(), archived_by = $3, updated_at = now()
+          where id = $1 and board_id = $2`,
+        [sourceId, boardId, viewer.name || viewer.id],
+      );
+
+      return NextResponse.json({ ok: true, moved: moved.length, from: source.title, into: target.title });
     }
 
     if (action === "add_list_members" || action === "remove_list_member") {

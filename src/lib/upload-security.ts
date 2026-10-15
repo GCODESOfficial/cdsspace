@@ -573,11 +573,31 @@ export async function assertSafeUpload(
     const media = MEDIA_MAGIC.find((entry) => entry.test(buffer));
     if (media) {
       const declared = String(file.type || "").toLowerCase();
-      const isAudio = media.family === "audio" || declared.startsWith("audio/");
-      if (isAudio && !opts.allow.includes("audio")) throw new UploadSecurityError("Audio is not allowed here.");
-      if (!isAudio && !opts.allow.includes("video")) throw new UploadSecurityError("Video is not allowed here.");
-      const contentType = isAudio && media.family === "video" ? "audio/mp4" : media.type;
-      const ext = isAudio && media.ext === "mp4" ? "m4a" : media.ext;
+      // Matroska, Ogg and ISO base media all carry either sound or film, so
+      // the container alone cannot say which this is. The browser's declared
+      // type decides, and where that is silent the gate takes whichever family
+      // this caller accepts: a .webm cover is a film, the same .webm from a
+      // chat composer is a voice note.
+      const ambiguous = ["webm", "ogg", "mp4", "m4a"].includes(media.ext);
+      const wantsAudio = opts.allow.includes("audio");
+      const wantsVideo = opts.allow.includes("video");
+      const isAudio = declared.startsWith("audio/")
+        ? true
+        : declared.startsWith("video/")
+          ? false
+          : ambiguous
+            ? wantsAudio && !wantsVideo
+            : media.family === "audio";
+
+      if (isAudio && !wantsAudio) throw new UploadSecurityError("Audio is not allowed here.");
+      if (!isAudio && !wantsVideo) throw new UploadSecurityError("Video is not allowed here.");
+
+      const contentType = isAudio
+        ? (media.family === "video" ? "audio/mp4" : media.ext === "webm" ? "audio/webm" : media.type)
+        : (media.ext === "webm" ? "video/webm" : media.ext === "ogg" ? "video/ogg" : media.ext === "m4a" ? "video/mp4" : media.type);
+      const ext = isAudio
+        ? (media.ext === "mp4" ? "m4a" : media.ext)
+        : (media.ext === "m4a" ? "mp4" : media.ext);
       return { buffer, contentType, ext, kind: isAudio ? "audio" : "video" };
     }
   }

@@ -141,6 +141,7 @@ const statusStyles: Record<string, string> = {
 };
 
 function deliveryStatusLabel(status: string) {
+  if (status === "submitted") return "Pending approval";
   const label = status.replaceAll("_", " ");
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
@@ -727,9 +728,12 @@ export default function ClientDeliveriesPage() {
   }
 
   async function changeArchiveState(delivery: Delivery, action: "archive" | "restore") {
+    const reachedClient = ["published", "awaiting_account"].includes(delivery.status) || (delivery.published_version || 0) > 0;
     const message = action === "archive"
-      ? `Archive “${delivery.title}”? It will be removed from the client account and its public link will stop working. No files will be deleted.`
-      : `Restore “${delivery.title}” to the client account?`;
+      ? reachedClient
+        ? `Archive “${delivery.title}”? It will be removed from the client account and its public link will stop working. No files will be deleted.`
+        : `Archive “${delivery.title}”? It has not been sent to a client. It will leave the delivery history and the approval queue, and can be restored later. No files will be deleted.`
+      : `Restore “${delivery.title}”? It returns to the state it was in before it was archived.`;
     if (!(await appConfirm(message))) return;
     setChangingArchiveId(delivery.id);
     setNotice(null);
@@ -745,7 +749,7 @@ export default function ClientDeliveriesPage() {
       return;
     }
     if (draftId === delivery.id) resetForm();
-    setNotice({ tone: "ok", text: action === "archive" ? `“${delivery.title}” was archived. Its files remain preserved.` : `“${delivery.title}” is available again.` });
+    setNotice({ tone: "ok", text: action === "archive" ? `“${delivery.title}” was archived. Its files remain preserved. Find it under Archived deliveries to restore it.` : `“${delivery.title}” is restored.` });
     await load();
   }
 
@@ -824,12 +828,19 @@ export default function ClientDeliveriesPage() {
             />
           </div>
         ) : (
-          <div className="flex w-full max-w-md gap-2 rounded-xl border border-blue-100 bg-blue-50/50 p-3 lg:w-[390px]">
+          <div className="flex w-full max-w-md flex-col items-end gap-2 lg:w-[390px]">
+          <div className="flex w-full gap-2 rounded-xl border border-blue-100 bg-blue-50/50 p-3">
             <select value={deliveryRecipients[delivery.id] || ""} onChange={(event) => setDeliveryRecipients((current) => ({ ...current, [delivery.id]: event.target.value }))} className="h-10 min-w-0 flex-1 rounded-lg border border-blue-100 bg-white px-2 text-xs outline-none">
               <option value="">Choose receiving client</option>
               {(data?.clients || []).map((client) => <option key={client.id} value={clientReference(client)}>{clientName(client)}</option>)}
             </select>
             {data?.capabilities.send && <button type="button" disabled={sendingExisting || !deliveryRecipients[delivery.id]} onClick={() => void sendExistingDelivery(delivery)} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#0A4FE8] px-3 text-xs font-bold text-white disabled:opacity-50"><Send className="h-3.5 w-3.5" /> {delivery.status === "submitted" ? "Approve and deliver" : "Send"}</button>}
+          </div>
+          {data?.capabilities.archive && (
+            <button type="button" disabled={changingArchiveId === delivery.id} onClick={() => void changeArchiveState(delivery, "archive")} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+              {changingArchiveId === delivery.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />} Archive
+            </button>
+          )}
           </div>
         )}
       </div>

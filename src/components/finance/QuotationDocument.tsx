@@ -5,7 +5,7 @@ import {
   Currency,
   DEFAULT_QUOTATION_ESTIMATE_NOTE,
   DEFAULT_REVISIONS_NOTE,
-  DEFAULT_WORKING_HOURS,
+  DEFAULT_SERVICE_HOURS,
   formatFinanceDate,
   formatMoney,
   type FinanceQuotationSample,
@@ -68,7 +68,7 @@ export default function QuotationDocument({
 }) {
   const estimateNote = quotation.estimate_note || DEFAULT_QUOTATION_ESTIMATE_NOTE;
   const revisions = quotation.revisions_note || DEFAULT_REVISIONS_NOTE;
-  const hours = quotation.working_hours || DEFAULT_WORKING_HOURS;
+  const hours = quotation.working_hours || DEFAULT_SERVICE_HOURS;
   const deliveryPeriod = quotation.delivery_period || "-";
   const imageSamples = samples.filter((s) => s.kind === "image");
   const linkSamples = samples.filter((s) => s.kind === "link");
@@ -232,7 +232,7 @@ export default function QuotationDocument({
           <div className="mt-5 space-y-1.5 text-[13px] leading-relaxed text-white/90 print:text-white/90">
             <p><span className="text-white/70 print:text-white/70">Delivery Period:</span> <span className="font-bold">{deliveryPeriod}</span></p>
             <p><span className="text-white/70 print:text-white/70">No. of Revisions:</span> <span className="font-bold">{revisions}</span></p>
-            <p><span className="text-white/70 print:text-white/70">Working Hours:</span> <span className="font-bold">{hours}</span></p>
+            <p><span className="text-white/70 print:text-white/70">Service Hours:</span> <span className="font-bold">{hours}</span></p>
             <p><span className="text-white/70 print:text-white/70">Accounting:</span> <span className="font-bold">Not recorded in financial books until converted to invoice.</span></p>
           </div>
         </div>

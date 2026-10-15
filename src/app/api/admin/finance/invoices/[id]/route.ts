@@ -170,6 +170,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
   }
 
+  // Cancelling says the money was never owed. A payment says it was. The two
+  // cannot both be true, so this is refused for everyone, super admin
+  // included: there is no role for which the contradiction is acceptable. A
+  // refund or a credit note is the way to undo a paid invoice.
+  if (patch.status === "cancelled"
+    && (before.invoice.status === "paid" || Number(before.invoice.amount_paid || 0) > 0)) {
+    return NextResponse.json({
+      error: "This invoice has been paid and cannot be cancelled. Record a refund or raise a credit note instead.",
+      locked: true,
+    }, { status: 409 });
+  }
+
   const locked = await denyPaidInvoiceEdit(req, before.invoice);
   if (locked) return locked;
 
@@ -395,13 +407,29 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getAdminSessionAsync(req);
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (session.role !== "super_admin") return NextResponse.json({ error: "Only a super admin can archive an invoice." }, { status: 403 });
+  // Every refusal below says exactly what was wrong. The generic "could not be
+  // archived" the panel used to show was the same message whether the session
+  // had lapsed, the account lacked the right, or the reason was simply too
+  // short, which made a working endpoint look broken.
+  const session = await getAdminSessionAsync(req).catch(() => null);
+  if (!session) {
+    return NextResponse.json({ error: "Your admin session has expired. Sign in again and retry." }, { status: 401 });
+  }
+  if (session.role !== "super_admin") {
+    return NextResponse.json(
+      { error: `Only the super admin can archive an invoice. This session is signed in as ${session.role.replace("_", " ")}.` },
+      { status: 403 },
+    );
+  }
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
   const reason = String(body.reason || "").trim();
-  if (reason.length < 5) return NextResponse.json({ error: "A clear reason for archiving this invoice is required." }, { status: 400 });
+  if (reason.length < 5) {
+    return NextResponse.json(
+      { error: `Give a reason of at least five characters for the audit log. ${reason.length === 0 ? "None was sent." : `Only ${reason.length} received.`}` },
+      { status: 400 },
+    );
+  }
   const sb = financeDb();
   const before = await getInvoiceSnapshot(sb, id);
   if (!before.invoice) return NextResponse.json({ error: "Invoice not found." }, { status: 404 });
@@ -409,8 +437,13 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     deleted_at: new Date().toISOString(),
     deleted_by: session.email,
     deletion_reason: reason,
-  }).eq("id", id).is("deleted_at", null).select().single();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  }).eq("id", id).is("deleted_at", null).select().maybeSingle();
+  if (error) return NextResponse.json({ error: `The invoice could not be archived: ${error.message}` }, { status: 500 });
+  // No row came back because it was archived by someone else in the meantime,
+  // which is the outcome that was wanted rather than a failure.
+  if (!archived) {
+    return NextResponse.json({ ok: true, alreadyArchived: true });
+  }
 
   await logActivity({
     action: "invoice.archive",

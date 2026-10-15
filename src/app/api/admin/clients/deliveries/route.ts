@@ -725,8 +725,11 @@ export async function PATCH(req: NextRequest) {
     if (!delivery) throw new DeliveryWorkflowError("Delivery was not found.", 404);
 
     if (action === "archive") {
-      if (!["published", "awaiting_account"].includes(delivery.status)) {
-        throw new DeliveryWorkflowError("Only an active client delivery can be archived.", 409);
+      // Any delivery can be put away, sent or not: an assigned or submitted
+      // one that will never go out should not sit in the history for ever.
+      // Its status is remembered, so restoring returns it to where it was.
+      if (delivery.status === "archived") {
+        throw new DeliveryWorkflowError("This delivery is already archived.", 409);
       }
       await glashQuery(
         `update public.client_deliveries
@@ -760,7 +763,7 @@ export async function PATCH(req: NextRequest) {
       const [restored] = await glashQuery<{ status: string }>(
         `update public.client_deliveries
             set status = case
-                  when archived_from_status in ('published', 'awaiting_account') then archived_from_status
+                  when archived_from_status is not null and archived_from_status <> 'archived' then archived_from_status
                   when client_user_id is not null then 'published'
                   else 'awaiting_account'
                 end,

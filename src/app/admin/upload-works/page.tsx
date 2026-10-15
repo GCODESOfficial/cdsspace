@@ -35,6 +35,9 @@ export default function UploadWorkPage() {
     if (file) { setCoverImage(file); setCoverImagePreview(URL.createObjectURL(file)) }
   }
 
+  // A cover can be a short film, which the gallery plays on loop.
+  const coverIsVideo = coverImage ? coverImage.type.startsWith("video/") : false
+
   const validateForm = () => {
     if (!title.trim()) { toast.error("Please enter a project title"); return false }
     const hasImages = projectImages.some((img) => img.file)
@@ -56,7 +59,7 @@ export default function UploadWorkPage() {
 
   const handleFinalSubmit = async () => {
     if (!validateForm()) return
-    if (!coverImage) { toast.error("Cover image is required"); return }
+    if (!coverImage) { toast.error("A cover image or video is required"); return }
     if (!category) { toast.error("Please select a category"); return }
     const imagesToAdd = projectImages.filter((img) => img.file)
     if (imagesToAdd.length === 0) { toast.error("Please add at least one image"); return }
@@ -162,22 +165,25 @@ export default function UploadWorkPage() {
       <div className="min-w-0 space-y-6">
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-5">
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1.5">Cover image</label>
+            <label className="block text-xs font-medium text-gray-500 mb-1.5">Cover image or video</label>
             <p className="text-[11px] text-gray-500 leading-snug mb-2">
               <span className="font-semibold text-gray-700">Recommended: 1200 x 1500 px</span> (4:5 portrait).
               Keep the subject centred: the card is about 397x496 px on the home page and 443x504 px on the Work
               page, so edges may crop slightly. JPG, PNG, or WebP, under 2 MB.
+              A short MP4 or WebM works too: it plays on loop, silently, so keep it a few seconds and under 150 MB.
             </p>
             <div className="flex flex-wrap items-start gap-4">
               <div className="relative h-[150px] w-[120px] shrink-0 overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
-                {coverImagePreview ? (
+                {coverImagePreview && coverIsVideo ? (
+                  <video src={coverImagePreview} autoPlay loop muted playsInline className="h-full w-full object-cover" />
+                ) : coverImagePreview ? (
                   <img src={coverImagePreview} alt="Cover" className="h-full w-full object-cover" />
                 ) : (
                   <div className="grid h-full w-full place-items-center text-gray-300"><ImagePlus className="h-7 w-7" /></div>
                 )}
               </div>
               <div className="min-w-[240px] flex-1 space-y-2">
-                <input type="file" accept="image/*" onChange={handleCoverImageChange}
+                <input type="file" accept="image/*,video/mp4,video/webm,video/quicktime" onChange={handleCoverImageChange}
                   className="text-sm text-gray-600 file:mr-3 file:py-1.5 file:px-4 file:rounded-lg file:border file:border-gray-200 file:text-sm file:font-medium file:bg-gray-50 file:text-gray-700 hover:file:bg-gray-100 file:cursor-pointer" />
                 {coverImagePreview && (
                   <button type="button" onClick={() => { setCoverImage(null); setCoverImagePreview("") }}

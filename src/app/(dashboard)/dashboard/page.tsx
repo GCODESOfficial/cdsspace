@@ -115,7 +115,7 @@ export default function DashboardPage() {
                 const [designsRes, bannersRes, invsRes, msgsRes, deliveriesRes] = await Promise.all([
                     supabase.from("design_requests").select("id, title, status, created_at").eq("user_id", userId).neq("status", "COMPLETED").order("created_at", { ascending: false }).limit(5),
                     supabase.from("banner_requests").select("id, title, status, created_at").eq("user_id", userId).neq("status", "COMPLETED").order("created_at", { ascending: false }).limit(5),
-                    supabase.from("finance_invoices").select("id, invoice_number, total, currency, status, issue_date").eq("user_id", userId).order("issue_date", { ascending: false }).limit(5),
+                    supabase.from("finance_invoices").select("id, invoice_number, total, currency, status, issue_date").eq("user_id", userId).is("deleted_at", null).order("issue_date", { ascending: false }).limit(5),
                     supabase.from("chat_messages").select("id, message, sender_role, created_at").eq("room_id", `client_${userId}`).order("created_at", { ascending: false }).limit(5),
                     fetch("/api/client/deliveries/recent", { cache: "no-store" }),
                 ]);

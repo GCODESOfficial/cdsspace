@@ -46,7 +46,9 @@ export async function GET(request: NextRequest) {
                     from public.finance_invoice_payments payment
                     join public.finance_invoices invoice on invoice.id = payment.invoice_id
                    where payment.paid_on between $1::date and $2::date`, [from, to]),
-      glashQuery(`select id, title, source, amount, currency, received_on, payment_method, reference, notes
+      // inflow_kind tells trading income apart from loan principal and owner
+      // capital, which are money in but never revenue and never taxable.
+      glashQuery(`select id, title, source, amount, currency, received_on, payment_method, reference, notes, inflow_kind
                     from public.finance_inflows where received_on between $1::date and $2::date`, [from, to]),
       glashQuery(`select id, title, category, amount, currency, spent_on
                     from public.finance_expenditures where spent_on between $1::date and $2::date`, [from, to]),

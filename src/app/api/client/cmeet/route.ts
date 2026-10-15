@@ -7,6 +7,9 @@ import { agendaItemsToText, normalizeCMeetAgendaItems } from "@/lib/cmeet-agenda
 import { buildCMeetPath, normalizeCMeetTopic } from "@/lib/cmeet-links";
 import { supabaseAdmin } from "@/lib/supabase";
 import { notifyClientCMeetStarted } from "@/lib/client-cmeet-notifications";
+import { glashQuery } from "@/lib/glashdb/postgres";
+import { checkIntelligenceRateLimit } from "@/lib/intelligence/rate-limit";
+import { findClientByEmail, isPlausibleEmail, normalizeClientEmail, notifyClient } from "@/lib/client-social";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,7 +33,7 @@ export async function GET() {
   await closeStaleCmeets();
   const { data, error } = await resolved.db
     .from("team_meetings")
-    .select("id, room_code, title, audio_only, scheduled_for, started_at, ended_at, status, created_at")
+    .select("id, room_code, title, audio_only, scheduled_for, started_at, ended_at, status, created_at, members_only")
     .eq("created_by_client", resolved.account.user.id)
     .is("archived_at", null)
     .order("created_at", { ascending: false })
@@ -58,6 +61,19 @@ export async function POST(req: Request) {
     scheduledFor = when.toISOString();
   }
 
+  // A client's own meeting is just for them and the people they invite: the
+  // CDS Space team is only rung when they ask for it, and only signed-in CDS
+  // Space accounts get in. Bringing the team in keeps the earlier behaviour.
+  const includeTeam = body.include_team === true;
+  const rawInvites: unknown[] = Array.isArray(body.invite_emails) ? body.invite_emails : String(body.invite_emails || "").split(/[\s,;]+/);
+  const inviteEmails: string[] = Array.from(new Set(rawInvites.map(normalizeClientEmail).filter(Boolean))).slice(0, 25);
+  const badEmail = inviteEmails.find((email) => !isPlausibleEmail(email));
+  if (badEmail) return NextResponse.json({ ok: false, error: `"${badEmail}" is not an email address.` }, { status: 400 });
+  if (inviteEmails.length) {
+    const limited = checkIntelligenceRateLimit(`client-cmeet-invites:${resolved.account.user.id}`, 60, 60 * 60 * 1000);
+    if (!limited.allowed) return NextResponse.json({ ok: false, error: "Too many invitations sent. Try again later." }, { status: 429 });
+  }
+
   const agenda = normalizeCMeetAgendaItems(body.agenda_items ?? body.agenda);
   let code = roomCode();
   for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -82,7 +98,8 @@ export async function POST(req: Request) {
     approval_requested_at: null,
     approved_at: now,
     approved_by_email: resolved.account.profile.email || resolved.account.user.email || null,
-  }).select("id, room_code, title, audio_only, scheduled_for, started_at, status, created_at").single();
+    members_only: !includeTeam,
+  }).select("id, room_code, title, audio_only, scheduled_for, started_at, status, created_at, members_only").single();
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
 
   if (agenda.length) {
@@ -95,7 +112,7 @@ export async function POST(req: Request) {
     }
   }
 
-  if (!scheduledFor) {
+  if (!scheduledFor && includeTeam) {
     const { error: invitationError } = await resolved.db
       .from("cmeet_staff_invitations")
       .insert({ meeting_id: meeting.id });
@@ -122,9 +139,39 @@ export async function POST(req: Request) {
     });
   }
 
+  // Friends with a CDS Space account walk straight in and hear about it. An
+  // email with no account behind it is reported back, never invited.
+  const link = buildCMeetPath(meeting.room_code, meeting.title);
+  const invited: string[] = [];
+  const notFound: string[] = [];
+  const ownEmail = normalizeClientEmail(resolved.account.profile.email || resolved.account.user.email);
+  const hostName = resolved.account.profile.full_name || resolved.account.profile.company_name || "A CDS Space member";
+  for (const email of inviteEmails) {
+    if (email === ownEmail) continue;
+    const friend = await findClientByEmail(email).catch(() => null);
+    if (!friend) { notFound.push(email); continue; }
+    await glashQuery(
+      `insert into public.cmeet_client_invitations (meeting_id, client_user_id, invited_by)
+       select $1, $2, $3
+        where not exists (select 1 from public.cmeet_client_invitations where meeting_id = $1 and client_user_id = $2)`,
+      [meeting.id, friend.id, resolved.account.user.id],
+    ).catch(() => undefined);
+    invited.push(email);
+    after(() => notifyClient({
+      userId: friend.id,
+      title: `${hostName} invited you to a cMeet`,
+      message: scheduledFor
+        ? `${meeting.title}, ${new Date(scheduledFor).toLocaleString("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
+        : `${meeting.title} has started. Join from the link.`,
+      link,
+    }));
+  }
+
   return NextResponse.json({
     ok: true,
     requires_approval: false,
-    meeting: { ...meeting, link: buildCMeetPath(meeting.room_code, meeting.title) },
+    meeting: { ...meeting, link },
+    invited,
+    not_found: notFound,
   });
 }

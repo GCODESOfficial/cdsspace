@@ -43,6 +43,7 @@ import {
 import { appConfirm } from "@/lib/app-notify";
 import { useFinanceDisplayCurrency } from "@/components/finance/FinanceCurrencySelector";
 import { convertFinanceAmount } from "@/lib/finance/currency-display";
+import { FinanceInsightsPanel } from "@/components/finance/FinanceInsightsPanel";
 import { formatMoney, type Currency } from "@/lib/finance/types";
 
 type ReportKey = "pl" | "balance" | "ledger";
@@ -134,6 +135,8 @@ interface InflowRow {
   payment_method: string | null;
   reference: string | null;
   notes: string | null;
+  /** trading_income, client_deposit, loan, owner_capital, internal_transfer, refund, other, unclassified. */
+  inflow_kind?: string | null;
 }
 
 interface InvoicePaymentRow {
@@ -201,6 +204,16 @@ interface LedgerRow {
 interface FinancialReport {
   totalRevenue: number;
   totalInflow: number;
+  /** Everything received, earned or financed. */
+  totalMoneyIn: number;
+  /** Loan principal and owner capital received in the period. */
+  financingReceived: number;
+  /** Money received less everything spent, whatever the money's source. */
+  netCashMovement: number;
+  /** Invoice payments only, before other trading inflows. */
+  invoiceRevenue: number;
+  /** Trading inflows recorded by hand, outside invoicing. */
+  tradingInflow: number;
   totalExpenses: number;
   netProfit: number;
   outstandingReceivables: number;
@@ -539,7 +552,30 @@ export default function FinancialAuditPage() {
     const balanceForInvoice = (invoice: InvoiceRow) => Number(invoice.balance_due ?? Math.max(Number(invoice.total || 0) - receivedForInvoice(invoice), 0));
     const invoiceRevenue = invoicePayments.reduce((sum, payment) => sum + display(payment.amount, payment.currency), 0);
     const totalInflow = inflows.reduce((sum, entry) => sum + display(entry.amount, entry.currency), 0);
-    const totalRevenue = invoiceRevenue + totalInflow;
+
+    // Money in, split by what it actually is.
+    //
+    // Loan principal and owner capital are money the business received and has
+    // to be able to see, but they are not earnings: one is a liability and the
+    // other is equity. Both figures are reported, each under its own name, so
+    // the cash position stays visible without the profit and loss or the tax
+    // line being told that borrowings were sales.
+    const FINANCING_KINDS = new Set(["loan", "owner_capital"]);
+    const NON_REVENUE_KINDS = new Set(["loan", "owner_capital", "internal_transfer", "refund"]);
+    const kindOf = (entry: InflowRow) => String(entry.inflow_kind || "unclassified");
+
+    const financingReceived = inflows
+      .filter((entry) => FINANCING_KINDS.has(kindOf(entry)))
+      .reduce((sum, entry) => sum + display(entry.amount, entry.currency), 0);
+    const tradingInflow = inflows
+      .filter((entry) => !NON_REVENUE_KINDS.has(kindOf(entry)))
+      .reduce((sum, entry) => sum + display(entry.amount, entry.currency), 0);
+
+    /** What the business earned. */
+    const tradingRevenue = invoiceRevenue + tradingInflow;
+    /** Everything that arrived, earned or financed. */
+    const totalMoneyIn = invoiceRevenue + totalInflow;
+    const totalRevenue = tradingRevenue;
     const outstandingReceivables = invoices
       .filter((invoice) => !["paid", "cancelled", "draft"].includes(invoice.status))
       .reduce((sum, invoice) => sum + display(balanceForInvoice(invoice), invoice.currency), 0);
@@ -592,6 +628,10 @@ export default function FinancialAuditPage() {
 
     const totalExpenses = operationsSpend + contractorPay + payroll;
     const netProfit = totalRevenue - totalExpenses;
+    // Bills are paid out of whatever is in the account, borrowed or earned, so
+    // the cash question is asked against everything received. Trading losses
+    // and cash position are different questions and both get an answer.
+    const netCashMovement = totalMoneyIn - totalExpenses;
     const totalAssets = totalRevenue + outstandingReceivables;
     const totalLiabilities = Math.max(0, totalExpenses - totalRevenue);
     const equity = totalAssets - totalLiabilities;
@@ -659,6 +699,11 @@ export default function FinancialAuditPage() {
     setReport({
       totalRevenue,
       totalInflow,
+      totalMoneyIn,
+      financingReceived,
+      netCashMovement,
+      invoiceRevenue,
+      tradingInflow,
       totalExpenses,
       netProfit,
       outstandingReceivables,
@@ -1003,7 +1048,14 @@ export default function FinancialAuditPage() {
       ) : report && (
         <>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-            <MetricCard icon={<TrendingUp className="w-4 h-4" />} label="Revenue" value={fmt(report.totalRevenue)} tone="emerald" />
+            <MetricCard icon={<TrendingUp className="w-4 h-4" />} label="Trading revenue" value={fmt(report.totalRevenue)} tone="emerald" />
+            <MetricCard icon={<Landmark className="w-4 h-4" />} label="Money received" value={fmt(report.totalMoneyIn)} tone="blue" />
+            <MetricCard
+              icon={<Wallet className="w-4 h-4" />}
+              label="Net cash movement"
+              value={`${report.netCashMovement < 0 ? "-" : ""}${fmt(Math.abs(report.netCashMovement))}`}
+              tone={report.netCashMovement >= 0 ? "emerald" : "rose"}
+            />
             <MetricCard icon={<TrendingDown className="w-4 h-4" />} label="Expenses" value={fmt(report.totalExpenses)} tone="rose" />
             <MetricCard icon={<Wallet className="w-4 h-4" />} label={report.netProfit >= 0 ? "Net Profit" : "Net Loss"} value={`${report.netProfit < 0 ? "-" : ""}${fmt(Math.abs(report.netProfit))}`} tone={report.netProfit >= 0 ? "blue" : "amber"} />
             <MetricCard icon={<Receipt className="w-4 h-4" />} label="Receivables" value={fmt(report.outstandingReceivables)} tone="purple" />
@@ -1013,6 +1065,12 @@ export default function FinancialAuditPage() {
             {activeReport === "pl" && <ProfitLossReport report={report} fmt={fmt} periodLabel={periodLabel} />}
             {activeReport === "balance" && <BalanceSheetReport report={report} fmt={fmt} periodLabel={periodLabel} />}
             {activeReport === "ledger" && <LedgerReport report={report} fmt={fmt} periodLabel={periodLabel} />}
+          </div>
+
+          {/* The analysis: what sells, where the money goes, and what to do
+              about it. Computed server side against the ledger. */}
+          <div className="mb-8">
+            <FinanceInsightsPanel from={startDate} to={endDate} fmt={fmt} />
           </div>
 
           <section className="grid grid-cols-1 xl:grid-cols-[1.45fr_0.85fr] gap-5 mb-8">
@@ -1288,8 +1346,9 @@ function ProfitLossReport({ report, fmt, periodLabel }: { report: FinancialRepor
       <h3 className="text-lg font-bold text-[#0D1B39] mb-1">Profit & Loss Statement</h3>
       <p className="text-xs text-gray-400 mb-6">{periodLabel}</p>
       <div className="space-y-3">
-        <Row label="Revenue" value={fmt(report.totalRevenue)} bold />
-        <Row label="Recorded Inflow" value={fmt(report.totalInflow)} />
+        <Row label="Trading revenue" value={fmt(report.totalRevenue)} bold />
+        <Row label="Invoiced work collected" value={fmt(report.invoiceRevenue)} />
+        <Row label="Other trading income" value={fmt(report.tradingInflow)} />
         <Row label="Operating Expenses" value={`-${fmt(report.operationsSpend)}`} />
         <Row label="Contractor Payments" value={`-${fmt(report.contractorPay)}`} />
         <Row label="Payroll" value={`-${fmt(report.payroll)}`} />
@@ -1300,6 +1359,34 @@ function ProfitLossReport({ report, fmt, periodLabel }: { report: FinancialRepor
             bold
             color={report.netProfit >= 0 ? "text-emerald-600" : "text-red-600"}
           />
+        </div>
+
+        {/* Money that came in without being earned. It is shown here because
+            the cash matters, and kept below the net line because a loan is a
+            liability and capital is equity: neither is profit, and neither is
+            taxed. */}
+        {/* The cash question, which is a different one from the trading
+            question above. Bills are paid out of whatever is in the account,
+            so this counts every naira received against every naira spent. */}
+        <div className="border-t border-dashed border-gray-200 pt-3">
+          <p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold mb-2">Cash position</p>
+          <Row label="Trading revenue" value={fmt(report.totalRevenue)} />
+          {report.financingReceived > 0 && (
+            <Row label="Loans and owner capital received" value={fmt(report.financingReceived)} />
+          )}
+          <Row label="Total money received" value={fmt(report.totalMoneyIn)} bold />
+          <Row label="Total spent" value={`-${fmt(report.totalExpenses)}`} />
+          <Row
+            label="Net cash movement"
+            value={`${report.netCashMovement < 0 ? "-" : ""}${fmt(Math.abs(report.netCashMovement))}`}
+            bold
+            color={report.netCashMovement >= 0 ? "text-emerald-600" : "text-red-600"}
+          />
+          <p className="mt-2 text-[11px] leading-5 text-gray-400">
+            Expenses are paid from everything received, borrowed or earned, so this is the cash reality.
+            Loan principal and owner capital are still excluded from the profit and loss above and from taxable
+            revenue, because neither is income and neither is taxed.
+          </p>
         </div>
       </div>
     </div>

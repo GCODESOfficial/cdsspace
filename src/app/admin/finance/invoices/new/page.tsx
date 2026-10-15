@@ -12,7 +12,7 @@ import FinanceShell, { glassCard } from "@/components/finance/FinanceShell";
 import {
   CURRENCIES, CURRENCY_NAMES, Currency, FinancePriceItem, formatMoney,
   DELIVERY_SPEEDS, DeliverySpeed,
-  DEFAULT_PAYMENT_TERMS, DEFAULT_REVISIONS_NOTE, DEFAULT_WORKING_HOURS,
+  DEFAULT_PAYMENT_TERMS, DEFAULT_REVISIONS_NOTE, DEFAULT_SERVICE_HOURS,
 } from "@/lib/finance/types";
 import { Truck, Rocket, Zap, Clock as ClockIcon, Eye } from "lucide-react";
 import DeliverySurchargeModal from "@/components/finance/DeliverySurchargeModal";
@@ -73,7 +73,7 @@ export default function NewInvoicePage() {
   // Payment terms + delivery
   const [paymentTerms, setPaymentTerms] = useState(DEFAULT_PAYMENT_TERMS);
   const [revisionsNote, setRevisionsNote] = useState(DEFAULT_REVISIONS_NOTE);
-  const [workingHours, setWorkingHours] = useState(DEFAULT_WORKING_HOURS);
+  const [workingHours, setWorkingHours] = useState(DEFAULT_SERVICE_HOURS);
   const [deliverySpeed, setDeliverySpeed] = useState<DeliverySpeed>("standard");
   const [deliveryPeriod, setDeliveryPeriod] = useState("");
   const [pendingSpeed, setPendingSpeed] = useState<DeliverySpeed | null>(null);
@@ -231,7 +231,7 @@ export default function NewInvoicePage() {
         setNotes(inv.notes || "");
         setPaymentTerms(inv.payment_terms || DEFAULT_PAYMENT_TERMS);
         setRevisionsNote(inv.revisions_note || DEFAULT_REVISIONS_NOTE);
-        setWorkingHours(inv.working_hours || DEFAULT_WORKING_HOURS);
+        setWorkingHours(inv.working_hours || DEFAULT_SERVICE_HOURS);
         setDeliverySpeed((inv.delivery_speed as DeliverySpeed) || "standard");
         setDeliveryPeriod(inv.delivery_period || "");
         const items = (d.items ?? []) as Array<{
@@ -279,7 +279,7 @@ export default function NewInvoicePage() {
     setRows(d.rows || [{ name: "", description: "", quantity: "1", unit_price: "0", isNew: false }]);
     setPaymentTerms(d.paymentTerms || DEFAULT_PAYMENT_TERMS);
     setRevisionsNote(d.revisionsNote || DEFAULT_REVISIONS_NOTE);
-    setWorkingHours(d.workingHours || DEFAULT_WORKING_HOURS);
+    setWorkingHours(d.workingHours || DEFAULT_SERVICE_HOURS);
     setDeliverySpeed(d.deliverySpeed || "standard");
     setDeliveryPeriod(d.deliveryPeriod || "");
     if (d.draftId) setDraftId(d.draftId);
@@ -692,7 +692,7 @@ export default function NewInvoicePage() {
                 onClick={() => {
                   setPaymentTerms(DEFAULT_PAYMENT_TERMS);
                   setRevisionsNote(DEFAULT_REVISIONS_NOTE);
-                  setWorkingHours(DEFAULT_WORKING_HOURS);
+                  setWorkingHours(DEFAULT_SERVICE_HOURS);
                 }}
                 className="text-[11px] text-blue-600 hover:underline"
               >
@@ -707,8 +707,8 @@ export default function NewInvoicePage() {
               <Field label="No. of Revisions / Policy">
                 <Input className="h-11 rounded-xl" value={revisionsNote} onChange={(e) => setRevisionsNote(e.target.value)} placeholder="e.g. Designs are subject to Free 2 Revisions" />
               </Field>
-              <Field label="Working Hours">
-                <Input className="h-11 rounded-xl" value={workingHours} onChange={(e) => setWorkingHours(e.target.value)} placeholder="9am–5:30pm Monday–Friday  UTC+1" />
+              <Field label="Service Hours">
+                <Input className="h-11 rounded-xl" value={workingHours} onChange={(e) => setWorkingHours(e.target.value)} placeholder="Monday to Friday" />
               </Field>
 
               <div>

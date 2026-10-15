@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FileStack, FolderOpen, ImagePlus, Loader2, ShieldCheck, Trash2, Upload, X } from "lucide-react";
+import { Archive, FileStack, FileText, FolderOpen, ImagePlus, Loader2, ShieldCheck, Trash2, Upload, X } from "lucide-react";
+import { TASK_DELIVERY_TONES, taskDeliveryBadge } from "@/lib/taskboard/delivery-status";
 
 /**
  * Preparing a task's delivery without leaving the board.
@@ -13,9 +14,18 @@ import { FileStack, FolderOpen, ImagePlus, Loader2, ShieldCheck, Trash2, Upload,
  *
  * Sending submits for approval; it does not reach the client. Two admins, or
  * one super admin, release it, and the modal says so before it is pressed.
+ *
+ * Once a delivery has been submitted the modal becomes an update: it shows
+ * the files already sent, and new files go in as the next version. The earlier
+ * version is archived, not overwritten, and the update is approved afresh.
  */
 
 type Chosen = { file: File; path: string };
+type SentFile = { id: string; file_name: string; relative_path: string | null; file_size: number };
+type Existing = { version: number; files: SentFile[]; archived: Array<{ version: number; file_count: number }> };
+
+// A delivery in one of these states has been through "send" at least once.
+const SUBMITTED_STATES = ["submitted", "published", "awaiting_account"];
 
 const MAX_FILES = 200;
 
@@ -37,8 +47,9 @@ export function TaskDeliveryModal({
   taskId: string;
   taskTitle: string;
   onClose: () => void;
-  onSent?: (summary: string) => void;
+  onSent?: (summary: string, status: string) => void;
 }) {
+  const [existing, setExisting] = useState<Existing | null>(null);
   const [deliveryId, setDeliveryId] = useState<string | null>(null);
   const [status, setStatus] = useState<string>("draft");
   const [title, setTitle] = useState(taskTitle);
@@ -70,7 +81,15 @@ export function TaskDeliveryModal({
         if (cancelled) return;
         setDeliveryId(payload.delivery_id);
         setStatus(payload.status || "draft");
-        if (payload.summary) setNotice(payload.summary);
+        if (payload.title) setTitle(payload.title);
+        if (payload.existing) {
+          setExisting({
+            version: Number(payload.current_version || 1),
+            files: Array.isArray(payload.current_files) ? payload.current_files : [],
+            archived: Array.isArray(payload.archived_versions) ? payload.archived_versions : [],
+          });
+        }
+        if (payload.summary && payload.status === "submitted") setNotice(payload.summary);
       } catch (reason) {
         if (!cancelled) setError(reason instanceof Error ? reason.message : "The delivery could not be opened.");
       } finally {
@@ -99,8 +118,8 @@ export function TaskDeliveryModal({
 
   async function submit(action: "save" | "send") {
     if (!deliveryId || busy) return;
-    if (action === "send" && !chosen.length && status === "draft") {
-      setError("Add at least one file before sending this for approval.");
+    if (action === "send" && !chosen.length && (status === "draft" || updating)) {
+      setError(updating ? "Add the new files before sending the update." : "Add at least one file before sending this for approval.");
       return;
     }
     setBusy(action);
@@ -125,7 +144,7 @@ export function TaskDeliveryModal({
       setChosen([]);
       setStatus(payload.status || status);
       if (action === "send") {
-        onSent?.(payload.summary || "Submitted for approval.");
+        onSent?.(payload.summary || "Submitted for approval.", payload.status || "submitted");
         onClose();
         return;
       }
@@ -138,6 +157,8 @@ export function TaskDeliveryModal({
   }
 
   const totalBytes = chosen.reduce((sum, entry) => sum + entry.file.size, 0);
+  const updating = SUBMITTED_STATES.includes(status);
+  const badge = taskDeliveryBadge(status);
 
   return (
     <div
@@ -147,7 +168,10 @@ export function TaskDeliveryModal({
       <div role="dialog" aria-modal="true" aria-label="Prepare this task's delivery" className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold text-[#07133B]">Work delivery</h2>
+            <h2 className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-[#07133B]">
+              {updating ? "Update delivery" : "Work delivery"}
+              {badge && !preparing && <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${TASK_DELIVERY_TONES[badge.tone]}`}>{badge.label}</span>}
+            </h2>
             <p className="mt-0.5 truncate text-[11.5px] text-slate-500">{taskTitle}</p>
           </div>
           <button type="button" onClick={onClose} disabled={Boolean(busy)} aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40">
@@ -160,6 +184,29 @@ export function TaskDeliveryModal({
             <div className="grid min-h-40 place-items-center"><Loader2 className="h-5 w-5 animate-spin text-[#0A4FE8]" /></div>
           ) : (
             <div className="space-y-4">
+              {updating && existing && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <p className="text-xs font-semibold text-[#07133B]">Current delivery <span className="font-normal text-slate-500">· version {existing.version} · {existing.files.length} {existing.files.length === 1 ? "file" : "files"}</span></p>
+                  {existing.files.length > 0 ? (
+                    <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto">
+                      {existing.files.map((file) => (
+                        <li key={file.id} className="flex items-center justify-between gap-2 text-[11.5px]">
+                          <span className="flex min-w-0 items-center gap-1.5 text-slate-600"><FileText className="h-3.5 w-3.5 shrink-0 text-slate-400" /><span className="truncate" title={file.relative_path || file.file_name}>{file.relative_path || file.file_name}</span></span>
+                          <span className="shrink-0 tabular-nums text-slate-400">{formatBytes(Number(file.file_size || 0))}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="mt-1.5 text-[11.5px] text-slate-500">This version was sent as a link, with no uploaded files.</p>}
+                  <p className="mt-2 flex items-start gap-1.5 text-[11.5px] leading-snug text-slate-500">
+                    <Archive className="mt-px h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <span>
+                      When you send new files, these are kept as archived version {existing.version} and the new files become version {existing.version + 1}.
+                      {status !== "submitted" ? " The client keeps the current version until the update is approved." : ""}
+                      {existing.archived.length > 0 ? ` Already archived: ${existing.archived.map((entry) => `version ${entry.version} (${entry.file_count} ${entry.file_count === 1 ? "file" : "files"})`).join(", ")}.` : ""}
+                    </span>
+                  </p>
+                </div>
+              )}
               <label className="block">
                 <span className="block text-xs font-semibold text-[#07133B]">What the client receives</span>
                 <input
@@ -169,18 +216,18 @@ export function TaskDeliveryModal({
                 />
               </label>
               <label className="block">
-                <span className="block text-xs font-semibold text-[#07133B]">A note with the work <span className="font-normal text-slate-400">(optional)</span></span>
+                <span className="block text-xs font-semibold text-[#07133B]">{updating ? "What changed in this update" : "A note with the work"} <span className="font-normal text-slate-400">(optional)</span></span>
                 <textarea
                   rows={2}
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
-                  placeholder="What was done, and anything the client should open first."
+                  placeholder={updating ? "What is different from the previous version." : "What was done, and anything the client should open first."}
                   className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#0A4FE8]"
                 />
               </label>
 
               <div>
-                <span className="block text-xs font-semibold text-[#07133B]">Work files</span>
+                <span className="block text-xs font-semibold text-[#07133B]">{updating ? "New files" : "Work files"}</span>
                 <div className="mt-1.5 flex flex-wrap gap-2">
                   <input ref={fileInput} type="file" multiple className="hidden" onChange={(event) => { addFiles(event.target.files, false); event.target.value = ""; }} />
                   {/* webkitdirectory is how a browser offers a whole folder. */}
@@ -253,21 +300,23 @@ export function TaskDeliveryModal({
             Two admins, or one super admin, approve before the client receives it.
           </p>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void submit("save")}
-              disabled={preparing || Boolean(busy) || !deliveryId}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-[12.5px] font-semibold text-slate-600 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-50"
-            >
-              {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Save draft
-            </button>
+            {!updating && (
+              <button
+                type="button"
+                onClick={() => void submit("save")}
+                disabled={preparing || Boolean(busy) || !deliveryId}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-[12.5px] font-semibold text-slate-600 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-50"
+              >
+                {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Save draft
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void submit("send")}
               disabled={preparing || Boolean(busy) || !deliveryId}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0A4FE8] px-4 text-[12.5px] font-semibold text-white hover:bg-[#083EC0] disabled:opacity-50"
             >
-              {busy === "send" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Send for approval
+              {busy === "send" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} {updating ? "Send update for approval" : "Send for approval"}
             </button>
           </div>
         </div>

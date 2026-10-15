@@ -50,11 +50,14 @@
   text-wrap: pretty;
 }
 
+/* Light dashboard fields. A dark surface (data-surface="dark", such as the
+   admin client chat) styles its own fields; without this exemption its inputs
+   turned white while keeping white text, so what was typed was invisible. */
 [data-app-shell] [data-app-content] :where(
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
   select,
   textarea
-) {
+):not(:where([data-surface="dark"] *)) {
   min-height: 2.625rem;
   max-width: 100%;
   border-color: var(--workspace-border);
@@ -68,7 +71,7 @@
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
   select,
   textarea
-):focus {
+):not(:where([data-surface="dark"] *)):focus {
   border-color: rgb(10 79 232 / 42%);
   outline: none;
   box-shadow: 0 0 0 4px rgb(219 234 254 / 80%);

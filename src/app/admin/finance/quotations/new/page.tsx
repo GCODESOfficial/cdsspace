@@ -15,7 +15,7 @@ import {
   Currency,
   DEFAULT_QUOTATION_ESTIMATE_NOTE,
   DEFAULT_REVISIONS_NOTE,
-  DEFAULT_WORKING_HOURS,
+  DEFAULT_SERVICE_HOURS,
   FinancePriceItem,
   QUOTATION_DELIVERY_PERIODS,
   formatMoney,
@@ -61,7 +61,7 @@ export default function NewQuotationPage() {
   const [notes, setNotes] = useState("");
   const [estimateNote, setEstimateNote] = useState(DEFAULT_QUOTATION_ESTIMATE_NOTE);
   const [revisionsNote, setRevisionsNote] = useState(DEFAULT_REVISIONS_NOTE);
-  const [workingHours, setWorkingHours] = useState(DEFAULT_WORKING_HOURS);
+  const [workingHours, setWorkingHours] = useState(DEFAULT_SERVICE_HOURS);
   const [deliveryPeriod, setDeliveryPeriod] = useState<string>(QUOTATION_DELIVERY_PERIODS[0]);
   const [rows, setRows] = useState<Row[]>([{ name: "", description: "", quantity: "1", unit_price: "0", isNew: false }]);
   const [samples, setSamples] = useState<SampleRow[]>([]);
@@ -176,7 +176,7 @@ export default function NewQuotationPage() {
         setNotes(q.notes || "");
         setEstimateNote(q.estimate_note || DEFAULT_QUOTATION_ESTIMATE_NOTE);
         setRevisionsNote(q.revisions_note || DEFAULT_REVISIONS_NOTE);
-        setWorkingHours(q.working_hours || DEFAULT_WORKING_HOURS);
+        setWorkingHours(q.working_hours || DEFAULT_SERVICE_HOURS);
         setDeliveryPeriod(q.delivery_period || QUOTATION_DELIVERY_PERIODS[0]);
         setSamples((d.samples ?? []).map((s: any) => ({ kind: s.kind === "image" ? "image" : "link", url: s.url, label: s.label || "" })));
         const items = (d.items ?? []) as Array<{ name: string; description: string | null; quantity: number; unit_price: number }>;
@@ -216,7 +216,7 @@ export default function NewQuotationPage() {
     setNotes(d.notes || "");
     setEstimateNote(d.estimateNote || DEFAULT_QUOTATION_ESTIMATE_NOTE);
     setRevisionsNote(d.revisionsNote || DEFAULT_REVISIONS_NOTE);
-    setWorkingHours(d.workingHours || DEFAULT_WORKING_HOURS);
+    setWorkingHours(d.workingHours || DEFAULT_SERVICE_HOURS);
     setDeliveryPeriod(d.deliveryPeriod || QUOTATION_DELIVERY_PERIODS[0]);
     setRows(d.rows || [{ name: "", description: "", quantity: "1", unit_price: "0", isNew: false }]);
     setSamples(d.samples || []);
@@ -607,7 +607,7 @@ export default function NewQuotationPage() {
               <Field label="No. of Revisions / Policy">
                 <Input className="h-11 rounded-xl" value={revisionsNote} onChange={(e) => setRevisionsNote(e.target.value)} />
               </Field>
-              <Field label="Working Hours">
+              <Field label="Service Hours">
                 <Input className="h-11 rounded-xl" value={workingHours} onChange={(e) => setWorkingHours(e.target.value)} />
               </Field>
             </div>

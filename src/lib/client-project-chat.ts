@@ -10,6 +10,12 @@ export async function getClientChatContext() {
   return { account, db };
 }
 
+/** A group of clients created by the super admin (no project behind it). */
+export function isClientGroupThread(thread: { settings?: unknown } | null | undefined) {
+  const settings = thread?.settings && typeof thread.settings === "object" ? thread.settings as Record<string, unknown> : {};
+  return settings.client_group === true;
+}
+
 export async function getClientProjectThread(
   db: any,
   clientUserId: string,
@@ -24,12 +30,13 @@ export async function getClientProjectThread(
       .maybeSingle(),
     db
       .from("team_chat_threads")
-      .select("id, name, kind, project_id, includes_admin, is_announcement_only, created_at, archived_at")
+      .select("id, name, kind, project_id, includes_admin, is_announcement_only, created_at, archived_at, settings")
       .eq("id", threadId)
       .maybeSingle(),
   ]);
 
-  if (!participant || !thread?.project_id) return null;
+  // A project's group, or a client group the super admin set up.
+  if (!participant || !(thread?.project_id || isClientGroupThread(thread))) return null;
   return { participant, thread };
 }
 

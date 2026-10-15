@@ -25,7 +25,7 @@ const EMPTY_FILTERS = {
   q: "", country: "", industry: "", size_band: "", status: "", review: "", priority: "",
   website_status: "", activity: "", is_public: "", is_startup: "", multi_country: "",
   founded_from: "", founded_to: "", staff_from: "", staff_to: "", exchange: "", letter: "",
-  has_website: "", hide_inactive: "", hide_queued: "", exclude_us: "", exclude_ee: "", added_recently: "", issues: "", issues_any: "", reachable_decision_maker: "",
+  has_website: "", hide_inactive: "", hide_queued: "", exclude_us: "", exclude_ee: "", added_recently: "", hide_broken: "", issues: "", issues_any: "", reachable_decision_maker: "",
   score_from: "", score_to: "",
 };
 
@@ -57,7 +57,7 @@ const FILTER_LABELS: Record<keyof typeof EMPTY_FILTERS, string> = {
   q: "Search", country: "Country", industry: "Industry", size_band: "Company size", status: "Research state", review: "Review state",
   priority: "Priority", website_status: "Website", activity: "Trading status", is_public: "Publicly traded", is_startup: "Startup",
   multi_country: "More than one country", founded_from: "Founded from", founded_to: "Founded to", staff_from: "Staff from", staff_to: "Staff to",
-  exchange: "Stock exchange", letter: "Starts with", has_website: "Has a website", hide_inactive: "Hide inactive and dormant", hide_queued: "Ignore queued companies", added_recently: "Added in the last 7 days", exclude_us: "Exclude United States", exclude_ee: "Exclude Estonia",
+  exchange: "Stock exchange", letter: "Starts with", has_website: "Has a website", hide_inactive: "Hide inactive and dormant", hide_queued: "Ignore queued companies", added_recently: "Added in the last 7 days", exclude_us: "Exclude United States", exclude_ee: "Exclude Estonia", hide_broken: "Hide broken websites",
   issues: "Issues", issues_any: "Issue theme", reachable_decision_maker: "Reachable decision maker", score_from: "Deal score from", score_to: "Deal score to",
 };
 
@@ -889,6 +889,14 @@ export default function ProspectGenerationPage() {
             icon={Globe}
             label="Only with a website"
           />
+          {/* A broken website usually means a company winding down, so this
+              leaves the serious, reachable businesses. */}
+          <Toggle
+            active={filters.hide_broken === "true"}
+            onClick={() => setFilter("hide_broken", filters.hide_broken === "true" ? "" : "true")}
+            icon={Unplug}
+            label="Hide broken websites"
+          />
           {/* A queued company has not been researched yet, so there is nothing
               to judge it on. This leaves those out of the list. */}
           {/* United States companies appear in every register, so the list can
@@ -1025,9 +1033,12 @@ export default function ProspectGenerationPage() {
             : <ul aria-busy={listLoading} className={`space-y-3 transition-opacity duration-150 ${listLoading ? "opacity-50" : "opacity-100"}`}>
               {companies.map((company) => (
                 <li id={`prospect-company-${company.id}`} key={company.id} className="scroll-mt-6 rounded-2xl border border-slate-200 p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
+                  {/* On desktop the actions keep one clean row on the right and
+                      the tags wrap into tight lines beside the name, rather
+                      than the buttons breaking onto a second row. */}
+                  <div className="flex flex-wrap items-start justify-between gap-3 lg:flex-nowrap">
+                    <div className="min-w-0 lg:flex-1">
+                      <div className="flex flex-wrap items-center gap-2 lg:gap-x-1.5 lg:gap-y-1.5">
                         <h3 className="font-bold text-[#07133B]">{company.company_name}</h3>
                         <button type="button" onClick={() => setScoreBand(String(company.deal_score), String(company.deal_score))} title={`Show every company scoring ${company.deal_score}.\nDeal score out of 100.\n${SCORE_METRIC.join("\n")}`} className={`rounded-full px-2.5 py-1 text-[11px] font-semibold hover:opacity-80 ${PRIORITY_TONE[company.priority] || PRIORITY_TONE.low}`}>{company.deal_score} score</button>
                         <span className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${ACTIVITY_TONE[company.activity_status]}`}>{company.activity_status}</span>
@@ -1040,7 +1051,9 @@ export default function ProspectGenerationPage() {
                         {company.country_count > 1 && <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-[#0A4FE8]"><MapPin className="h-3 w-3" /> Available in {company.country_count} countries</span>}
                         {company.is_public && <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600"><Landmark className="h-3 w-3" /> {company.stock_exchanges?.length ? `${company.stock_exchanges.join(", ")}${company.ticker ? `: ${company.ticker}` : ""}` : "Publicly traded"}</span>}
                         {company.is_startup && <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600">Startup</span>}
-                        {company.review_status === "promoted" && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">On checklist</span>}
+                        {/* However it got there (shortlisted, or the older "Add to checklist"
+                            button), a company on the checklist says so. */}
+                        {company.prospect_id && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">On checklist</span>}
                         {(company.issues || []).map((issue) => (
                           <span key={issue} className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
                             <AlertTriangle className="h-3 w-3" /> {issueLabel(issue)}
@@ -1059,16 +1072,7 @@ export default function ProspectGenerationPage() {
                     </div>
                     {/* Below xl the labels drop away and every action becomes its
                         icon, so a row of five buttons still fits a phone. */}
-                    <div className="flex flex-wrap gap-2">
-                      {company.enrichment_status === "enriched" && !company.prospect_id && (
-                        <RowAction
-                          label="Add to checklist"
-                          icon={Users}
-                          primary
-                          busy={busy === company.id}
-                          onClick={() => act(company.id, { action: "promote", id: company.id }, `${company.company_name} was added to the prospect checklist.`)}
-                        />
-                      )}
+                    <div className="flex flex-wrap gap-2 lg:shrink-0 lg:flex-nowrap">
                       <RowAction
                         label="Audit"
                         title={`Run a full brand audit on ${company.company_name}`}
@@ -1351,7 +1355,7 @@ function RowAction({ label, icon: Icon, onClick, busy, disabled, primary, active
       disabled={busy || disabled}
       aria-label={label}
       title={title || label}
-      className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-50 ${base}`}
+      className={`inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold disabled:opacity-50 ${base}`}
     >
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Icon className="h-3.5 w-3.5" />}
       {!iconOnly && <span className="hidden xl:inline">{label}</span>}

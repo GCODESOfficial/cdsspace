@@ -261,7 +261,10 @@ export function deliverySpeedMeta(v: DeliverySpeed | null | undefined) {
 
 export const DEFAULT_PAYMENT_TERMS = "100% Upfront Payment. Payment is not Refundable";
 export const DEFAULT_REVISIONS_NOTE = "Designs are subject to Free 2 Revisions";
-export const DEFAULT_WORKING_HOURS = "9am–5:30pm Monday–Friday  UTC+1";
+// Service hours, not working hours: clients are served across time zones now,
+// so the document states the days we are reachable and makes no promise about
+// a clock in one country.
+export const DEFAULT_SERVICE_HOURS = "Monday to Friday";
 export const DEFAULT_QUOTATION_ESTIMATE_NOTE = "This quotation is a rough estimate for the project delivery. Final scope, timeline, and cost may change after confirmation.";
 export const QUOTATION_DELIVERY_PERIODS = [
   "3 business days",

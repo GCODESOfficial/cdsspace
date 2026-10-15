@@ -3,6 +3,7 @@ import "server-only";
 import { glashQuery } from "@/lib/glashdb/postgres";
 import { companyNameKey } from "@/lib/prospect-directory";
 import { enrichCompany } from "@/lib/prospect-enrichment";
+import { promoteCompanyToChecklist } from "@/lib/prospect-checklist";
 
 /**
  * One pass of prospect research.
@@ -46,8 +47,13 @@ export async function runEnrichmentPass(input: {
   // with a website to study is worth far more than a register row with no
   // site at all, and the budget is finite. research_priority is a generated
   // column with its own index, so this stays one index read.
+  // Only companies there is something to research. A register row with no
+  // website yields "no website found" and nothing else, while costing the same
+  // model tokens as a real prospect: the budget goes to the ones that can
+  // actually be analysed, and the rest wait for domain discovery to find them
+  // a site. A row named directly, or retried by hand, is still honoured.
   const claimed = retried.length < limit
-    ? [...retried, ...await claim("order by research_priority, created_at", limit - retried.length)]
+    ? [...retried, ...await claim("and website is not null order by research_priority, created_at", limit - retried.length)]
     : retried;
 
   const processed: Array<{ id: string; company_name: string; status: string; deal_score?: number }> = [];
@@ -109,6 +115,17 @@ export async function runEnrichmentPass(input: {
            values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
           [row.id, contact.full_name, contact.job_title, contact.seniority, contact.email, contact.email_confidence, contact.phone, contact.linkedin_url, contact.source_url],
         );
+      }
+      // Shortlisting a company that has not been researched yet only flags it;
+      // there is nothing to copy onto the checklist. Now there is, so it joins.
+      const waiting = await glashQuery<{ id: string }>(
+        `select id from public.prospect_companies where id = $1 and review_status = 'shortlisted' and prospect_id is null`,
+        [row.id],
+      ).catch(() => []);
+      if (waiting.length) {
+        await promoteCompanyToChecklist(row.id, actor, "shortlisted").catch((error) => {
+          console.error("[prospect-research] could not add a shortlisted company to the checklist:", error);
+        });
       }
       processed.push({ id: row.id, company_name: result.company_name, status: "enriched", deal_score: result.deal_score });
     } catch (error) {

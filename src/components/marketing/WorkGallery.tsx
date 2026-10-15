@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { coverVideoType, isVideoCover } from "@/lib/work-cover";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { ArrowUpRight } from "lucide-react";
@@ -38,8 +39,11 @@ export interface Work {
 
 /**
  * Remove repeats. Two rows with the same title (case-insensitive, trimmed)
- * are treated as duplicates; the most recent row wins because we fetch in
- * descending created_at order.
+ * are treated as duplicates, and the first one through wins.
+ *
+ * The page is fetched featured-first and then by descending created_at. Rows
+ * sharing a title share a featured position too, so the tie is still broken by
+ * created_at and the most recent copy is still the one that survives.
  */
 function dedupeWorks(rows: Work[]): Work[] {
     const seen = new Set<string>();
@@ -129,11 +133,21 @@ export const ProjectCard = ({
     const [imageFailed, setImageFailed] = useState(false);
     const effectiveShape = shape ?? localShape;
 
-    const handleImageLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
-        const nextShape = getWorkCoverShape(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight);
+    const applyShape = (width: number, height: number) => {
+        const nextShape = getWorkCoverShape(width, height);
         if (!nextShape) return;
         setLocalShape(nextShape);
         onImageShape?.(nextShape);
+    };
+
+    const handleImageLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
+        applyShape(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight);
+    };
+
+    // A video reports its size as videoWidth/videoHeight, so a film cover lays
+    // out on the same grid rules as a still one.
+    const handleVideoLoad = (event: React.SyntheticEvent<HTMLVideoElement>) => {
+        applyShape(event.currentTarget.videoWidth, event.currentTarget.videoHeight);
     };
 
     return (
@@ -151,8 +165,25 @@ export const ProjectCard = ({
                 data-cds-work-preview
                 className="relative block w-full h-full text-left rounded-[10px] overflow-hidden group border border-[#E3E8F4] cursor-pointer bg-[#050713] shadow-sm transition-shadow duration-500 hover:shadow-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2"
             >
-                {/* Cover image */}
-                {work.cover_image && !imageFailed ? (
+                {/* Cover: a still, or a short film played on loop. A video
+                    cover is muted and plays inline, which is what lets a
+                    browser start it without a tap. */}
+                {work.cover_image && !imageFailed && isVideoCover(work.cover_image) ? (
+                    <video
+                        key={work.cover_image}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        preload="metadata"
+                        aria-label={work.title}
+                        onError={() => setImageFailed(true)}
+                        onLoadedMetadata={handleVideoLoad}
+                        className="absolute inset-0 h-full w-full object-cover transform transition-transform duration-700 ease-out group-hover:scale-105"
+                    >
+                        <source src={work.cover_image} type={coverVideoType(work.cover_image)} />
+                    </video>
+                ) : work.cover_image && !imageFailed ? (
                     <Image
                         src={work.cover_image}
                         alt={work.title}

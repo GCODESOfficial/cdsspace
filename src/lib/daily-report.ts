@@ -44,10 +44,14 @@ const METRICS: Metric[] = [
   { key: "content_created", label: "Content created", group: "Content & posts", table: "content_items" },
   { key: "content_published", label: "Posts published", group: "Content & posts", table: "content_items", dateCol: "published_at", where: "status = 'published'" },
   // Finance
-  { key: "invoices", label: "Invoices raised", group: "Finance", table: "finance_invoices" },
-  { key: "invoice_value", label: "Invoice value", group: "Finance", table: "finance_invoices", sumCol: "total", money: true },
+  // An archived invoice has been withdrawn from the books, so it is neither
+  // counted nor valued here.
+  { key: "invoices", label: "Invoices raised", group: "Finance", table: "finance_invoices", where: "deleted_at is null" },
+  { key: "invoice_value", label: "Invoice value", group: "Finance", table: "finance_invoices", sumCol: "total", money: true, where: "deleted_at is null" },
   { key: "inflows", label: "Revenue inflows", group: "Finance", table: "finance_inflows", sumCol: "amount", money: true },
-  { key: "receipts", label: "Payments received", group: "Finance", table: "finance_receipts", sumCol: "amount", dateCol: "paid_at", money: true },
+  // A receipt against an archived invoice goes with it: cash recorded for an
+  // invoice that is no longer in the books would leave the two disagreeing.
+  { key: "receipts", label: "Payments received", group: "Finance", table: "finance_receipts", sumCol: "amount", dateCol: "paid_at", money: true, where: "not exists (select 1 from public.finance_invoices i where i.id = finance_receipts.invoice_id and i.deleted_at is not null)" },
   { key: "merch", label: "Merch orders", group: "Finance", table: "merch_orders" },
   // Applications
   { key: "applications", label: "Job applications", group: "Applications", table: "applications" },

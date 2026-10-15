@@ -1802,6 +1802,16 @@ export default function MeetRoomPage() {
           {mediaError && (
             <div className="mt-3 rounded-lg border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200">
               {mediaError}
+              {/* A client's own meeting is for CDS Space accounts: offer the
+                  way in, and come straight back to this room afterwards. */}
+              {/CDS Space accounts/.test(mediaError) && (
+                <Link
+                  href={`/login?next=${encodeURIComponent(typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : `/meet/${code}`)}`}
+                  className="mt-2 block font-semibold text-white underline underline-offset-2"
+                >
+                  Sign in to CDS Space
+                </Link>
+              )}
             </div>
           )}
           <div className={`mt-4 rounded-xl border p-3 ${isDark ? "border-white/10 bg-white/[0.03]" : "border-[#DDE5F2] bg-[#F8FAFD]"}`}>

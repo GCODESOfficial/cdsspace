@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from "next/server";
+import { isClientGroupThread } from "@/lib/client-project-chat";
 import { getClientChatContext } from "@/lib/client-project-chat";
 import { describeTeamMessage } from "@/lib/team-chat-server";
 
@@ -41,9 +42,8 @@ export async function GET() {
     const [{ data: threads }, { data: messages }] = await Promise.all([
       db
         .from("team_chat_threads")
-        .select("id, name, kind, project_id, is_announcement_only, created_at")
-        .in("id", projectThreadIds)
-        .not("project_id", "is", null),
+        .select("id, name, kind, project_id, is_announcement_only, created_at, archived_at, settings")
+        .in("id", projectThreadIds),
       db
         .from("team_chat_messages")
         .select("id, thread_id, body, attachment_url, sticker_key, deleted_at, sender_id, client_user_id, sender_is_admin, created_at")
@@ -64,11 +64,14 @@ export async function GET() {
       }
     }
 
-    projectThreads = (threads || []).map((thread: any) => {
+    // Project groups, and the client groups the super admin sets up. Both
+    // run on the same thread machinery, so they share every chat action.
+    projectThreads = (threads || []).filter((thread: any) => !thread.archived_at && (thread.project_id || isClientGroupThread(thread))).map((thread: any) => {
       const last = latestByThread.get(thread.id) || null;
       return {
         id: thread.id,
         kind: "project" as const,
+        isClientGroup: isClientGroupThread(thread),
         name: thread.name || "Project chat",
         projectId: thread.project_id,
         isAnnouncementOnly: !!thread.is_announcement_only,

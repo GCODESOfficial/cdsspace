@@ -69,12 +69,17 @@ export function ClientCMeet() {
           audio_only: request.audioOnly,
           scheduled_for: request.scheduledFor,
           agenda_items: request.agendaItems,
+          invite_emails: request.inviteEmails || [],
+          include_team: Boolean(request.includeTeam),
         }),
       });
       const payload = await response.json();
       if (!response.ok || !payload.ok) throw new Error(payload.error || "Could not create the meeting.");
       setMeetings((current) => [payload.meeting, ...current]);
       setKind(null);
+      if (Array.isArray(payload.not_found) && payload.not_found.length) {
+        await appAlert(`${payload.not_found.join(", ")} ${payload.not_found.length === 1 ? "does" : "do"} not have a CDS Space account, so ${payload.not_found.length === 1 ? "was" : "were"} not invited. Share the link once they sign up.`);
+      }
       if (!request.scheduledFor) {
         const meetingPath = payload.meeting?.link || buildCMeetPath(payload.meeting?.room_code, request.title);
         router.push(buildCMeetAutoJoinPath(meetingPath));
@@ -93,7 +98,7 @@ export function ClientCMeet() {
           <div>
             <p className="text-xs font-semibold text-blue-100">CDS Space calls</p>
             <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">cMeet</h1>
-            <p className="mt-2 max-w-xl text-sm leading-5 text-blue-100">Start an audio or video room immediately, with no admin approval required.</p>
+            <p className="mt-2 max-w-xl text-sm leading-5 text-blue-100">Start an audio or video room that is just for you, and invite friends with a CDS Space account.</p>
           </div>
           <div className="mt-5 grid gap-3 sm:max-w-lg sm:grid-cols-2">
             <button onClick={() => setKind("voice")} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/30 px-5 text-sm font-semibold hover:bg-white/10"><Headphones className="h-4 w-4" />Audio cMeet</button>
@@ -117,7 +122,7 @@ export function ClientCMeet() {
         </div>
       </section>
 
-      <MeetingModeModal open={Boolean(kind)} kind={kind || "video"} defaultTitle="Client meeting" busy={creating} onSubmit={create} onClose={() => { if (!creating) setKind(null); }} />
+      <MeetingModeModal open={Boolean(kind)} kind={kind || "video"} defaultTitle="My meeting" personal busy={creating} onSubmit={create} onClose={() => { if (!creating) setKind(null); }} />
     </div>
   );
 }

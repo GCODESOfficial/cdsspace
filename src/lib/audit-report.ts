@@ -240,7 +240,7 @@ export async function collectAuditReport(range: { from: string; to: string; from
     countSource("design_requests", "Design requests", "design_requests", "created_at", fromIso, toIso),
     countSource("banner_requests", "Banner requests", "banner_requests", "created_at", fromIso, toIso),
     countSource("merch_orders", "Merch orders", "merch_orders", "created_at", fromIso, toIso),
-    countSource("invoices", "Invoices created", "finance_invoices", "created_at", fromIso, toIso),
+    countSource("invoices", "Invoices created", "finance_invoices", "created_at", fromIso, toIso, "deleted_at is null"),
     countSource("projects", "Projects created", "finance_projects", "created_at", fromIso, toIso),
     countSource("team_members", "Team members added", "team_members", "created_at", fromIso, toIso),
     countSource("clients", "Client accounts", "profiles", "created_at", fromIso, toIso),
@@ -294,7 +294,7 @@ export async function collectAuditReport(range: { from: string; to: string; from
     monthlyCounts("design_requests", "created_at", fromIso, toIso),
     monthlyCounts("banner_requests", "created_at", fromIso, toIso),
     monthlyCounts("merch_orders", "created_at", fromIso, toIso),
-    monthlyCounts("finance_invoices", "created_at", fromIso, toIso),
+    monthlyCounts("finance_invoices", "created_at", fromIso, toIso, "deleted_at is null"),
     monthlyCounts("finance_projects", "created_at", fromIso, toIso),
     monthlyCounts("admin_activity_log", "created_at", fromIso, toIso, "action not in ('admin.login','team.login')"),
   ]);

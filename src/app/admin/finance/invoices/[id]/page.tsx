@@ -11,7 +11,7 @@ import { Banknote, BellRing, Copy, Download, Trash2, ExternalLink, Truck, Rocket
 import { UniversalShareButton } from "@/components/share/UniversalShareButton";
 import FinanceShell, { glassCard } from "@/components/finance/FinanceShell";
 import InvoiceDocument from "@/components/finance/InvoiceDocument";
-import { DELIVERY_SPEEDS, formatMoney, type DeliverySpeed, type FinanceInvoice, type FinanceInvoiceItem, type FinanceInvoicePayment, type FinanceReceipt, type InvoicePaymentSubmission } from "@/lib/finance/types";
+import { DELIVERY_SPEEDS, formatMoney, type DeliverySpeed, type FinanceBankAccount, type FinanceInvoice, type FinanceInvoiceItem, type FinanceInvoicePayment, type FinanceReceipt, type InvoicePaymentSubmission } from "@/lib/finance/types";
 import { buildInvoiceShareMessage } from "@/lib/finance/share";
 import DeliverySurchargeModal from "@/components/finance/DeliverySurchargeModal";
 import CreateProjectFromInvoiceModal, { type InvoiceForProject } from "@/components/finance/CreateProjectFromInvoiceModal";
@@ -58,6 +58,10 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   const { id } = use(params);
   const [invoice, setInvoice] = useState<FinanceInvoice | null>(null);
   const [items, setItems] = useState<FinanceInvoiceItem[]>([]);
+  // The accounts a client can actually pay into, read from Sales settings. The
+  // preview used to fall back to a hard-coded naira pair, so a dollar invoice
+  // claimed no account was listed while one was configured.
+  const [bankAccounts, setBankAccounts] = useState<FinanceBankAccount[] | undefined>(undefined);
   const [copied, setCopied] = useState(false);
   const [savedTerms, setSavedTerms] = useState(false);
   const [pendingSpeed, setPendingSpeed] = useState<DeliverySpeed | null>(null);
@@ -142,6 +146,27 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       .then((data) => setIsSuperAdmin(data?.role === "super_admin"))
       .catch(() => undefined);
   }, []);
+
+  // Matched to the invoice's own currency, the same rule the client's copy of
+  // the invoice follows, so the preview and the sent document agree.
+  useEffect(() => {
+    const currency = invoice?.currency;
+    if (!currency) return;
+    let cancelled = false;
+    // The admin settings endpoint, not the client one: this page is reached
+    // with an admin session, and the client endpoint would simply refuse it.
+    fetch("/api/admin/sales-settings", { cache: "no-store", credentials: "include" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const accounts: FinanceBankAccount[] = (data.bankAccounts || [])
+          .filter((account: FinanceBankAccount & { active?: boolean }) =>
+            account.currency === currency && account.active !== false);
+        setBankAccounts(accounts);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [invoice?.currency]);
 
   const loadVersions = async () => {
     setHistoryLoading(true);
@@ -246,10 +271,32 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     setTimeout(() => setSavedTerms(false), 1500);
   };
 
+  /**
+   * Archives the invoice.
+   *
+   * The server requires a reason of at least five characters and keeps the
+   * record rather than destroying it. This used to send no body at all, so
+   * every attempt was refused for a missing reason and the refusal was
+   * discarded, which left the button looking dead.
+   */
   const remove = async () => {
-    if (!(await appConfirm("Delete this invoice?"))) return;
-    const r = await fetch(`/api/admin/finance/invoices/${id}`, { method: "DELETE" });
-    if (r.ok) router.push("/admin/finance/invoices");
+    const reason = await appPrompt({
+      title: "Archive this invoice",
+      message: "Why is it being archived? At least five characters, and the reason stays in the audit log. The invoice is kept and leaves the financial records.",
+      confirmLabel: "Archive invoice",
+    });
+    if (reason === null) return;
+    if (reason.trim().length < 5) return void appAlert("Give a reason of at least five characters so the audit log explains this later.");
+    const r = await fetch(`/api/admin/finance/invoices/${id}`, {
+      method: "DELETE",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: reason.trim() }),
+    });
+    const payload = await r.json().catch(() => ({}));
+    if (!r.ok) return void appAlert(payload.error || "This invoice could not be archived.");
+    appToast({ message: "Invoice archived and removed from the financial records.", kind: "success" });
+    router.push("/admin/finance/invoices");
   };
 
   const publicUrl = invoice ? `${typeof window !== "undefined" ? window.location.origin : ""}/invoice/${invoice.public_token}` : "";
@@ -553,7 +600,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             />
           </div>
           <div className="md:col-span-2">
-            <Label className="text-[11px] uppercase tracking-wide text-gray-500">Working Hours</Label>
+            <Label className="text-[11px] uppercase tracking-wide text-gray-500">Service Hours</Label>
             <Input
               className="h-11 rounded-xl mt-1.5"
               defaultValue={invoice.working_hours || ""}
@@ -603,7 +650,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
-      <InvoiceDocument invoice={invoice} items={items} />
+      <InvoiceDocument invoice={invoice} items={items} bankAccounts={bankAccounts} />
 
       {pendingSpeed && (
         <DeliverySurchargeModal

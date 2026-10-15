@@ -10,6 +10,7 @@ import {
   FileText,
   Loader2,
   MessageSquare,
+  MessageSquarePlus,
   Paperclip,
   Phone,
   Send,
@@ -49,6 +50,7 @@ import {
 } from "@/components/ui/context-menu";
 import { isVoiceNote, isVoiceNoteCaption, VoiceNotePlayer } from "@/components/chat/VoiceNotePlayer";
 import { VoiceRecorder, voiceNoteCaption } from "@/components/chat/VoiceRecorder";
+import { PersonAvatar, PersonConversationPane, StartChatDialog, type PersonConversation } from "@/components/chat/ClientPeopleChat";
 
 const EmbeddedMeetingPanel = dynamic(
   () => import("@/components/chat/EmbeddedMeetingPanel").then((module) => module.EmbeddedMeetingPanel),
@@ -58,6 +60,8 @@ const EmbeddedMeetingPanel = dynamic(
 interface ClientThread {
   id: string;
   kind: "direct" | "project";
+  /** A group the CDS Space team set up, rather than a project's group. */
+  isClientGroup?: boolean;
   name: string;
   projectId: string | null;
   isAnnouncementOnly: boolean;
@@ -146,6 +150,26 @@ export default function ClientMessagesPage() {
   const [meetingPrompt, setMeetingPrompt] = useState<"voice" | "video" | null>(null);
   const [activeMeeting, setActiveMeeting] = useState<{ url: string; title: string } | null>(null);
   const [showConversation, setShowConversation] = useState(false);
+  // Chats with other clients, by email. Opening one sets selectedId to null so
+  // the CDS Space thread is not polled, or marked read, behind it.
+  const [people, setPeople] = useState<PersonConversation[]>([]);
+  const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const [startChatOpen, setStartChatOpen] = useState(false);
+  const personOpenRef = useRef(false);
+  personOpenRef.current = Boolean(selectedPersonId);
+  const selectedPerson = useMemo(() => people.find((entry) => entry.id === selectedPersonId) || null, [people, selectedPersonId]);
+  const loadPeople = useCallback(async () => {
+    try {
+      const response = await fetch("/api/client/chat/contacts", { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (response.ok && payload.ok) setPeople(payload.conversations || []);
+    } catch { /* the people list is optional; the rest of chat still works */ }
+  }, []);
+  useEffect(() => {
+    void loadPeople();
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void loadPeople(); }, 8000);
+    return () => window.clearInterval(timer);
+  }, [loadPeople]);
   const [replyingTo, setReplyingTo] = useState<ClientMessage | null>(null);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [pinnedIndex, setPinnedIndex] = useState(0);
@@ -187,7 +211,7 @@ export default function ClientMessagesPage() {
         threadsSnapshot.current = snapshot;
         setThreads(next);
       }
-      setSelectedId((current) => current && next.some((thread) => thread.id === current) ? current : next[0]?.id || null);
+      setSelectedId((current) => current && next.some((thread) => thread.id === current) ? current : personOpenRef.current ? null : next[0]?.id || null);
     } catch (error) {
       console.error(error);
     } finally {
@@ -552,6 +576,16 @@ export default function ClientMessagesPage() {
     }
   };
 
+  /** Sends several attachments in the order they were chosen. */
+  const uploadFiles = async (files: File[]) => {
+    for (const file of files) {
+      // eslint-disable-next-line no-await-in-loop
+      // Never staged for a caption: staging is for a pasted photo, and a
+      // chosen batch is meant to send.
+      await uploadFile(file, false);
+    }
+  };
+
   const handlePhotoPaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
     if (!selected || selected.isAnnouncementOnly || uploading || sending) return;
     const photos = Array.from(event.clipboardData.items)
@@ -663,9 +697,15 @@ export default function ClientMessagesPage() {
             <h1 className="text-[15px] font-bold text-[#0D1B39]">Chat</h1>
             <p className="mt-0.5 text-[11px] leading-4 text-slate-400">Direct messages and project groups</p>
           </div>
-          <div className="grid h-10 w-10 place-items-center rounded-2xl bg-blue-50 text-[#0A4FE8]">
-            <MessageSquare className="h-5 w-5" />
-          </div>
+          <button
+            type="button"
+            onClick={() => setStartChatOpen(true)}
+            className="grid h-10 w-10 place-items-center rounded-2xl bg-blue-50 text-[#0A4FE8] transition hover:bg-[#0A4FE8] hover:text-white"
+            title="Start a chat with someone by email"
+            aria-label="Start a chat"
+          >
+            <MessageSquarePlus className="h-5 w-5" />
+          </button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-3">
@@ -674,8 +714,8 @@ export default function ClientMessagesPage() {
           ) : threads.map((thread) => (
             <button
               key={thread.id}
-              onClick={() => { setSelectedId(thread.id); setShowConversation(true); }}
-              className={`mb-2 flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-start transition ${selectedId === thread.id ? "border-blue-500 bg-blue-50/70" : "border-transparent hover:bg-slate-50"}`}
+              onClick={() => { setSelectedPersonId(null); setSelectedId(thread.id); setShowConversation(true); }}
+              className={`mb-2 flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-start transition ${selectedId === thread.id && !selectedPersonId ? "border-blue-500 bg-blue-50/70" : "border-transparent hover:bg-slate-50"}`}
             >
               <div data-directional-copy className="min-w-0 flex-1 text-start">
                 <div className="flex items-center gap-2">
@@ -683,18 +723,55 @@ export default function ClientMessagesPage() {
                   {thread.unreadCount > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#0A4FE8] px-1 text-[10px] font-bold text-white">{thread.unreadCount}</span>}
                 </div>
                 <ChatSidebarPreview text={thread.lastMessage} className="mt-1 h-4 text-[11px] text-slate-400" />
-                <p className="mt-1 text-[10px] font-medium text-slate-300">{thread.kind === "project" ? "Project group" : "Private conversation"}</p>
+                <p className="mt-1 text-[10px] font-medium text-slate-300">{thread.kind === "project" ? (thread.isClientGroup ? "Group" : "Project group") : "Private conversation"}</p>
               </div>
               <div className={`grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-2xl ${thread.kind === "project" ? "bg-indigo-50 text-indigo-600" : "bg-blue-50 text-[#0A4FE8]"}`}>
                 {thread.kind === "project" ? <Users className="h-5 w-5" /> : <Image src="/favicon.png" alt="CDS Space" width={44} height={44} className="h-full w-full object-cover" />}
               </div>
             </button>
           ))}
+          {!loadingThreads && (
+            <div className="mt-3 border-t border-slate-100 pt-3">
+              <div className="mb-2 flex items-center justify-between px-1">
+                <p className="text-[11px] font-semibold text-slate-400">People</p>
+                <button type="button" onClick={() => setStartChatOpen(true)} className="text-[11px] font-semibold text-[#0A4FE8] hover:underline">New chat</button>
+              </div>
+              {people.length === 0 ? (
+                <p className="px-1 pb-2 text-[11px] leading-4 text-slate-400">Chat with anyone who has a CDS Space account, using the email they sign in with.</p>
+              ) : people.map((person) => (
+                <button
+                  key={person.id}
+                  onClick={() => { setSelectedPersonId(person.id); setSelectedId(null); setShowConversation(true); }}
+                  className={`mb-2 flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-start transition ${selectedPersonId === person.id ? "border-blue-500 bg-blue-50/70" : "border-transparent hover:bg-slate-50"}`}
+                >
+                  <div className="min-w-0 flex-1 text-start">
+                    <div className="flex items-center gap-2">
+                      <p className="flex-1 truncate text-[13px] font-bold text-[#0D1B39]">{person.other.name}</p>
+                      {person.unreadCount > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#0A4FE8] px-1 text-[10px] font-bold text-white">{person.unreadCount}</span>}
+                      {person.status === "pending" && person.direction === "incoming" && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Request</span>}
+                    </div>
+                    <ChatSidebarPreview text={person.lastMessage} className="mt-1 h-4 text-[11px] text-slate-400" />
+                    <p className="mt-1 text-[10px] font-medium text-slate-300">
+                      {person.status === "pending" ? (person.direction === "incoming" ? "Wants to chat with you" : "Waiting for them to accept") : person.status === "blocked" ? "Blocked" : "Direct message"}
+                    </p>
+                  </div>
+                  <PersonAvatar person={person.other} />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </aside>
 
       <main className={`${showConversation ? "flex" : "hidden md:flex"} relative min-w-0 flex-1 flex-col bg-slate-50`}>
-        {selected ? (
+        {selectedPerson ? (
+          <PersonConversationPane
+            key={selectedPerson.id}
+            conversation={selectedPerson}
+            onBack={() => { setShowConversation(false); setSelectedPersonId(null); }}
+            onChanged={loadPeople}
+          />
+        ) : selected ? (
           <>
             <header data-chat-thread className="flex min-h-[72px] shrink-0 items-center gap-2 border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur-xl sm:gap-3 sm:px-5">
               <button onClick={() => setShowConversation(false)} className="grid h-9 w-9 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 md:hidden" aria-label="Back to conversations">
@@ -705,7 +782,7 @@ export default function ClientMessagesPage() {
               </div>
               <div data-directional-copy className="min-w-0 flex-1 text-start">
                 <h2 className="truncate text-[14px] font-bold text-[#0D1B39]">{selected.name}</h2>
-                <p className="truncate text-[11px] text-slate-400">{selected.kind === "project" ? "Shared with your project team" : "CDS Space client support"}</p>
+                <p className="truncate text-[11px] text-slate-400">{selected.kind === "project" ? (selected.isClientGroup ? "Group chat with CDS Space" : "Shared with your project team") : "CDS Space client support"}</p>
               </div>
               <button onClick={() => void startCall("voice")} disabled={!!startingCall || selected.isAnnouncementOnly} className="grid h-10 w-10 place-items-center rounded-xl text-slate-500 transition hover:bg-blue-50 hover:text-[#0A4FE8] disabled:opacity-40" title="Start audio call">
                 {startingCall === "voice" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Phone className="h-4 w-4" />}
@@ -897,7 +974,7 @@ export default function ClientMessagesPage() {
                     </div>
                   )}
                 <div className="space-y-2">
-                  <input ref={fileRef} type="file" className="hidden" accept="image/*,video/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadFile(file); }} />
+                  <input ref={fileRef} type="file" multiple className="hidden" accept="image/*,video/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv" onChange={(event) => { const files = Array.from(event.target.files || []); event.target.value = ""; if (files.length) void uploadFiles(files); }} />
                   <div className="flex min-h-9 items-center gap-1 overflow-x-auto px-1">
                     <button onClick={() => fileRef.current?.click()} disabled={uploading || sending} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-blue-50 hover:text-[#0A4FE8] disabled:opacity-40" title="Send a photo or document" aria-label="Send a photo or document">
                       {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
@@ -926,6 +1003,17 @@ export default function ClientMessagesPage() {
           <div className="flex flex-1 flex-col items-center justify-center text-slate-400"><MessageSquare className="mb-3 h-10 w-10" /><p className="text-sm">Select a conversation</p></div>
         )}
       </main>
+      <StartChatDialog
+        open={startChatOpen}
+        onClose={() => setStartChatOpen(false)}
+        onStarted={(id) => {
+          void loadPeople().then(() => {
+            setSelectedPersonId(id);
+            setSelectedId(null);
+            setShowConversation(true);
+          });
+        }}
+      />
       <MeetingModeModal
         open={Boolean(meetingPrompt)}
         kind={meetingPrompt || "video"}

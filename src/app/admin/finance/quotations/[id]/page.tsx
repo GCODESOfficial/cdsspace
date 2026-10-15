@@ -363,7 +363,7 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
             <Input className="h-11 rounded-xl mt-1.5" defaultValue={quotation.revisions_note || ""} onBlur={(e) => patchQuotation({ revisions_note: e.target.value })} />
           </div>
           <div>
-            <Label className="text-[11px] uppercase tracking-wide text-gray-500">Working Hours</Label>
+            <Label className="text-[11px] uppercase tracking-wide text-gray-500">Service Hours</Label>
             <Input className="h-11 rounded-xl mt-1.5" defaultValue={quotation.working_hours || ""} onBlur={(e) => patchQuotation({ working_hours: e.target.value })} />
           </div>
           <div className="md:col-span-2">

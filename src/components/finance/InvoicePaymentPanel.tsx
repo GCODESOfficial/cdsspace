@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Building2, Check, Clock3, CreditCard, Download, FileUp, Loader2, ShieldCheck, X } from "lucide-react";
+import { Building2, Check, Clock3, Copy, CreditCard, Download, FileUp, Loader2, ShieldCheck, X } from "lucide-react";
 import { formatMoney, type FinanceBankAccount, type FinanceInvoice, type FinanceReceipt, type InvoicePaymentSubmission } from "@/lib/finance/types";
 
 export default function InvoicePaymentPanel({
@@ -23,11 +23,47 @@ export default function InvoicePaymentPanel({
   onSubmitted: (submission: InvoicePaymentSubmission) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Which account number was just copied, so the confirmation shows on that
+  // card alone when an invoice lists more than one account.
+  const [copiedAccount, setCopiedAccount] = useState<string | null>(null);
   const [method, setMethod] = useState<"choice" | "transfer">("choice");
   const [reference, setReference] = useState(submission?.transfer_reference || "");
   const outstanding = Math.max(Number(invoice.total || 0) - Number(invoice.amount_paid || 0), 0);
   const [amount, setAmount] = useState(String(outstanding));
   const [proof, setProof] = useState<File | null>(null);
+
+  /**
+   * Copies the account number by itself.
+   *
+   * People paying from a banking app paste this straight into the beneficiary
+   * field, so it must be the digits alone with no bank name or label attached.
+   * execCommand is kept as a fallback because the async clipboard is refused
+   * on an insecure origin and in some in-app browsers.
+   */
+  async function copyAccountNumber(accountNumber: string) {
+    const digits = String(accountNumber || "").replace(/\s+/g, "");
+    if (!digits) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(digits);
+      } else {
+        const field = document.createElement("textarea");
+        field.value = digits;
+        field.setAttribute("readonly", "");
+        field.style.position = "fixed";
+        field.style.opacity = "0";
+        document.body.appendChild(field);
+        field.select();
+        document.execCommand("copy");
+        document.body.removeChild(field);
+      }
+      setCopiedAccount(digits);
+      window.setTimeout(() => setCopiedAccount((current) => (current === digits ? null : current)), 2500);
+    } catch {
+      // A browser that refuses the clipboard leaves the number on screen to
+      // read, so this must never interrupt the payment.
+    }
+  }
   const [submitting, setSubmitting] = useState(false);
   const [startingPaystack, setStartingPaystack] = useState(false);
   const [error, setError] = useState("");
@@ -122,7 +158,19 @@ export default function InvoicePaymentPanel({
               </div>
             ) : (
               <div className="space-y-5 p-5 sm:p-6">
-                <div className="grid gap-3 sm:grid-cols-2">{bankAccounts.map((account) => <div key={account.id || `${account.currency}-${account.bank_name}-${account.account_number || account.iban}`} className="rounded-2xl bg-[#06103A] p-4 text-white"><p className="text-[10px] font-bold uppercase tracking-wider text-blue-200">{account.bank_name} · {account.currency}</p>{account.account_number && <p className="mt-2 font-mono text-xl font-black tracking-wide">{account.account_number}</p>}{account.iban && <p className="mt-2 break-all font-mono text-sm font-black tracking-wide">IBAN {account.iban}</p>}<p className="mt-1 text-[11px] text-white/65">{account.account_name}</p>{account.swift_bic && <p className="mt-2 text-[10px] text-white/60">SWIFT/BIC {account.swift_bic}</p>}{account.routing_number && <p className="mt-1 text-[10px] text-white/60">Routing {account.routing_number}</p>}{account.instructions && <p className="mt-2 text-[10px] leading-4 text-blue-100">{account.instructions}</p>}</div>)}</div>
+                <div className="grid gap-3 sm:grid-cols-2">{bankAccounts.map((account) => <div key={account.id || `${account.currency}-${account.bank_name}-${account.account_number || account.iban}`} className="rounded-2xl bg-[#06103A] p-4 text-white"><p className="text-[10px] font-bold uppercase tracking-wider text-blue-200">{account.bank_name} · {account.currency}</p>{account.account_number && <div className="mt-2 flex items-center gap-2">
+  <p className="min-w-0 flex-1 break-all font-mono text-xl font-black tracking-wide">{account.account_number}</p>
+  <button
+    type="button"
+    onClick={() => void copyAccountNumber(account.account_number as string)}
+    aria-label={`Copy account number ${account.account_number}`}
+    className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[11px] font-bold transition ${copiedAccount === String(account.account_number).replace(/\s+/g, "") ? "bg-emerald-500 text-white" : "bg-white text-[#06103A] hover:bg-blue-50"}`}
+  >
+    {copiedAccount === String(account.account_number).replace(/\s+/g, "")
+      ? <><Check className="h-4 w-4" /> Copied</>
+      : <><Copy className="h-4 w-4" /> Copy</>}
+  </button>
+</div>}{account.iban && <p className="mt-2 break-all font-mono text-sm font-black tracking-wide">IBAN {account.iban}</p>}<p className="mt-1 text-[11px] text-white/65">{account.account_name}</p>{account.swift_bic && <p className="mt-2 text-[10px] text-white/60">SWIFT/BIC {account.swift_bic}</p>}{account.routing_number && <p className="mt-1 text-[10px] text-white/60">Routing {account.routing_number}</p>}{account.instructions && <p className="mt-2 text-[10px] leading-4 text-blue-100">{account.instructions}</p>}</div>)}</div>
                 <div><label className="text-[11px] font-bold text-[#0D1B39]">Amount transferred</label><input type="number" min="0.01" max={outstanding} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-4 text-sm outline-none focus:border-[#0A4FE8] focus:ring-4 focus:ring-blue-100" /><p className="mt-1 text-[10px] text-slate-500">Outstanding balance: {formatMoney(outstanding, invoice.currency)}</p></div>
                 <div><label className="text-[11px] font-bold text-[#0D1B39]">Transfer reference (optional)</label><input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="Bank reference or narration" className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-4 text-sm outline-none focus:border-[#0A4FE8] focus:ring-4 focus:ring-blue-100" /></div>
                 <label className="block rounded-2xl border border-dashed border-blue-300 bg-blue-50/50 p-4"><span className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-white text-[#0A4FE8]"><FileUp className="h-5 w-5" /></span><span><span className="block text-xs font-black text-[#0D1B39]">Upload proof of payment (optional)</span><span className="mt-1 block text-[10px] text-slate-500">PNG, JPG, WEBP or PDF · up to 10MB</span></span></span><input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" className="mt-3 block w-full text-[11px] text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-[#0A4FE8] file:px-3 file:py-2 file:text-[10px] file:font-bold file:text-white" onChange={(event) => setProof(event.target.files?.[0] || null)} /></label>

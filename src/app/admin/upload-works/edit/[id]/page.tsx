@@ -4,6 +4,7 @@
 "use client"
 
 import type React from "react"
+import { isVideoCover } from "@/lib/work-cover";
 
 import { useState, useEffect, useMemo, type FormEvent } from "react"
 import { useRouter, useParams } from "next/navigation"
@@ -383,10 +384,13 @@ export default function EditWorkPage() {
                   <span className="font-semibold text-gray-700">Recommended: 1200 x 1500 px</span> (4:5 portrait).
                   Keep the subject centred: the card is about 397x496 px on the home page and 443x504 px on the Work
                   page, so edges may crop slightly. JPG, PNG, or WebP, under 2 MB.
+                  A short MP4 or WebM works too: it plays on loop, silently.
                 </p>
                 <div className="flex flex-wrap items-start gap-4">
                   <div className="relative h-[150px] w-[120px] shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
-                    {previewCover ? (
+                    {previewCover && (isVideoCover(previewCover) || coverImage?.type.startsWith("video/")) ? (
+                      <video src={previewCover} autoPlay loop muted playsInline className="h-full w-full object-cover" />
+                    ) : previewCover ? (
                       <img src={previewCover} alt="Cover" className="h-full w-full object-cover" />
                     ) : (
                       <div className="grid h-full w-full place-items-center text-slate-300">
@@ -395,7 +399,7 @@ export default function EditWorkPage() {
                     )}
                   </div>
                   <div className="min-w-[240px] flex-1 space-y-2">
-                    <Input id="coverImage" type="file" accept="image/*" onChange={handleCoverImageChange} />
+                    <Input id="coverImage" type="file" accept="image/*,video/mp4,video/webm,video/quicktime" onChange={handleCoverImageChange} />
                     <p className="text-xs text-slate-500">
                       {coverImage
                         ? "New cover selected. It replaces the old one when you save."

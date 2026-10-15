@@ -59,6 +59,8 @@ export interface TaskboardTask {
   due_at: string | null;
   position: number;
   completed_at: string | null;
+  /** Status of the delivery raised from this task, if there is one. */
+  delivery_status?: string | null;
   created_at: string;
   updated_at: string;
   created_by_kind: "admin" | "team" | null;
@@ -79,6 +81,9 @@ export interface TaskboardList {
   position: number;
   created_by_kind: "admin" | "team" | null;
   created_by_id: string | null;
+  /** Set when the list has been put away; its tasks are kept as they were. */
+  archived_at?: string | null;
+  archived_by?: string | null;
   tasks: TaskboardTask[];
   members: TaskboardMember[];
 }

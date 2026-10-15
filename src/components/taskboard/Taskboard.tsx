@@ -24,6 +24,7 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   Activity,
   Archive,
+  ArchiveRestore,
   Calendar,
   Check,
   CheckCircle2,
@@ -37,6 +38,7 @@ import {
   ListPlus,
   Loader2,
   MessageSquare,
+  GitMerge,
   MoreHorizontal,
   Package,
   ShieldCheck,
@@ -54,6 +56,7 @@ import {
 import { toast } from "sonner";
 import { appAlert, appConfirm } from "@/lib/app-notify";
 import { TaskDeliveryModal } from "@/components/taskboard/TaskDeliveryModal";
+import { TASK_DELIVERY_TONES, taskDeliveryBadge, taskDeliveryWasSubmitted } from "@/lib/taskboard/delivery-status";
 import { PlatformMediaViewer } from "@/components/media/PlatformMediaViewer";
 import {
   TASKBOARD_COLORS,
@@ -129,6 +132,7 @@ function taskListElementId(id: string) {
 export function Taskboard({ portal }: Props) {
   const [data, setData] = useState<TaskboardPayload | null>(null);
   const [lists, setLists] = useState<TaskboardList[]>([]);
+  const [showArchivedLists, setShowArchivedLists] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [modal, setModal] = useState<Modal>(null);
@@ -516,12 +520,27 @@ export function Taskboard({ portal }: Props) {
             className="w-full min-w-0 snap-x snap-proximity scroll-smooth scroll-px-4 overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 pb-6 pt-3 [scrollbar-width:thin] md:scroll-px-7 md:px-7 lg:h-[calc(100dvh-230px)] lg:min-h-[420px] lg:snap-none lg:overflow-auto lg:overscroll-contain lg:py-5"
             style={{ WebkitOverflowScrolling: "touch" }}
           >
-            <SortableContext items={lists.map((list) => listDndId(list.id))} strategy={horizontalListSortingStrategy}>
+            {lists.some((list) => list.archived_at) && (
+              <div className="mb-2 flex">
+                <button
+                  type="button"
+                  onClick={() => setShowArchivedLists((shown) => !shown)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-[11.5px] font-semibold text-slate-600 hover:border-[#0A4FE8] hover:text-[#0A4FE8]"
+                >
+                  <Archive className="h-3.5 w-3.5" />
+                  {showArchivedLists ? "Hide archived lists" : `Archived lists (${lists.filter((list) => list.archived_at).length})`}
+                </button>
+              </div>
+            )}
+            <SortableContext items={lists.filter((list) => showArchivedLists || !list.archived_at).map((list) => listDndId(list.id))} strategy={horizontalListSortingStrategy}>
               <div className="flex w-max min-w-full items-start gap-3 pb-4 sm:gap-4">
-                {lists.map((list) => (
+                {lists.filter((list) => showArchivedLists || !list.archived_at).map((list) => (
                   <TaskList
                     key={list.id}
                     list={list}
+                    mergeTargets={lists
+                      .filter((other) => other.id !== list.id && !other.archived_at)
+                      .map((other) => ({ id: other.id, title: other.title }))}
                     portal={portal}
                     boardMembers={data.members}
                     canEdit={data.viewer.can_edit}
@@ -635,6 +654,7 @@ export function Taskboard({ portal }: Props) {
 
 function TaskList({
   list,
+  mergeTargets,
   boardMembers,
   canEdit,
   canManage,
@@ -646,6 +666,8 @@ function TaskList({
   post,
 }: {
   list: TaskboardList;
+  /** The other live lists on this board, which this one can be merged into. */
+  mergeTargets: Array<{ id: string; title: string }>;
   portal: "admin" | "team";
   boardMembers: TaskboardMember[];
   canEdit: boolean;
@@ -709,6 +731,45 @@ function TaskList({
     }
   }
 
+  async function archiveList() {
+    const confirmed = await appConfirm({
+      title: `Archive “${list.title}”?`,
+      message: "The list and everything in it is kept, and comes off the board. You can restore it later.",
+      confirmLabel: "Archive list",
+    });
+    if (!confirmed) return;
+    try {
+      await post("archive_list", { list_id: list.id });
+      await onReload();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not archive list.");
+    }
+  }
+
+  async function restoreList() {
+    try {
+      await post("restore_list", { list_id: list.id });
+      await onReload();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not restore list.");
+    }
+  }
+
+  async function mergeInto(targetId: string, targetTitle: string) {
+    const confirmed = await appConfirm({
+      title: `Merge into “${targetTitle}”?`,
+      message: `Every task in “${list.title}” moves to “${targetTitle}”, keeping its people, comments and files. The emptied list is archived.`,
+      confirmLabel: "Merge lists",
+    });
+    if (!confirmed) return;
+    try {
+      await post("merge_lists", { list_id: list.id, target_list_id: targetId });
+      await onReload();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not merge the lists.");
+    }
+  }
+
   async function deleteList() {
     const confirmed = await appConfirm({
       title: `Delete “${list.title}”?`,
@@ -755,6 +816,9 @@ function TaskList({
           }}
           className="min-w-0 flex-1 rounded-lg bg-transparent px-2.5 py-1.5 text-[13px] font-bold text-[#0D1B39] outline-none transition focus:bg-white"
         />
+        {list.archived_at && (
+          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">Archived</span>
+        )}
         <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-bold text-slate-500">{activeTasks.length}</span>
         {canManage && <div className="relative">
           <button type="button" onClick={() => setMenuOpen((open) => !open)} className="rounded-lg p-1.5 text-slate-400 hover:bg-white">
@@ -774,10 +838,34 @@ function TaskList({
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-slate-700 hover:bg-slate-50">
                 <UserPlus className="h-3.5 w-3.5" /> Add people
               </button>
-              <button type="button" onClick={() => { setMenuOpen(false); void deleteList(); }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-rose-600 hover:bg-rose-50">
-                <Trash2 className="h-3.5 w-3.5" /> Delete list
-              </button>
+              {mergeTargets.length > 0 && (
+                <div className="border-t border-slate-100 pt-1.5 mt-1.5">
+                  <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Merge into</p>
+                  {mergeTargets.map((target) => (
+                    <button key={target.id} type="button" onClick={() => { setMenuOpen(false); void mergeInto(target.id, target.title); }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-slate-700 hover:bg-slate-50">
+                      <GitMerge className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{target.title}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="border-t border-slate-100 pt-1.5 mt-1.5">
+                {list.archived_at ? (
+                  <button type="button" onClick={() => { setMenuOpen(false); void restoreList(); }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-slate-700 hover:bg-slate-50">
+                    <ArchiveRestore className="h-3.5 w-3.5" /> Restore list
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => { setMenuOpen(false); void archiveList(); }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-slate-700 hover:bg-slate-50">
+                    <Archive className="h-3.5 w-3.5" /> Archive list
+                  </button>
+                )}
+                <button type="button" onClick={() => { setMenuOpen(false); void deleteList(); }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-rose-600 hover:bg-rose-50">
+                  <Trash2 className="h-3.5 w-3.5" /> Delete list
+                </button>
+              </div>
             </div>
           )}
         </div>}
@@ -987,6 +1075,11 @@ function TaskCard({
         <span className={`rounded-md px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide ${priorityClass(task.priority)}`}>
           {task.priority}
         </span>
+        {taskDeliveryBadge(task.delivery_status) && (
+          <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${TASK_DELIVERY_TONES[taskDeliveryBadge(task.delivery_status)!.tone]}`}>
+            <Package className="h-3 w-3" /> {taskDeliveryBadge(task.delivery_status)!.label}
+          </span>
+        )}
         {task.due_at && (
           <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
             isOverdue(task) ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-500"
@@ -1443,7 +1536,11 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
   const [openingDelivery, setOpeningDelivery] = useState(false);
   const [sendingDelivery, setSendingDelivery] = useState(false);
   /** What the board knows about this task's delivery, once it has asked. */
-  const [deliveryState, setDeliveryState] = useState<{ status: string; summary: string } | null>(null);
+  const [deliveryState, setDeliveryState] = useState<{ status: string; summary: string } | null>(
+    task.delivery_status ? { status: task.delivery_status, summary: "" } : null,
+  );
+  const deliveryBadge = taskDeliveryBadge(deliveryState?.status);
+  const deliverySubmitted = taskDeliveryWasSubmitted(deliveryState?.status);
 
   /**
    * The delivery modal: files or whole folders, a cover, and the send that
@@ -1801,10 +1898,17 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
           {/* Only a saved task can carry a delivery, since the draft is keyed to it. */}
           {task.id && (
             <button type="button" onClick={() => setDeliveryOpen(true)}
-              title="Upload the finished files or folders, add a cover, and send the delivery for approval"
+              title={deliverySubmitted
+                ? "See the delivery already sent and upload a new version. The previous one is archived."
+                : "Upload the finished files or folders, add a cover, and send the delivery for approval"}
               className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[#0A4FE8]/30 bg-[#0A4FE8]/[0.04] px-3 py-2.5 text-[12px] font-semibold text-[#0A4FE8] hover:bg-[#0A4FE8]/10 disabled:opacity-50 sm:justify-start">
-              <Package className="h-4 w-4" /> Create delivery
+              <Package className="h-4 w-4" /> {deliverySubmitted ? "Update delivery" : "Create delivery"}
             </button>
+          )}
+          {deliveryBadge && (
+            <span className={`inline-flex min-h-10 items-center gap-1.5 self-center rounded-xl px-3 text-[12px] font-semibold ${TASK_DELIVERY_TONES[deliveryBadge.tone]}`}>
+              <Package className="h-4 w-4" /> {deliveryBadge.label}
+            </span>
           )}
           {deliveryState?.summary && (
             <p className="w-full text-[11.5px] text-slate-500">{deliveryState.summary}</p>
@@ -1815,9 +1919,11 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
               taskId={task.id}
               taskTitle={task.title || "Task delivery"}
               onClose={() => setDeliveryOpen(false)}
-              onSent={(summary) => {
-                setDeliveryState({ status: "submitted", summary });
-                void appAlert(summary);
+              onSent={(summary, status) => {
+                setDeliveryState({ status, summary });
+                // Reload the board once the message is read, so the card
+                // shows the delivery as pending approval.
+                void Promise.resolve(appAlert(summary)).then(() => onChanged());
               }}
             />
           )}

@@ -112,9 +112,22 @@ export default function InvoicesPage() {
   const clearSelection = () => setSelected(new Set());
 
   const bulkPatch = async (status: string) => {
+    // A paid invoice cannot be cancelled, so it is never sent: the server
+    // refuses it anyway, and asking is how a confusing error gets shown.
+    const targets = status === "cancelled"
+      ? Array.from(selected).filter((id) => {
+        const invoice = rows.find((row) => row.id === id);
+        return invoice && invoice.status !== "paid" && Number(invoice.amount_paid || 0) <= 0;
+      })
+      : Array.from(selected);
+    const skipped = selected.size - targets.length;
+    if (status === "cancelled" && skipped > 0) {
+      appAlert(`${skipped} paid invoice${skipped === 1 ? "" : "s"} cannot be cancelled. Record a refund or raise a credit note instead.`);
+    }
+    if (!targets.length) { clearSelection(); return; }
     setWorking(true);
     const responses = await Promise.all(
-      Array.from(selected).map((id) =>
+      targets.map((id) =>
         fetch(`/api/admin/finance/invoices/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) })
       )
     );
@@ -126,14 +139,39 @@ export default function InvoicesPage() {
   };
   const bulkDelete = async () => {
     if (!isSuperAdmin) return void appAlert("Only a super admin can archive invoices.");
-    const reason = await appPrompt(`Why are you archiving ${selected.size} invoice${selected.size === 1 ? "" : "s"}? This reason will remain in the audit log.`);
-    if (!reason?.trim()) return;
+    const count = selected.size;
+    const reason = await appPrompt({
+      title: `Archive ${count} invoice${count === 1 ? "" : "s"}`,
+      message: "Why? At least five characters, and the reason stays in the audit log. The invoices are kept and leave the financial records.",
+      confirmLabel: `Archive ${count === 1 ? "invoice" : "invoices"}`,
+    });
+    if (reason === null) return;
+    // The server asks for five characters. Saying so here beats sending the
+    // request and reporting a failure that does not explain itself.
+    if (reason.trim().length < 5) return void appAlert("Give a reason of at least five characters so the audit log explains this later.");
     setWorking(true);
-    const responses = await Promise.all(Array.from(selected).map((id) => fetch(`/api/admin/finance/invoices/${id}`, {
-      method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: reason.trim() }),
-    })));
-    if (responses.some((response) => !response.ok)) appAlert("One or more invoices could not be archived.");
+    const results = await Promise.all(Array.from(selected).map(async (id) => {
+      const response = await fetch(`/api/admin/finance/invoices/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: reason.trim() }),
+      }).catch(() => null);
+      if (!response) return "The request could not be sent.";
+      if (response.ok) return null;
+      const payload = await response.json().catch(() => ({}));
+      return payload.error || `The server refused with status ${response.status}.`;
+    }));
+    const failures = results.filter(Boolean) as string[];
     setWorking(false); clearSelection(); load();
+    // Report what the server actually said rather than a generic failure.
+    if (failures.length) {
+      appAlert(failures.length === count
+        ? failures[0]
+        : `${count - failures.length} archived. ${failures.length} could not be: ${failures[0]}`);
+      return;
+    }
+    appToast({ message: `${count} invoice${count === 1 ? "" : "s"} archived and removed from the financial records.`, kind: "success" });
   };
 
   const restoreInvoice = async (id: string) => {

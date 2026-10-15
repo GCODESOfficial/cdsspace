@@ -12,11 +12,19 @@ export default function TeamLoginPage() {
   useEffect(() => {
     let cancelled = false;
 
+    // The page renders nothing while these two checks run, so a request that
+    // hangs leaves a blank sign-in screen with no way forward. Both are
+    // abandoned after three seconds and the form is shown regardless: a slow
+    // bridge check must never be the reason somebody cannot sign in.
+    const giveUpAfter = setTimeout(() => { if (!cancelled) setCheckingBridge(false); }, 3000);
+    const abort = new AbortController();
+
     async function bridgeIfPossible() {
       try {
         const teamSession = await fetch("/api/team/session", {
           credentials: "include",
           cache: "no-store",
+          signal: abort.signal,
         });
         if (!cancelled && teamSession.ok) {
           router.replace("/team");
@@ -27,6 +35,7 @@ export default function TeamLoginPage() {
           method: "POST",
           credentials: "include",
           cache: "no-store",
+          signal: abort.signal,
         });
         if (!cancelled && bridge.ok) {
           router.replace("/team");
@@ -35,6 +44,7 @@ export default function TeamLoginPage() {
       } catch {
         // Fall through to normal team login.
       } finally {
+        clearTimeout(giveUpAfter);
         if (!cancelled) setCheckingBridge(false);
       }
     }
@@ -42,6 +52,8 @@ export default function TeamLoginPage() {
     bridgeIfPossible();
     return () => {
       cancelled = true;
+      clearTimeout(giveUpAfter);
+      abort.abort();
     };
   }, [router]);
 

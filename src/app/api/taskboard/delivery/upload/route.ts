@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { getTaskboardViewer, type TaskboardPortal } from "@/lib/taskboard/server";
-import { approvalSummary, getApprovalState } from "@/lib/delivery-approvals";
+import { approvalSummary, clearApprovals, getApprovalState } from "@/lib/delivery-approvals";
+import { openNextVersion } from "@/lib/client-delivery-folders";
 import {
   DeliveryWorkflowError,
   getClientDelivery,
@@ -41,24 +42,100 @@ export async function POST(request: Request) {
     const delivery = await getClientDelivery(deliveryId);
     if (!delivery) return NextResponse.json({ error: "Delivery was not found." }, { status: 404 });
 
-    // Only the people who can act on the task may add to its delivery.
-    const taskId = delivery.source_task_id || null;
+    // Who may add to a delivery: the admins, and the team members doing the
+    // work. "Doing the work" is the same test the team deliveries page uses,
+    // so a lead or a project assignee is not turned away merely because the
+    // task's assignee list does not name them.
     const allowed = viewer.isSuperAdmin
       || viewer.kind === "admin"
-      || (taskId && viewer.memberId
-        ? Boolean(await glashMaybeOne<{ task_id: string }>(
-          `select task_id from public.task_board_task_assignees where task_id = $1 and team_member_id = $2`,
-          [taskId, viewer.memberId],
+      || (viewer.memberId
+        ? Boolean(await glashMaybeOne<{ id: string }>(
+          `select d.id
+             from public.client_deliveries d
+             left join public.design_requests r on r.id = d.source_design_request_id
+            where d.id = $1
+              and (
+                d.assigned_team_lead_id = $2
+                or exists (select 1 from public.task_board_task_assignees a where a.task_id = d.source_task_id and a.team_member_id = $2)
+                or exists (select 1 from public.task_board_task_assignees a where a.task_id = r.task_id and a.team_member_id = $2)
+                or exists (select 1 from public.project_assignments a where a.project_id = coalesce(r.project_id, d.project_id) and a.team_member_id = $2)
+              )
+            limit 1`,
+          [deliveryId, viewer.memberId],
         ))
         : false);
     if (!allowed) return NextResponse.json({ error: "Only someone assigned to this task can add to its delivery." }, { status: 403 });
 
-    if (!["draft", "assigned", "revision_requested"].includes(delivery.status)) {
-      return NextResponse.json({ error: "This delivery is already under review." }, { status: 409 });
-    }
-
     const title = String(form.get("title") || "").trim().slice(0, 180);
     const description = String(form.get("description") || "").trim().slice(0, 4000);
+    const files = form.getAll("files").filter((value): value is File => value instanceof File && value.size > 0);
+    const relativePaths = form.getAll("relative_paths").map(String);
+    const sending = String(form.get("action") || "") === "send";
+
+    // A delivery that has already been submitted is not edited in place: an
+    // update opens the next version, so the files the approvers (or the
+    // client) already have are kept as an archived version, and the new files
+    // go back through approval.
+    const updating = ["submitted", "published", "awaiting_account"].includes(delivery.status);
+    if (!updating && !["draft", "assigned", "revision_requested"].includes(delivery.status)) {
+      return NextResponse.json({ error: "This delivery can no longer be changed from the board." }, { status: 409 });
+    }
+    if (updating) {
+      if (!sending || !files.length) {
+        return NextResponse.json({ error: "Add the new files, then send the update for approval." }, { status: 400 });
+      }
+      const previous = { status: delivery.status, version: Number(delivery.current_version || 1) };
+      const opened = await openNextVersion(deliveryId, description || null, viewer.name || "team");
+      try {
+        // Approving the new version has to be a decision about the new files.
+        await clearApprovals(deliveryId);
+        await glashQuery(
+          `update public.client_deliveries
+              set status = 'draft', title = coalesce(nullif($2, ''), title), updated_at = now()
+            where id = $1`,
+          [deliveryId, title],
+        );
+        const fresh = await getClientDelivery(deliveryId);
+        await uploadClientDeliveryFiles(fresh!, files, relativePaths);
+        const cover = form.get("cover");
+        if (cover instanceof File && cover.size > 0) {
+          const current = await getClientDelivery(deliveryId);
+          if (current) await replaceClientDeliveryCover(current, cover);
+        }
+        await submitClientDelivery({
+          id: deliveryId,
+          teamMemberId: viewer.kind === "team" ? viewer.memberId : null,
+          adminEmail: viewer.kind === "admin" ? viewer.admin?.email || null : null,
+        });
+      } catch (error) {
+        // Nothing of the new version was kept: put the delivery back exactly
+        // as it was, so a failed update never strands it between versions.
+        const kept = await glashMaybeOne<{ count: number }>(
+          `select count(*)::int as count from public.client_delivery_files where delivery_id = $1 and version = $2`,
+          [deliveryId, opened],
+        ).catch(() => null);
+        if (!Number(kept?.count || 0)) {
+          await glashQuery(`delete from public.client_delivery_versions where delivery_id = $1 and version = $2`, [deliveryId, opened]).catch(() => undefined);
+          await glashQuery(
+            `update public.client_deliveries set current_version = $2, status = $3, updated_at = now() where id = $1`,
+            [deliveryId, previous.version, previous.status],
+          ).catch(() => undefined);
+        }
+        throw error;
+      }
+      const state = await getApprovalState(deliveryId);
+      return NextResponse.json({
+        ok: true,
+        delivery_id: deliveryId,
+        status: "submitted",
+        submitted: true,
+        updated: true,
+        version: opened,
+        approvals: state,
+        summary: `Version ${opened} sent. Version ${previous.version} is archived. ${approvalSummary(state)}`,
+      });
+    }
+
     if (title || description) {
       await glashQuery(
         `update public.client_deliveries
@@ -72,8 +149,6 @@ export async function POST(request: Request) {
 
     // Folder uploads arrive with their paths, so the client sees the same
     // structure the designer built rather than a flat pile of files.
-    const files = form.getAll("files").filter((value): value is File => value instanceof File && value.size > 0);
-    const relativePaths = form.getAll("relative_paths").map(String);
     if (files.length) {
       const fresh = await getClientDelivery(deliveryId);
       await uploadClientDeliveryFiles(fresh!, files, relativePaths);
@@ -85,7 +160,7 @@ export async function POST(request: Request) {
       if (current) await replaceClientDeliveryCover(current, cover);
     }
 
-    if (String(form.get("action") || "") === "send") {
+    if (sending) {
       await submitClientDelivery({
         id: deliveryId,
         teamMemberId: viewer.kind === "team" ? viewer.memberId : null,

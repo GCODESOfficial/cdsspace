@@ -49,7 +49,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cod
 
   const { data: room, error: roomError } = await db
     .from("team_meetings")
-    .select("id, status, approval_status, ended_at, created_by_client, guest_email, guest_token")
+    .select("id, status, approval_status, ended_at, created_by_client, guest_email, guest_token, members_only")
     .eq("room_code", code)
     .maybeSingle();
   if (roomError) return json({ error: "Could not verify the meeting." }, 503);
@@ -62,8 +62,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cod
   const actor = await getToolActor();
   let authorized = Boolean(actor);
 
+  const account = actor ? null : await getClientAccountState().catch(() => null);
   if (!authorized) {
-    const account = await getClientAccountState().catch(() => null);
     const accountEmail = normalizeEmail(account?.user?.email || account?.profile?.email);
     authorized = Boolean(
       account?.user?.id
@@ -72,6 +72,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cod
         || (accountEmail && accountEmail === normalizeEmail(room.guest_email))
       )
     );
+  }
+
+  // A friend the host invited by email.
+  if (!authorized && account?.user?.id) {
+    const { data: invitation } = await db
+      .from("cmeet_client_invitations")
+      .select("id")
+      .eq("meeting_id", room.id)
+      .eq("client_user_id", account.user.id)
+      .is("dismissed_at", null)
+      .maybeSingle();
+    authorized = Boolean(invitation?.id);
+  }
+
+  // A client's own meeting is for CDS Space accounts only.
+  if (room.members_only && !actor && !account?.user?.id) {
+    return json({ error: "This meeting is only open to CDS Space accounts. Sign in to join." }, 403);
   }
 
   if (!authorized && guestToken && room.guest_token) {

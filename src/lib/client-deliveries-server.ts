@@ -3,7 +3,7 @@ import "server-only";
 import { after } from "next/server";
 import { glashMaybeOne, glashPool, glashQuery } from "@/lib/glashdb/postgres";
 import { getApprovalState, recordApproval, type ApprovalState } from "@/lib/delivery-approvals";
-import { notifySuperAdmin } from "@/lib/notify-admin";
+import { ADMIN_FEATURE_PERMISSION_KEYS, notifyAdminFeatureEvent } from "@/lib/admin-feature-notifications";
 import { sendAdminAlert } from "@/lib/admin-alerts";
 import { getGlashDbAdmin } from "@/lib/glashdb";
 import { assertSafeUpload, UploadSecurityError } from "@/lib/upload-security";
@@ -646,19 +646,33 @@ export async function submitClientDelivery(input: {
   // release it, rather than leaving it to be noticed on a page nobody has
   // open: it lands on the Sales Hub deliveries desk and the approval queue.
   const reviewLink = "/admin/clients/deliveries/approvals";
-  await notifySuperAdmin({
-    type: "status_change",
-    title: "Delivery awaiting approval",
-    message: `${delivery.title} is ready for review. Two admins, or one super admin, release it to the client.`,
+  const version = Number(delivery.current_version || 1);
+  const isUpdate = version > 1;
+  const submitter = input.adminEmail
+    || (input.teamMemberId
+      ? (await glashMaybeOne<{ full_name: string | null }>(`select full_name from public.team_members where id = $1`, [input.teamMemberId]).catch(() => null))?.full_name
+      : null)
+    || "the team";
+  // The bell and an email for the super admin and every admin whose role
+  // covers deliveries: they are the people who can approve it.
+  await notifyAdminFeatureEvent({
+    permissionKeys: ADMIN_FEATURE_PERMISSION_KEYS.deliveries,
+    title: isUpdate ? "Updated delivery pending approval" : "Delivery pending approval",
+    body: isUpdate
+      ? `${delivery.title} has new files (version ${version}) from ${submitter} and is pending approval. Two admins, or one super admin, release it to the client.`
+      : `${delivery.title} was submitted by ${submitter} and is pending approval. Two admins, or one super admin, release it to the client.`,
     link: reviewLink,
-  }).catch(() => undefined);
+    eyebrow: "Sales Hub · Deliveries",
+    details: { Delivery: delivery.title, Version: version, "Submitted by": submitter },
+  });
   await sendAdminAlert({
     kind: "delivery_approval",
     subject: delivery.title,
     details: [
       ["Delivery", delivery.title],
       ["Type", delivery.delivery_type === "brand_identity" ? "Brand identity" : "Design"],
-      ["Submitted by", input.adminEmail || input.teamMemberId || "the team"],
+      ["Version", String(version)],
+      ["Submitted by", submitter],
     ],
     actionPath: reviewLink,
     actionLabel: "Review the approval queue",
@@ -689,18 +703,25 @@ export async function approveClientDelivery(input: {
   if (!delivery) throw new DeliveryWorkflowError("Delivery was not found.", 404);
 
   // The person who made the work is never one of the people who check it.
-  if (
-    input.approverMemberId
-    && delivery.submitted_by_team_member_id
-    && input.approverMemberId === delivery.submitted_by_team_member_id
-  ) {
-    throw new DeliveryWorkflowError("The person who submitted this work cannot approve it.", 403);
-  }
-  if (
-    delivery.submitted_by_admin
-    && delivery.submitted_by_admin.toLowerCase() === input.approverEmail.toLowerCase()
-  ) {
-    throw new DeliveryWorkflowError("The admin who submitted this work cannot approve it.", 403);
+  //
+  // A super admin is the exception, and deliberately so: they are the final
+  // authority on what reaches a client, and their approval releases work on
+  // its own. Holding them to the separation would mean a super admin who
+  // prepares a handover cannot send it at all.
+  if (!input.isSuperAdmin) {
+    if (
+      input.approverMemberId
+      && delivery.submitted_by_team_member_id
+      && input.approverMemberId === delivery.submitted_by_team_member_id
+    ) {
+      throw new DeliveryWorkflowError("The person who submitted this work cannot approve it.", 403);
+    }
+    if (
+      delivery.submitted_by_admin
+      && delivery.submitted_by_admin.toLowerCase() === input.approverEmail.toLowerCase()
+    ) {
+      throw new DeliveryWorkflowError("The admin who submitted this work cannot approve it.", 403);
+    }
   }
 
   const state = await recordApproval({
@@ -768,18 +789,23 @@ export async function publishClientDelivery(input: {
     if (delivery.status !== "submitted") {
       throw new DeliveryWorkflowError("Only submitted work can be approved.", 409);
     }
-    if (
-      input.approverMemberId
-      && delivery.submitted_by_team_member_id
-      && input.approverMemberId === delivery.submitted_by_team_member_id
-    ) {
-      throw new DeliveryWorkflowError("The person who submitted this work cannot approve it.", 403);
-    }
-    if (
-      delivery.submitted_by_admin
-      && delivery.submitted_by_admin.toLowerCase() === input.approverEmail.toLowerCase()
-    ) {
-      throw new DeliveryWorkflowError("The admin who submitted this work cannot approve it.", 403);
+    // The separation of submitter and approver, with the same super admin
+    // exception the quorum makes: a quorum released by a super admin has
+    // already accounted for who they are.
+    if (!quorum.bySuperAdmin) {
+      if (
+        input.approverMemberId
+        && delivery.submitted_by_team_member_id
+        && input.approverMemberId === delivery.submitted_by_team_member_id
+      ) {
+        throw new DeliveryWorkflowError("The person who submitted this work cannot approve it.", 403);
+      }
+      if (
+        delivery.submitted_by_admin
+        && delivery.submitted_by_admin.toLowerCase() === input.approverEmail.toLowerCase()
+      ) {
+        throw new DeliveryWorkflowError("The admin who submitted this work cannot approve it.", 403);
+      }
     }
 
     const profileResult = await client.query<{ id: string; email: string | null; full_name: string | null; company_name: string | null }>(

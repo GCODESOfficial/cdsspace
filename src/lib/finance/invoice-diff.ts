@@ -17,7 +17,7 @@ const FIELD_LABELS: Array<[key: string, label: string, kind?: FieldKind]> = [
   ["total", "Total", "money"],
   ["payment_terms", "Payment terms"],
   ["revisions_note", "Revisions"],
-  ["working_hours", "Working hours"],
+  ["working_hours", "Service hours"],
   ["delivery_speed", "Delivery speed"],
   ["delivery_period", "Delivery period"],
   ["notes", "Notes"],

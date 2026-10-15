@@ -9,7 +9,7 @@ import {
     CDS_BANK_ACCOUNTS,
     DEFAULT_PAYMENT_TERMS,
     DEFAULT_REVISIONS_NOTE,
-    DEFAULT_WORKING_HOURS,
+    DEFAULT_SERVICE_HOURS,
     deliverySpeedLabel,
     formatFinanceDate,
 } from "./finance/types";
@@ -515,7 +515,7 @@ export async function buildInvoicePdf(invoice: FinanceInvoice, items: FinanceInv
 
     const terms = invoice.payment_terms || DEFAULT_PAYMENT_TERMS;
     const revisions = invoice.revisions_note || DEFAULT_REVISIONS_NOTE;
-    const hours = invoice.working_hours || DEFAULT_WORKING_HOURS;
+    const hours = invoice.working_hours || DEFAULT_SERVICE_HOURS;
     const speed = deliverySpeedLabel(invoice.delivery_speed || "standard");
     const period = invoice.delivery_period || "-";
 
@@ -534,7 +534,7 @@ export async function buildInvoicePdf(invoice: FinanceInvoice, items: FinanceInv
     drawTermsLine("Payment Terms:", terms);
     drawTermsLine("No. of Revisions:", revisions);
     drawTermsLine("Delivery:", `${speed}  ·  Period: ${period}`);
-    drawTermsLine("Working Hours:", hours);
+    drawTermsLine("Service Hours:", hours);
     }
 
     y = panelStart + panelH + 20;

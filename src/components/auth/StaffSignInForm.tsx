@@ -7,20 +7,30 @@ import { AdminSecondStep, type AdminSecondStepMethod } from "@/components/auth/A
 
 type Tab = "admin" | "team";
 
+/**
+ * Where the sign-in happened, when the browser will say.
+ *
+ * The geolocation timeout only starts once permission has been answered, so a
+ * prompt left sitting on screen calls neither callback and sign-in waits for
+ * it forever. The outer race is what guarantees the form submits: location is
+ * a nice-to-have on a login, never a reason not to let somebody in.
+ */
 function captureOptionalLoginLocation(): Promise<Record<string, unknown> | null> {
   if (typeof navigator === "undefined" || !navigator.geolocation) return Promise.resolve(null);
-  return new Promise((resolve) => {
+  const position = new Promise<Record<string, unknown> | null>((resolve) => {
     navigator.geolocation.getCurrentPosition(
-      (position) => resolve({
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-        accuracy: position.coords.accuracy,
-        captured_at: new Date(position.timestamp).toISOString(),
+      (result) => resolve({
+        latitude: result.coords.latitude,
+        longitude: result.coords.longitude,
+        accuracy: result.coords.accuracy,
+        captured_at: new Date(result.timestamp).toISOString(),
       }),
       () => resolve(null),
       { enableHighAccuracy: false, timeout: 2500, maximumAge: 60_000 },
     );
   });
+  const giveUp = new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000));
+  return Promise.race([position, giveUp]);
 }
 
 export function StaffSignInForm({ initialTab = "admin" }: { initialTab?: Tab }) {

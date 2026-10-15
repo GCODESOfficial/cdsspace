@@ -111,7 +111,7 @@ export async function buildPipeline(): Promise<PipelineProspect[]> {
       : Promise.resolve([]),
     emails.length && supabase
       ? supabase.from("finance_invoices").select("id, invoice_number, client_email, client_name, status, total, currency, issue_date, project_id, created_at")
-          .in("client_email", emails).then((result: any) => result.data || []).catch(() => [])
+          .in("client_email", emails).is("deleted_at", null).then((result: any) => result.data || []).catch(() => [])
       : Promise.resolve([]),
     supabase
       ? supabase.from("finance_projects").select("id, name, client, status, duration_start, duration_end, updated_at")

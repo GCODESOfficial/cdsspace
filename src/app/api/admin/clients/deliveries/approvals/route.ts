@@ -7,7 +7,8 @@ import {
   getClientDelivery,
 } from "@/lib/client-deliveries-server";
 import { approvalSummary, getApprovalState, withdrawApproval } from "@/lib/delivery-approvals";
-import { glashQuery } from "@/lib/glashdb/postgres";
+import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
+import { getUnifiedClientDirectory } from "@/lib/client-directory-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -59,7 +60,19 @@ export async function GET(req: NextRequest) {
         summary: approvalSummary(state),
       };
     }));
-    return NextResponse.json({ ok: true, queue });
+    // Work raised from the taskboard arrives with no client, so the approver
+    // is asked which one it belongs to. The list travels with the queue.
+    const directory = await getUnifiedClientDirectory().catch(() => null);
+    const recipients = (directory?.clients || []).map((client) => ({
+      // A client with an account receives it in their dashboard; one without
+      // is a CRM record, and the delivery waits for the account to exist.
+      reference: client.platform_user_id ? `profile:${client.platform_user_id}` : `manual:${client.manual_client_id || client.id}`,
+      name: client.brand_name || client.name || client.email || "Client",
+      email: client.email || "",
+      hasAccount: Boolean(client.platform_user_id),
+    }));
+
+    return NextResponse.json({ ok: true, queue, recipients });
   }
 
   if (!UUID.test(id)) return NextResponse.json({ error: "Delivery is invalid." }, { status: 400 });
@@ -89,10 +102,42 @@ export async function POST(req: NextRequest) {
   const id = String(body.id || "");
   if (!UUID.test(id)) return NextResponse.json({ error: "Delivery is invalid." }, { status: 400 });
 
-  const delivery = await getClientDelivery(id);
+  let delivery = await getClientDelivery(id);
   if (!delivery) return NextResponse.json({ error: "Delivery was not found." }, { status: 404 });
   if (delivery.status !== "submitted") {
     return NextResponse.json({ error: "Only submitted work can be approved." }, { status: 409 });
+  }
+
+  // The approver names the receiving client when the work arrived without one,
+  // which is how a taskboard delivery becomes a client delivery.
+  const recipientReference = typeof body.recipient === "string" ? body.recipient.trim() : "";
+  if (recipientReference) {
+    const [kind, reference] = recipientReference.split(":", 2);
+    if (!reference || !["manual", "profile"].includes(kind)) {
+      return NextResponse.json({ error: "Choose the client receiving this delivery." }, { status: 400 });
+    }
+    if (kind === "profile") {
+      const profile = await glashMaybeOne<{ id: string }>(
+        `select id from public.profiles where id = $1 and account_status = 'active' limit 1`,
+        [reference],
+      );
+      if (!profile) return NextResponse.json({ error: "That client account no longer exists." }, { status: 404 });
+      await glashQuery(
+        `update public.client_deliveries set client_user_id = $2, manual_client_id = null, updated_at = now() where id = $1`,
+        [id, profile.id],
+      );
+    } else {
+      const client = await glashMaybeOne<{ id: string; platform_user_id: string | null }>(
+        `select id, platform_user_id from public.clients where id = $1 limit 1`,
+        [reference],
+      );
+      if (!client) return NextResponse.json({ error: "That client no longer exists." }, { status: 404 });
+      await glashQuery(
+        `update public.client_deliveries set manual_client_id = $2, client_user_id = $3, updated_at = now() where id = $1`,
+        [id, client.id, client.platform_user_id],
+      );
+    }
+    delivery = (await getClientDelivery(id)) || delivery;
   }
 
   try {

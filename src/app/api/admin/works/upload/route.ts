@@ -55,7 +55,9 @@ export async function POST(req: NextRequest) {
   let safe: Awaited<ReturnType<typeof assertSafeUpload>>;
   try {
     safe = await assertSafeUpload(file, {
-      allow: ["image", "pdf", "design"],
+      // A work's cover can be a video, played on loop in the gallery, so the
+      // gate verifies the container the same way it verifies an image.
+      allow: ["image", "pdf", "design", "video"],
       maxBytes,
       imageMaxDimension: 16_000,
       imageMaxInputPixels: 160_000_000,

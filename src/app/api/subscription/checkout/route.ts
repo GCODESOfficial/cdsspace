@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getClientAccountState } from "@/lib/client-account";
 import { clientCurrencyOrDefault } from "@/lib/client-billing-server";
 import { financeDb } from "@/lib/finance/api-auth";
-import { formatMoney, generateInvoiceNumber, randomToken } from "@/lib/finance/types";
+import { DEFAULT_SERVICE_HOURS, formatMoney, generateInvoiceNumber, randomToken } from "@/lib/finance/types";
 import { sendEmail } from "@/lib/email-from";
 import { brandedEmailHtml } from "@/lib/email-template";
 import { getPaystackStatus, paystackAvailableFor } from "@/lib/paystack";
@@ -241,7 +241,7 @@ export async function POST(request: NextRequest) {
       notes: `${plan.name} subscription for ${industry}. The subscription activates automatically after payment is verified.`,
       payment_terms: "Payment is required before subscription activation.",
       revisions_note: "Revisions are included according to the selected subscription plan.",
-      working_hours: "9am-5:30pm Monday-Friday UTC+1",
+      working_hours: DEFAULT_SERVICE_HOURS,
       delivery_speed: "standard",
       delivery_period: planId === "supreme" ? "Priority turnaround" : "Monthly subscription",
       public_token: randomToken(28),

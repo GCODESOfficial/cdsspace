@@ -19,8 +19,10 @@ import {
   CornerDownRight,
   X,
   Search,
+  Share2,
   Plus,
   Check,
+  CheckSquare,
   Paperclip,
   MessageSquarePlus,
   Phone,
@@ -543,6 +545,15 @@ export function TeamChatPanel({
   );
   const [mobileShowThread, setMobileShowThread] = useState(!!initialThreadId);
   const [forwarding, setForwarding] = useState<Message | null>(null);
+  /**
+   * Picking several messages to act on at once.
+   *
+   * Null means ordinary reading. A set, even an empty one, means the chat is
+   * in selection mode, so the bar stays up while the last message is
+   * unticked rather than dropping the reader out of the mode they chose.
+   */
+  const [selectedIds, setSelectedIds] = useState<Set<string> | null>(null);
+  const [forwardingMany, setForwardingMany] = useState<Message[] | null>(null);
   const [showingNewChat, setShowingNewChat] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [pendingImage, setPendingImage] = useState<PendingChatImage | null>(
@@ -1258,6 +1269,32 @@ export function TeamChatPanel({
     resetComposerState();
   }
 
+  const inSelectMode = selectedIds !== null;
+
+  function startSelecting(message: Message) {
+    setSelectedIds(new Set([message.id]));
+    setActionMessage(null);
+  }
+
+  function toggleSelected(messageId: string) {
+    setSelectedIds((current) => {
+      const next = new Set(current ?? []);
+      if (next.has(messageId)) next.delete(messageId);
+      else next.add(messageId);
+      return next;
+    });
+  }
+
+  function clearSelection() {
+    setSelectedIds(null);
+  }
+
+  /** The chosen messages, oldest first, so they arrive in the order they were said. */
+  function selectedMessages() {
+    if (!selectedIds) return [];
+    return messages.filter((entry) => selectedIds.has(entry.id));
+  }
+
   function scrollToMessage(messageId: string) {
     const node = messageRefs.current[messageId];
     if (!node) return;
@@ -1639,9 +1676,15 @@ export function TeamChatPanel({
   }
 
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (file) await uploadChatFile(file);
+    // Several files at once, sent in the order they were chosen. A single
+    // image still offers the inline-or-file choice; a batch skips that prompt
+    // so nobody answers the same question ten times.
+    const files = Array.from(event.target.files || []);
     if (fileInputRef.current) fileInputRef.current.value = "";
+    for (const file of files) {
+      // eslint-disable-next-line no-await-in-loop
+      await uploadChatFile(file, files.length > 1 ? "inline" : undefined);
+    }
   }
 
   function handleComposerPaste(
@@ -2548,11 +2591,30 @@ export function TeamChatPanel({
                                 ref={(node) => {
                                   messageRefs.current[message.id] = node;
                                 }}
+                                // While selecting, the whole row is the target:
+                                // hunting for a small tickbox on a phone is how
+                                // a multi-select turns into a chore.
+                                onClick={inSelectMode ? () => toggleSelected(message.id) : undefined}
                                 className={cn(
                                   "flex gap-2 transition-shadow",
                                   mine ? "flex-row-reverse" : "flex-row",
+                                  inSelectMode && "cursor-pointer rounded-xl px-1 py-0.5",
+                                  inSelectMode && selectedIds?.has(message.id) && "bg-blue-500/10 ring-1 ring-blue-400/50",
                                 )}
                               >
+                                {inSelectMode && (
+                                  <span
+                                    aria-hidden
+                                    className={cn(
+                                      "mt-3 grid h-5 w-5 shrink-0 place-items-center rounded-full border",
+                                      selectedIds?.has(message.id)
+                                        ? "border-[#0A4FE8] bg-[#0A4FE8] text-white"
+                                        : currentTheme.dark ? "border-slate-600" : "border-slate-300",
+                                    )}
+                                  >
+                                    {selectedIds?.has(message.id) && <Check className="h-3 w-3" />}
+                                  </span>
+                                )}
                                 {!mine && (
                                   <div className="shrink-0 mt-1">
                                     <div className="w-8 h-8 rounded-full bg-[#0A4FE8] text-white text-[11px] font-semibold flex items-center justify-center">
@@ -3209,7 +3271,13 @@ export function TeamChatPanel({
 
                                           <div
                                             className={cn(
-                                              "absolute -top-9 hidden items-center gap-1 opacity-0 transition md:flex md:group-hover:opacity-100 md:focus-within:opacity-100",
+                                              // On a pointer device the bar fades in on hover; at rest it
+                                              // takes no clicks, so an invisible strip above the bubble can
+                                              // never swallow one. On touch there is no hover at all, so it
+                                              // stays visible: it used to be hidden outright below md, which
+                                              // left no way to reach these actions on a phone.
+                                              "absolute -top-9 flex items-center gap-1 transition",
+                                              "md:opacity-0 md:pointer-events-none md:group-hover:opacity-100 md:group-hover:pointer-events-auto md:focus-within:opacity-100 md:focus-within:pointer-events-auto",
                                               mine
                                                 ? "right-0 justify-end"
                                                 : "left-0 justify-start",
@@ -3285,16 +3353,31 @@ export function TeamChatPanel({
                                               )}
                                             </button>
                                             <button
-                                              onClick={() =>
-                                                setActionMessage(message)
-                                              }
+                                              type="button"
+                                              onClick={() => startSelecting(message)}
                                               className={cn(
                                                 "w-8 h-8 rounded-full grid place-items-center border",
                                                 currentTheme.dark
                                                   ? "bg-slate-900/70 text-slate-200 border-slate-700"
                                                   : "bg-white/90 text-slate-500 border-slate-200",
                                               )}
+                                              title="Select messages"
+                                              aria-label="Select messages"
+                                            >
+                                              <CheckSquare className="w-4 h-4" />
+                                            </button>
+                                            <button
+                                              onClick={() =>
+                                                setActionMessage(message)
+                                              }
+                                              className={cn(
+                                                "grid h-9 w-9 place-items-center rounded-full border shadow-sm",
+                                                currentTheme.dark
+                                                  ? "bg-slate-900/90 text-slate-200 border-slate-700"
+                                                  : "bg-white text-slate-600 border-slate-200",
+                                              )}
                                               title="More actions"
+                                              aria-label="More actions"
                                             >
                                               <MoreHorizontal className="w-4 h-4" />
                                             </button>
@@ -3923,6 +4006,7 @@ export function TeamChatPanel({
               <div className="flex items-end gap-2 sm:gap-3">
                 <input
                   type="file"
+                  multiple
                   ref={fileInputRef}
                   onChange={handleFileChange}
                   className="hidden"
@@ -4303,6 +4387,46 @@ export function TeamChatPanel({
         )}
       </section>
 
+      {inSelectMode && (
+        <div className="layer-modal-top fixed inset-x-0 bottom-0 flex justify-center px-3 pb-4">
+          <div className="flex w-full max-w-md items-center justify-between gap-3 rounded-2xl bg-[#07133B] px-4 py-3 text-white shadow-2xl">
+            <span className="text-[12.5px] font-semibold">
+              {selectedIds?.size || 0} selected
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={!selectedIds?.size}
+                onClick={() => setForwardingMany(selectedMessages())}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3 text-[12px] font-semibold text-[#07133B] disabled:opacity-40"
+              >
+                <Share2 className="h-3.5 w-3.5" /> Forward
+              </button>
+              <button
+                type="button"
+                onClick={clearSelection}
+                className="inline-flex h-9 items-center rounded-xl px-3 text-[12px] font-semibold text-white/80 hover:text-white"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {forwardingMany && (
+        <ForwardDialog
+          messages={forwardingMany}
+          viewerKind={viewer?.kind || "team"}
+          onClose={() => setForwardingMany(null)}
+          onDone={() => {
+            setForwardingMany(null);
+            clearSelection();
+            reloadCurrent();
+          }}
+        />
+      )}
+
       {forwarding && (
         <ForwardDialog
           message={forwarding}
@@ -4318,6 +4442,7 @@ export function TeamChatPanel({
       {actionMessage && (
         <MessageActionSheet
           message={actionMessage}
+          onSelect={() => startSelecting(actionMessage)}
           canEdit={canEditMessage(actionMessage)}
           canDelete={canDeleteMessage(actionMessage)}
           theme={currentTheme}
@@ -6009,7 +6134,7 @@ function MessageDeliveryDialog({
   return (
     <ViewportPortal>
       <div
-        className="fixed inset-0 z-[170] flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm md:items-center md:p-4"
+        className="layer-modal-top fixed inset-0 flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm md:items-center md:p-4"
         onClick={onClose}
       >
         <div
@@ -6114,6 +6239,7 @@ function MessageActionSheet({
   onTranslate,
   onJumpToReply,
   onReact,
+  onSelect,
   onDeliveryStatus,
 }: {
   message: Message;
@@ -6132,12 +6258,14 @@ function MessageActionSheet({
   onTranslate?: () => void;
   onJumpToReply?: () => void;
   onReact: (emoji: string) => void;
+  /** Enters selection mode with this message already ticked. */
+  onSelect: () => void;
   onDeliveryStatus?: () => void;
 }) {
   return (
     <ViewportPortal>
       <div
-        className="fixed inset-0 z-[160] flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm md:items-center md:p-4"
+        className="layer-modal-top fixed inset-0 flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm md:items-center md:p-4"
         onClick={onClose}
       >
         <div
@@ -6255,6 +6383,17 @@ function MessageActionSheet({
             </button>
           )}
           <button
+            onClick={onSelect}
+            className={cn(
+              "w-full rounded-2xl px-4 py-3 flex items-center gap-3",
+              theme.dark
+                ? "bg-slate-900 text-white"
+                : "bg-slate-50 text-[#0D1B39]",
+            )}
+          >
+            <CheckSquare className="w-4 h-4" /> Select messages
+          </button>
+          <button
             onClick={onReply}
             className={cn(
               "w-full rounded-2xl px-4 py-3 flex items-center gap-3",
@@ -6353,11 +6492,15 @@ function MessageActionSheet({
 
 function ForwardDialog({
   message,
+  messages,
   viewerKind,
   onClose,
   onDone,
 }: {
-  message: Message;
+  /** A single message, as the per-message action forwards it. */
+  message?: Message;
+  /** Several at once, as the selection bar forwards them. */
+  messages?: Message[];
   viewerKind: "admin" | "team";
   onClose: () => void;
   onDone: () => void;
@@ -6368,6 +6511,24 @@ function ForwardDialog({
   const [search, setSearch] = useState("");
   const [forwarding, setForwarding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Chosen destinations, kept across both tabs so one forward can reach team
+  // threads and client rooms together.
+  const [chosen, setChosen] = useState<Array<{ target: "team" | "client"; target_id: string; label: string }>>([]);
+  // One list either way, so the rest of the dialog does not care which door
+  // the reader came through.
+  const batch = messages?.length ? messages : message ? [message] : [];
+
+  const isChosen = (target: "team" | "client", id: string) =>
+    chosen.some((entry) => entry.target === target && entry.target_id === id);
+
+  const toggle = (target: "team" | "client", id: string, label: string) => {
+    setChosen((current) => (
+      current.some((entry) => entry.target === target && entry.target_id === id)
+        ? current.filter((entry) => !(entry.target === target && entry.target_id === id))
+        : [...current, { target, target_id: id, label }]
+    ));
+    setError(null);
+  };
 
   useEffect(() => {
     (async () => {
@@ -6385,24 +6546,36 @@ function ForwardDialog({
     }
   }, [viewerKind]);
 
-  async function forward(targetKind: "team" | "client", targetId: string) {
+  async function forward() {
+    if (!chosen.length) { setError("Choose at least one chat"); return; }
     setForwarding(true);
     setError(null);
     try {
-      const res = await fetch("/api/chat/forward", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          source: "team",
-          source_id: message.id,
-          target: targetKind,
-          target_id: targetId,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.ok)
-        setError(json.error || "Couldn't forward that message");
-      else onDone();
+      // Oldest first, so a thread of messages arrives in the order it was said.
+      let failures = 0;
+      for (const entry of batch) {
+        // eslint-disable-next-line no-await-in-loop
+        const res = await fetch("/api/chat/forward", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            source: "team",
+            source_id: entry.id,
+            targets: chosen.map(({ target, target_id }) => ({ target, target_id })),
+          }),
+        });
+        // eslint-disable-next-line no-await-in-loop
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.ok) failures += 1;
+        else failures += Number(json.failed || 0) > 0 ? 1 : 0;
+      }
+      if (failures) {
+        setError(failures === batch.length
+          ? "Those messages could not be forwarded."
+          : `${batch.length - failures} of ${batch.length} messages were forwarded.`);
+        return;
+      }
+      onDone();
     } catch {
       setError("Network error");
     } finally {
@@ -6421,7 +6594,7 @@ function ForwardDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+      className="layer-modal-top fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -6431,10 +6604,12 @@ function ForwardDialog({
         <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
           <div>
             <h3 className="text-[14px] font-semibold text-[#0D1B39]">
-              Forward message
+              {batch.length > 1 ? `Forward ${batch.length} messages` : "Forward message"}
             </h3>
             <p className="text-[11px] text-gray-400 mt-0.5 truncate">
-              Original: {message.body || "Attachment"}
+              {batch.length > 1
+                ? `${batch.length} messages`
+                : `Original: ${batch[0]?.body || "Attachment"}`}
             </p>
           </div>
           <button
@@ -6495,10 +6670,20 @@ function ForwardDialog({
               {teamFiltered.map((thread) => (
                 <button
                   key={thread.id}
-                  onClick={() => forward("team", thread.id)}
+                  onClick={() => toggle("team", thread.id, thread.name || "Team chat")}
                   disabled={forwarding}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-blue-50 transition group"
+                  aria-pressed={isChosen("team", thread.id)}
+                  className={cn(
+                    "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition group",
+                    isChosen("team", thread.id) ? "bg-blue-50 ring-1 ring-blue-200" : "hover:bg-blue-50",
+                  )}
                 >
+                  <span className={cn(
+                    "grid h-4 w-4 shrink-0 place-items-center rounded border",
+                    isChosen("team", thread.id) ? "border-[#0A4FE8] bg-[#0A4FE8] text-white" : "border-gray-300",
+                  )}>
+                    {isChosen("team", thread.id) && <Check className="h-3 w-3" />}
+                  </span>
                   <div className="w-8 h-8 rounded-lg bg-blue-100/50 text-[#0A4FE8] flex items-center justify-center shrink-0">
                     {thread.kind === "department" ? (
                       <Hash className="w-4 h-4" />
@@ -6512,9 +6697,6 @@ function ForwardDialog({
                     {thread.name ||
                       (thread.kind === "direct" ? "User" : "Untitled")}
                   </span>
-                  {forwarding && (
-                    <Loader2 className="w-3 h-3 animate-spin ml-auto text-blue-300" />
-                  )}
                 </button>
               ))}
             </div>
@@ -6528,10 +6710,20 @@ function ForwardDialog({
               {clientFiltered.map((room) => (
                 <button
                   key={room.roomId}
-                  onClick={() => forward("client", room.roomId)}
+                  onClick={() => toggle("client", room.roomId, room.client?.full_name || room.client?.email || "Client")}
                   disabled={forwarding}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-emerald-50 transition group"
+                  aria-pressed={isChosen("client", room.roomId)}
+                  className={cn(
+                    "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition group",
+                    isChosen("client", room.roomId) ? "bg-emerald-50 ring-1 ring-emerald-200" : "hover:bg-emerald-50",
+                  )}
                 >
+                  <span className={cn(
+                    "grid h-4 w-4 shrink-0 place-items-center rounded border",
+                    isChosen("client", room.roomId) ? "border-emerald-600 bg-emerald-600 text-white" : "border-gray-300",
+                  )}>
+                    {isChosen("client", room.roomId) && <Check className="h-3 w-3" />}
+                  </span>
                   <div className="w-8 h-8 rounded-lg bg-emerald-100/50 text-emerald-600 flex items-center justify-center shrink-0">
                     <User className="w-4 h-4" />
                   </div>
@@ -6545,9 +6737,6 @@ function ForwardDialog({
                       {room.client?.email}
                     </span>
                   </div>
-                  {forwarding && (
-                    <Loader2 className="w-3 h-3 animate-spin ml-auto text-emerald-300" />
-                  )}
                 </button>
               ))}
             </div>
@@ -6559,6 +6748,23 @@ function ForwardDialog({
             {error}
           </div>
         )}
+
+        <div className="flex items-center justify-between gap-3 border-t border-gray-100 px-5 py-3">
+          <p className="min-w-0 truncate text-[11.5px] text-gray-500">
+            {chosen.length === 0
+              ? "Pick the chats to forward to"
+              : `${chosen.length} selected: ${chosen.map((entry) => entry.label).join(", ")}`}
+          </p>
+          <button
+            type="button"
+            onClick={() => void forward()}
+            disabled={forwarding || chosen.length === 0}
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#0A4FE8] px-4 text-[12.5px] font-semibold text-white disabled:opacity-50"
+          >
+            {forwarding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            Forward{chosen.length > 1 ? ` to ${chosen.length}` : ""}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -6688,7 +6894,7 @@ function NewChatRoomDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+      className="layer-modal-top fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div

@@ -139,6 +139,22 @@ async function handlePost(request: Request) {
     }
 
     const state = await getApprovalState(existing.id);
+    // What is already in the delivery, so an update can show the work it is
+    // about to replace: the current version's files, and how many earlier
+    // versions are archived behind it.
+    const detail = await glashMaybeOne<{ title: string; description: string | null; current_version: number; published_version: number }>(
+      `select title, description, coalesce(current_version, 1) as current_version, coalesce(published_version, 0) as published_version
+         from public.client_deliveries where id = $1`,
+      [existing.id],
+    );
+    const files = await glashQuery<{ id: string; file_name: string; relative_path: string | null; file_size: number; version: number }>(
+      `select id, file_name, relative_path, file_size::float8 as file_size, coalesce(version, 1) as version
+         from public.client_delivery_files
+        where delivery_id = $1
+        order by version desc, position, created_at`,
+      [existing.id],
+    ).catch(() => []);
+    const currentVersion = Number(detail?.current_version || 1);
     return NextResponse.json({
       ok: true,
       delivery_id: existing.id,
@@ -146,6 +162,13 @@ async function handlePost(request: Request) {
       existing: true,
       approvals: state,
       summary: approvalSummary(state),
+      title: detail?.title || task.title,
+      description: detail?.description || "",
+      current_version: currentVersion,
+      published_version: Number(detail?.published_version || 0),
+      current_files: files.filter((file) => Number(file.version) === currentVersion),
+      archived_versions: Array.from(new Set(files.filter((file) => Number(file.version) < currentVersion).map((file) => Number(file.version)))).sort((a, b) => b - a)
+        .map((version) => ({ version, file_count: files.filter((file) => Number(file.version) === version).length })),
     });
   }
 

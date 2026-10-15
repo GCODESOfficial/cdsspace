@@ -37,12 +37,27 @@ function createPool(connectionString: string, max = 24) {
 const directUrl = getGlashDbDirectUrl();
 const databaseUrl = getGlashDbDatabaseUrl();
 
-export const glashPool = globalThis.glashPostgresPool ?? createPool(directUrl);
+/**
+ * An idle pooled connection can be dropped by the network at any time, and pg
+ * reports that by emitting "error" on the pool. An EventEmitter "error" with
+ * no listener is a thrown exception that nothing can catch, which takes the
+ * whole process down: a dropped idle socket must never do that. The pool
+ * discards the broken connection by itself, so noting it is all that is
+ * needed.
+ */
+function guardPool(pool: Pool, label: string) {
+  pool.on("error", (error) => {
+    console.error(`[glashdb ${label} pool] idle connection error`, error instanceof Error ? error.message : error);
+  });
+  return pool;
+}
+
+export const glashPool = globalThis.glashPostgresPool ?? guardPool(createPool(directUrl), "direct");
 globalThis.glashPostgresPool = glashPool;
 
 const fallbackPool = directUrl === databaseUrl
   ? glashPool
-  : (globalThis.glashPostgresFallbackPool ?? createPool(databaseUrl, 16));
+  : (globalThis.glashPostgresFallbackPool ?? guardPool(createPool(databaseUrl, 16), "pooled"));
 globalThis.glashPostgresFallbackPool = fallbackPool;
 
 function isConnectionFailure(error: unknown) {

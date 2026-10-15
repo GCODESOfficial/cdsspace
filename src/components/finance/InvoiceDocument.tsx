@@ -3,7 +3,7 @@
 import {
   Currency, formatFinanceDate, formatMoney,
   CDS_BANK_ACCOUNTS,
-  DEFAULT_PAYMENT_TERMS, DEFAULT_REVISIONS_NOTE, DEFAULT_WORKING_HOURS,
+  DEFAULT_PAYMENT_TERMS, DEFAULT_REVISIONS_NOTE, DEFAULT_SERVICE_HOURS,
   deliverySpeedLabel, type DeliverySpeed,
   type FinanceBankAccount,
   type FinanceReceipt,
@@ -27,9 +27,13 @@ interface Invoice {
 export default function InvoiceDocument({ invoice, items, bankAccounts, receipt }: { invoice: Invoice; items: Item[]; bankAccounts?: FinanceBankAccount[]; receipt?: FinanceReceipt }) {
   const terms = invoice.payment_terms || DEFAULT_PAYMENT_TERMS;
   const revisions = invoice.revisions_note || DEFAULT_REVISIONS_NOTE;
-  const hours = invoice.working_hours || DEFAULT_WORKING_HOURS;
+  const hours = invoice.working_hours || DEFAULT_SERVICE_HOURS;
   const deliverySpeed = deliverySpeedLabel(invoice.delivery_speed || "standard");
   const deliveryPeriod = invoice.delivery_period || "-";
+  // Undefined means the accounts have not been loaded yet, which is different
+  // from there being none: saying "no account is listed" while the real one is
+  // still arriving tells the reader something untrue.
+  const accountsKnown = bankAccounts !== undefined;
   const paymentAccounts: FinanceBankAccount[] = bankAccounts ?? (invoice.currency === "NGN" ? CDS_BANK_ACCOUNTS.map((account) => ({
     currency: "NGN" as const,
     bank_name: account.bank,
@@ -215,7 +219,7 @@ export default function InvoiceDocument({ invoice, items, bankAccounts, receipt 
                   {b.routing_number && <div className="text-[10px] text-white/65">Routing {b.routing_number}</div>}
                 </div>
               </div>
-            )) : <div className="md:col-span-2 rounded-xl border border-white/10 bg-white/5 px-4 py-4 text-[12px] leading-5 text-white/75">No corporate bank account is listed for {invoice.currency}. Use the secure Paystack option on the invoice payment screen.</div>}
+            )) : accountsKnown ? <div className="md:col-span-2 rounded-xl border border-white/10 bg-white/5 px-4 py-4 text-[12px] leading-5 text-white/75">No corporate bank account is listed for {invoice.currency}. Use the secure Paystack option on the invoice payment screen.</div> : null}
           </div>}
         </div>
 
@@ -229,7 +233,7 @@ export default function InvoiceDocument({ invoice, items, bankAccounts, receipt 
             <span className="text-white/70 print:text-white/70">Period:</span>{" "}
             <span className="font-bold">{deliveryPeriod}</span>
           </p>
-          <p><span className="text-white/70 print:text-white/70">Working Hours:</span> <span className="font-bold">{hours}</span></p>
+          <p><span className="text-white/70 print:text-white/70">Service Hours:</span> <span className="font-bold">{hours}</span></p>
         </div>}
       </section>
 

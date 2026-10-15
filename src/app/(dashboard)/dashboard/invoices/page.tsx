@@ -38,6 +38,8 @@ export default function ClientInvoicesPage() {
         .from("finance_invoices")
         .select("id, invoice_number, total, currency, status, issue_date, due_date, public_token")
         .eq("user_id", account.userId)
+        // An archived invoice is withdrawn, so the client stops seeing it too.
+        .is("deleted_at", null)
         .order("issue_date", { ascending: false });
       setInvoices((data || []) as ClientInvoice[]);
       setLoading(false);

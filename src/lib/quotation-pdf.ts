@@ -7,7 +7,7 @@ import type { FinanceQuotation, FinanceQuotationItem, FinanceQuotationSample } f
 import {
     DEFAULT_QUOTATION_ESTIMATE_NOTE,
     DEFAULT_REVISIONS_NOTE,
-    DEFAULT_WORKING_HOURS,
+    DEFAULT_SERVICE_HOURS,
     formatFinanceDate,
 } from "./finance/types";
 
@@ -373,7 +373,7 @@ export async function exportQuotationToPdf(
     const lines = [
         `Delivery Period: ${quotation.delivery_period || "-"}`,
         `No. of Revisions: ${quotation.revisions_note || DEFAULT_REVISIONS_NOTE}`,
-        `Working Hours: ${quotation.working_hours || DEFAULT_WORKING_HOURS}`,
+        `Service Hours: ${quotation.working_hours || DEFAULT_SERVICE_HOURS}`,
         "Accounting: Not recorded in financial books until converted to invoice.",
     ];
     let detailY = y + 58;

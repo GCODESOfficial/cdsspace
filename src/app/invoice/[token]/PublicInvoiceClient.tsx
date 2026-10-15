@@ -6,6 +6,7 @@ import { Footer } from "@/components/layout/Footer";
 import InvoiceDocument from "@/components/finance/InvoiceDocument";
 import InvoicePaymentPanel from "@/components/finance/InvoicePaymentPanel";
 import { UniversalShareButton } from "@/components/share/UniversalShareButton";
+import { OpenInBrowserNotice } from "@/components/share/OpenInBrowserNotice";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Check, Download, Loader2, TicketCheck } from "lucide-react";
 import type { FinanceBankAccount, FinanceInvoice, FinanceInvoiceItem, FinanceReceipt, InvoicePaymentSubmission } from "@/lib/finance/types";
@@ -22,6 +23,10 @@ export default function PublicInvoiceClient({ token }: { token: string }) {
   const [bankAccounts, setBankAccounts] = useState<FinanceBankAccount[]>([]);
   const [paystackAvailable, setPaystackAvailable] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  // Whether the first load has come back at all, so a page that cannot reach
+  // the server says so rather than sitting there with nothing on it.
+  const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [marketerCode, setMarketerCode] = useState("");
   const [marketerSaving, setMarketerSaving] = useState(false);
@@ -41,8 +46,16 @@ export default function PublicInvoiceClient({ token }: { token: string }) {
       setPaystackAvailable(data.paymentOptions?.paystack === true);
       setMarketerCode((current) => current || data.invoice?.marketer_code || "");
       setNotFound(false);
-    } catch {
-      if (initial) setNotFound(true);
+      setLoadFailed(false);
+    } catch (error) {
+      // "Not found" is a real answer; a network failure is not, and must not
+      // be reported as a missing invoice. An in-app browser that blocks the
+      // request lands here.
+      const missing = error instanceof Error && error.message === "Invoice not found";
+      if (initial && missing) setNotFound(true);
+      else if (initial) setLoadFailed(true);
+    } finally {
+      if (initial) setLoaded(true);
     }
   }, [token]);
 
@@ -109,10 +122,43 @@ export default function PublicInvoiceClient({ token }: { token: string }) {
 
   if (notFound) {
     return (
-      <div className="min-h-screen bg-white grid place-items-center">
+      <div className="min-h-screen bg-white grid place-items-center px-4">
         <div className="text-center">
           <div className="text-2xl font-bold text-gray-900">Invoice not found</div>
           <div className="text-gray-500 mt-2">This invoice link is invalid or has been removed.</div>
+        </div>
+      </div>
+    );
+  }
+
+  // The invoice could not be fetched. Say so, offer the retry, and offer the
+  // way out of an in-app browser, which is the usual reason it failed.
+  if (loadFailed) {
+    return (
+      <div className="min-h-screen bg-white grid place-items-center px-4">
+        <div className="w-full max-w-md text-center">
+          <OpenInBrowserNotice label="your invoice" />
+          <div className="text-xl font-bold text-gray-900">This invoice could not be loaded</div>
+          <div className="mt-2 text-sm text-gray-500">The connection did not complete. Try again, or open the link in your own browser.</div>
+          <button
+            type="button"
+            onClick={() => { setLoadFailed(false); setLoaded(false); void refreshInvoice(true); }}
+            className="mt-4 inline-flex h-10 items-center rounded-xl bg-[#0A4FE8] px-4 text-[12.5px] font-semibold text-white hover:bg-[#083EC0]"
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Still waiting on the first answer.
+  if (!loaded && !invoice) {
+    return (
+      <div className="min-h-screen bg-[#F5F8FF] grid place-items-center px-4">
+        <div className="text-center">
+          <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#0A4FE8]" />
+          <p className="mt-3 text-[12.5px] text-slate-500">Opening your invoice...</p>
         </div>
       </div>
     );
@@ -184,6 +230,7 @@ export default function PublicInvoiceClient({ token }: { token: string }) {
             </Button>
           </div>
         </div>
+        <OpenInBrowserNotice label="this invoice" />
         {invoice?.auto_cancel_at && invoice.status !== "paid" && invoice.status !== "cancelled" && (
           <section className="no-print mx-auto mb-6 max-w-[820px] rounded-[16px] border border-amber-200 bg-amber-50 px-5 py-4">
             <p className="text-[13px] font-semibold text-amber-900">

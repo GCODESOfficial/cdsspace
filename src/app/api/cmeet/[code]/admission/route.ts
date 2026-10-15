@@ -36,7 +36,7 @@ function normalizeEmail(value: unknown) {
 async function loadRoom(db: any, code: string) {
   const { data } = await db
     .from("team_meetings")
-    .select("id, room_code, title, status, approval_status, created_by, created_by_admin, created_by_client, guest_email, guest_token, api_key_id")
+    .select("id, room_code, title, status, approval_status, created_by, created_by_admin, created_by_client, guest_email, guest_token, api_key_id, members_only")
     .eq("room_code", code)
     .maybeSingle();
   return data || null;
@@ -47,7 +47,7 @@ async function resolveIdentity(room: any, guestToken: string | null) {
   const actor = await getToolActor();
   if (actor) {
     if (actor.kind === "admin" && actor.role === "super_admin") {
-      return { role: "host" as const, name: actor.name, email: actor.email, canAdmit: true };
+      return { role: "host" as const, name: actor.name, email: actor.email, canAdmit: true, signedIn: true };
     }
     const actorMemberId = actor.kind === "team" ? actor.id : actor.memberId;
     const isCreator = !!actorMemberId && room.created_by === actorMemberId;
@@ -56,6 +56,7 @@ async function resolveIdentity(room: any, guestToken: string | null) {
       name: actor.name,
       email: actor.email,
       canAdmit: isCreator,
+      signedIn: true,
     };
   }
 
@@ -67,22 +68,49 @@ async function resolveIdentity(room: any, guestToken: string | null) {
       name: account.profile?.full_name || account.profile?.company_name || "Client",
       email: accountEmail,
       canAdmit: true,
+      signedIn: true,
     };
   }
 
   // Token first: it is the only proof a client with no account can offer.
   if (guestToken && room.guest_token && guestToken === room.guest_token) {
     if (room.api_key_id) {
-      return { role: "host" as const, name: "API host", email: room.guest_email || "", canAdmit: true };
+      return { role: "host" as const, name: "API host", email: room.guest_email || "", canAdmit: true, signedIn: Boolean(account?.user?.id) };
     }
-    return { role: "invited" as const, name: "", email: room.guest_email || "", canAdmit: false };
+    return { role: "invited" as const, name: "", email: room.guest_email || "", canAdmit: false, signedIn: Boolean(account?.user?.id) };
   }
 
   if (accountEmail && room.guest_email && accountEmail === normalizeEmail(room.guest_email)) {
-    return { role: "invited" as const, name: account?.profile?.full_name || "", email: accountEmail, canAdmit: false };
+    return { role: "invited" as const, name: account?.profile?.full_name || "", email: accountEmail, canAdmit: false, signedIn: true };
   }
 
-  return { role: "guest" as const, name: "", email: accountEmail, canAdmit: false };
+  // A client the host invited by email walks straight in.
+  if (account?.user?.id && await isInvitedClient(room.id, account.user.id)) {
+    return { role: "invited" as const, name: account.profile?.full_name || account.profile?.company_name || "", email: accountEmail, canAdmit: false, signedIn: true };
+  }
+
+  return { role: "guest" as const, name: "", email: accountEmail, canAdmit: false, signedIn: Boolean(account?.user?.id) };
+}
+
+async function isInvitedClient(meetingId: string, clientUserId: string) {
+  const db = getSupabaseAdmin() as any;
+  const { data } = await db
+    .from("cmeet_client_invitations")
+    .select("id")
+    .eq("meeting_id", meetingId)
+    .eq("client_user_id", clientUserId)
+    .is("dismissed_at", null)
+    .maybeSingle();
+  return Boolean(data?.id);
+}
+
+/** A client's own meeting admits CDS Space accounts only: no anonymous guests. */
+function membersOnlyRefusal(room: any, identity: { role: string; signedIn: boolean }) {
+  if (!room.members_only || identity.signedIn) return null;
+  return NextResponse.json(
+    { error: "This meeting is only open to CDS Space accounts. Sign in to join.", signInRequired: true },
+    { status: 403 },
+  );
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ code: string }> }) {
@@ -122,6 +150,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cod
       .eq("room_code", code);
     return NextResponse.json({ ok: true, status: decision });
   }
+
+  const refused = membersOnlyRefusal(room, identity);
+  if (refused) return refused;
 
   /* ---- Someone asking to come in ---- */
   const peerId = String(body.peerId || "");

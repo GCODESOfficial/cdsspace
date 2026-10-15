@@ -905,111 +905,218 @@ function hostFrom(url: string) {
   }
 }
 
-const middleEastWikidata: RegistryAdapter = {
+/**
+ * A Wikidata sweep over one region.
+ *
+ * Every region reads the same way: walk the countries a couple at a time, take
+ * the companies that record an official website, and resume where the last run
+ * stopped. Writing that once means a new region is a country list rather than
+ * another copy of the query, and a fix to the sweep reaches all of them.
+ */
+function wikidataRegionRegistry(input: {
+  key: string;
+  label: string;
+  country: string;
+  description: string;
+  countries: Array<{ entity: string; country: string }>;
+  regionName: string;
+  countriesPerSlice?: number;
+}): RegistryAdapter {
+  const { countries, regionName } = input;
+  const perSlice = input.countriesPerSlice || MIDDLE_EAST_COUNTRIES_PER_SLICE;
+
+  return {
+    key: input.key,
+    label: input.label,
+    country: input.country,
+    description: input.description,
+    async fetchPage(cursor) {
+      const startCountry = Number(cursor?.countryIndex || 0);
+      let offset = Number(cursor?.offset || 0);
+      if (startCountry >= countries.length) {
+        return { candidates: [], cursor: null, done: true, note: `Every ${regionName} country has been swept. Run it again later to pick up newly recorded companies.` };
+      }
+
+      const candidates: CompanyCandidate[] = [];
+      let index = startCountry;
+      let resumeIndex = startCountry;
+      let swept = 0;
+
+      for (; index < countries.length && swept < perSlice; index += 1) {
+        const { entity, country } = countries[index];
+        swept += 1;
+        // One row per company. Without the grouping a company with two recorded
+        // industries or sites comes back several times over.
+        const sparql = `SELECT ?item ?itemLabel (SAMPLE(?website) AS ?site) (SAMPLE(?inception) AS ?founded)
+          (SAMPLE(?employees) AS ?staff) (SAMPLE(?industryLabel) AS ?sector) (SAMPLE(?cityLabel) AS ?town)
+          (SAMPLE(?tickerValue) AS ?ticker) WHERE {
+            VALUES ?type { ${COMPANY_CLASSES} }
+            ?item wdt:P17 wd:${entity} ; wdt:P31 ?type ; wdt:P856 ?website .
+            OPTIONAL { ?item wdt:P571 ?inception. }
+            OPTIONAL { ?item wdt:P1128 ?employees. }
+            OPTIONAL { ?item wdt:P452 ?industry. }
+            OPTIONAL { ?item wdt:P159 ?city. }
+            OPTIONAL { ?item wdt:P414 ?exchange. ?item p:P414 [ pq:P249 ?tickerValue ]. }
+            SERVICE wikibase:label { bd:serviceParam wikibase:language "en".
+              ?industry rdfs:label ?industryLabel. ?city rdfs:label ?cityLabel. ?item rdfs:label ?itemLabel. }
+          }
+          GROUP BY ?item ?itemLabel
+          ORDER BY ?item
+          LIMIT ${WIKIDATA_PAGE} OFFSET ${offset}`;
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        let rows: any[] = [];
+        try {
+          const response = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`, {
+            headers: { "User-Agent": USER_AGENT, Accept: "application/sparql-results+json" },
+            signal: AbortSignal.timeout(60_000),
+          });
+          if (response.status === 429) {
+            return { candidates, cursor: { countryIndex: index, offset }, done: false, note: `Wikidata asked us to slow down on ${country}. Stopped here and will resume from it.` };
+          }
+          // A country the service refuses is skipped rather than retried forever.
+          if (!response.ok) { offset = 0; resumeIndex = index + 1; continue; }
+          const data = await response.json();
+          rows = Array.isArray(data?.results?.bindings) ? data.results.bindings : [];
+        } catch {
+          // A timed-out country is retried on the next run from the same place.
+          // Large countries routinely time the query service out, which is why
+          // the cursor stays on them rather than skipping past.
+          return { candidates, cursor: { countryIndex: index, offset }, done: false, note: `Wikidata did not answer in time for ${country}. Will resume from it.` };
+        }
+
+        for (const row of rows) {
+          const website = row?.site?.value || "";
+          // An item with no English label comes back as its own Q-number, which
+          // is not a company name anyone could act on.
+          const name = String(row?.itemLabel?.value || "");
+          if (/^Q\d+$/.test(name)) continue;
+          const candidate = buildCandidate(name, hostFrom(website), {
+            country,
+            industry: row?.sector?.value || null,
+            city: row?.town?.value || null,
+            founded_year: yearFrom(row?.founded?.value),
+            employee_count: Number(row?.staff?.value) > 0 ? Math.round(Number(row.staff.value)) : null,
+            ticker: row?.ticker?.value || null,
+            registry_status: "active",
+            registry_source: `Wikidata, ${regionName} sweep`,
+            source_url: row?.item?.value || null,
+            note: `${country} company recorded on Wikidata`,
+          });
+          if (candidate) candidates.push(candidate);
+        }
+
+        // A short page means this country is exhausted, so the next run starts
+        // the following one from the top. A full page means there is more of
+        // this country to read, so the slice stops on it and resumes deeper in.
+        if (rows.length >= WIKIDATA_PAGE) {
+          return {
+            candidates,
+            cursor: { countryIndex: index, offset: offset + WIKIDATA_PAGE },
+            done: false,
+            note: `Read ${candidates.length} companies from ${country}. More to come from it.`,
+          };
+        }
+        offset = 0;
+        resumeIndex = index + 1;
+      }
+
+      const done = resumeIndex >= countries.length;
+      return {
+        candidates,
+        cursor: done ? null : { countryIndex: resumeIndex, offset },
+        done,
+        note: `Swept ${Math.min(resumeIndex, countries.length)} of ${countries.length} ${regionName} countries`,
+      };
+    },
+  };
+}
+
+const middleEastWikidata = wikidataRegionRegistry({
   key: "middle_east_wikidata",
   label: "Middle East companies (Gulf, Levant and wider region)",
   country: "United Arab Emirates",
+  regionName: "Middle East",
+  countries: MIDDLE_EAST_COUNTRIES,
   description: "Established companies headquartered across the Middle East, read from Wikidata: the UAE, Saudi Arabia, Qatar, Kuwait, Bahrain, Oman, Jordan, Lebanon, Egypt, Iraq, Yemen, Syria, Palestine, Turkey and Israel. Each entry arrives with its official website, founding year, industry, headquarters city and staff count where they are recorded. The sweep walks two countries per run and resumes where it stopped.",
-  async fetchPage(cursor) {
-    const startCountry = Number(cursor?.countryIndex || 0);
-    let offset = Number(cursor?.offset || 0);
-    if (startCountry >= MIDDLE_EAST_COUNTRIES.length) {
-      return { candidates: [], cursor: null, done: true, note: "Every Middle East country has been swept. Run it again later to pick up newly recorded companies." };
-    }
+});
 
-    const candidates: CompanyCandidate[] = [];
-    let index = startCountry;
-    let resumeIndex = startCountry;
-    let swept = 0;
+/**
+ * Europe, where a design budget is quoted in a currency far above the naira.
+ */
+const EUROPE_COUNTRIES: Array<{ entity: string; country: string }> = [
+  { entity: "Q39", country: "Switzerland" },
+  { entity: "Q183", country: "Germany" },
+  { entity: "Q142", country: "France" },
+  { entity: "Q29", country: "Spain" },
+  { entity: "Q38", country: "Italy" },
+  { entity: "Q55", country: "Netherlands" },
+  { entity: "Q31", country: "Belgium" },
+  { entity: "Q40", country: "Austria" },
+  { entity: "Q34", country: "Sweden" },
+  { entity: "Q20", country: "Norway" },
+  { entity: "Q35", country: "Denmark" },
+  { entity: "Q33", country: "Finland" },
+  { entity: "Q27", country: "Ireland" },
+  { entity: "Q45", country: "Portugal" },
+  { entity: "Q36", country: "Poland" },
+  { entity: "Q213", country: "Czechia" },
+  { entity: "Q28", country: "Hungary" },
+  { entity: "Q41", country: "Greece" },
+  { entity: "Q218", country: "Romania" },
+  { entity: "Q32", country: "Luxembourg" },
+  { entity: "Q145", country: "United Kingdom" },
+];
 
-    for (; index < MIDDLE_EAST_COUNTRIES.length && swept < MIDDLE_EAST_COUNTRIES_PER_SLICE; index += 1) {
-      const { entity, country } = MIDDLE_EAST_COUNTRIES[index];
-      swept += 1;
-      // One row per company. Without the grouping a company with two recorded
-      // industries or sites comes back several times over.
-      const sparql = `SELECT ?item ?itemLabel (SAMPLE(?website) AS ?site) (SAMPLE(?inception) AS ?founded)
-        (SAMPLE(?employees) AS ?staff) (SAMPLE(?industryLabel) AS ?sector) (SAMPLE(?cityLabel) AS ?town)
-        (SAMPLE(?tickerValue) AS ?ticker) WHERE {
-          VALUES ?type { ${COMPANY_CLASSES} }
-          ?item wdt:P17 wd:${entity} ; wdt:P31 ?type ; wdt:P856 ?website .
-          OPTIONAL { ?item wdt:P571 ?inception. }
-          OPTIONAL { ?item wdt:P1128 ?employees. }
-          OPTIONAL { ?item wdt:P452 ?industry. }
-          OPTIONAL { ?item wdt:P159 ?city. }
-          OPTIONAL { ?item wdt:P414 ?exchange. ?item p:P414 [ pq:P249 ?tickerValue ]. }
-          SERVICE wikibase:label { bd:serviceParam wikibase:language "en".
-            ?industry rdfs:label ?industryLabel. ?city rdfs:label ?cityLabel. ?item rdfs:label ?itemLabel. }
-        }
-        GROUP BY ?item ?itemLabel
-        ORDER BY ?item
-        LIMIT ${WIKIDATA_PAGE} OFFSET ${offset}`;
+const europeWikidata = wikidataRegionRegistry({
+  key: "europe_wikidata",
+  label: "European companies (EU, Nordics, UK and Switzerland)",
+  country: "Germany",
+  regionName: "Europe",
+  countries: EUROPE_COUNTRIES,
+  description: "Established companies headquartered across Europe, read from Wikidata: Switzerland, Germany, France, Spain, Italy, the Benelux, the Nordics, Ireland, Iberia, Central Europe and the United Kingdom. Each entry arrives with its official website, founding year, industry, headquarters city and staff count where they are recorded. The sweep walks two countries per run and resumes where it stopped.",
+});
 
-      let rows: any[] = [];
-      try {
-        const response = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`, {
-          headers: { "User-Agent": USER_AGENT, Accept: "application/sparql-results+json" },
-          signal: AbortSignal.timeout(60_000),
-        });
-        if (response.status === 429) {
-          return { candidates, cursor: { countryIndex: index, offset }, done: false, note: `Wikidata asked us to slow down on ${country}. Stopped here and will resume from it.` };
-        }
-        // A country the service refuses is skipped rather than retried forever.
-        if (!response.ok) { offset = 0; resumeIndex = index + 1; continue; }
-        const data = await response.json();
-        rows = Array.isArray(data?.results?.bindings) ? data.results.bindings : [];
-      } catch {
-        // A timed-out country is retried on the next run from the same place.
-        return { candidates, cursor: { countryIndex: index, offset }, done: false, note: `Wikidata did not answer in time for ${country}. Will resume from it.` };
-      }
+/**
+ * African markets whose currency buys more than the naira, so a design budget
+ * there is worth quoting for. Ordered roughly by how far the currency sits
+ * above the naira.
+ */
+const AFRICA_STRONG_CURRENCY_COUNTRIES: Array<{ entity: string; country: string }> = [
+  // Roughly ordered by how far one unit of the currency sits above the naira,
+  // so the strongest markets are swept first.
+  { entity: "Q1016", country: "Libya" },
+  { entity: "Q948", country: "Tunisia" },
+  { entity: "Q1028", country: "Morocco" },
+  { entity: "Q117", country: "Ghana" },
+  { entity: "Q963", country: "Botswana" },
+  { entity: "Q1042", country: "Seychelles" },
+  { entity: "Q258", country: "South Africa" },
+  { entity: "Q1030", country: "Namibia" },
+  { entity: "Q1050", country: "Eswatini" },
+  { entity: "Q1013", country: "Lesotho" },
+  { entity: "Q1027", country: "Mauritius" },
+  { entity: "Q953", country: "Zambia" },
+  { entity: "Q1011", country: "Cape Verde" },
+  { entity: "Q115", country: "Ethiopia" },
+  { entity: "Q262", country: "Algeria" },
+  { entity: "Q114", country: "Kenya" },
+  { entity: "Q1037", country: "Rwanda" },
+];
 
-      for (const row of rows) {
-        const website = row?.site?.value || "";
-        // An item with no English label comes back as its own Q-number, which
-        // is not a company name anyone could act on.
-        const name = String(row?.itemLabel?.value || "");
-        if (/^Q\d+$/.test(name)) continue;
-        const candidate = buildCandidate(name, hostFrom(website), {
-          country,
-          industry: row?.sector?.value || null,
-          city: row?.town?.value || null,
-          founded_year: yearFrom(row?.founded?.value),
-          employee_count: Number(row?.staff?.value) > 0 ? Math.round(Number(row.staff.value)) : null,
-          ticker: row?.ticker?.value || null,
-          registry_status: "active",
-          registry_source: "Wikidata, Middle East sweep",
-          source_url: row?.item?.value || null,
-          note: `${country} company recorded on Wikidata`,
-        });
-        if (candidate) candidates.push(candidate);
-      }
-
-      // A short page means this country is exhausted, so the next run starts
-      // the following one from the top. A full page means there is more of
-      // this country to read, so the slice stops on it and resumes deeper in.
-      if (rows.length < WIKIDATA_PAGE) {
-        offset = 0;
-      } else {
-        offset += WIKIDATA_PAGE;
-        resumeIndex = index;
-        break;
-      }
-      resumeIndex = index + 1;
-    }
-
-    const done = resumeIndex >= MIDDLE_EAST_COUNTRIES.length;
-    return {
-      candidates,
-      cursor: done ? null : { countryIndex: resumeIndex, offset },
-      done,
-      note: `Swept ${Math.min(resumeIndex, MIDDLE_EAST_COUNTRIES.length)} of ${MIDDLE_EAST_COUNTRIES.length} Middle East countries`,
-    };
-  },
-};
+const africaStrongCurrencyWikidata = wikidataRegionRegistry({
+  key: "africa_strong_currency_wikidata",
+  label: "African companies in stronger-currency markets",
+  country: "South Africa",
+  regionName: "Africa",
+  countries: AFRICA_STRONG_CURRENCY_COUNTRIES,
+  description: "Established companies headquartered in the African markets whose currency buys more than the naira: Libya, Tunisia, Morocco, Ghana, Botswana, Seychelles, South Africa, Namibia, Eswatini, Lesotho, Mauritius, Zambia, Cape Verde, Ethiopia, Algeria, Kenya and Rwanda. Markets whose unit sits below the naira are left out on purpose, since a budget quoted there is worth less than one quoted at home. Each entry arrives with its official website, founding year, industry, headquarters city and staff count where they are recorded.",
+});
 
 export const REGISTRIES: RegistryAdapter[] = [
   companiesHouse, brreg, prhFinland, estoniaAriregister, latviaUr, franceEntreprises,
   acraSingapore, secListed, secFormD, yCombinator, fundingNews, cacNigeria,
-  middleEastWikidata,
+  middleEastWikidata, europeWikidata, africaStrongCurrencyWikidata,
 ];
 
 export function registryFor(key: string) {

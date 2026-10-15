@@ -147,6 +147,31 @@ function normalizeRows(payload: any) {
   return Array.isArray(payload) ? payload : [payload];
 }
 
+const primaryKeyByTable = new Map<string, Promise<string[]>>();
+
+/**
+ * A table's primary-key columns, in key order. An upsert that names no
+ * conflict columns falls back to these, as the Supabase client it stands in
+ * for does; without that it ran as a plain insert and failed on any row that
+ * already existed.
+ */
+async function primaryKeyForTable(table: string) {
+  let pending = primaryKeyByTable.get(table);
+  if (!pending) {
+    pending = glashQuery<{ column_name: string }>(
+      `select a.attname as column_name
+         from pg_index i
+         join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
+        where i.indrelid = to_regclass('public.' || quote_ident($1))
+          and i.indisprimary
+        order by array_position(i.indkey, a.attnum)`,
+      [table],
+    ).then((rows) => rows.map((row) => row.column_name)).catch(() => []);
+    primaryKeyByTable.set(table, pending);
+  }
+  return pending;
+}
+
 async function jsonColumnsForTable(table: string) {
   let pending = jsonColumnsByTable.get(table);
   if (!pending) {
@@ -227,12 +252,21 @@ export async function executeGlashQueryPayload(payload: GlashQueryPayload): Prom
         const value = row[column] ?? null;
         return pushParam(params, mutationValue(value, column, jsonColumns));
       }).join(", ")})`).join(", ");
-      const conflict = String(payload.options?.onConflict || "").split(",").map((item) => item.trim()).filter(Boolean);
+      let conflict = String(payload.options?.onConflict || "").split(",").map((item) => item.trim()).filter(Boolean);
+      if (payload.action === "upsert" && !conflict.length) {
+        const primaryKey = await primaryKeyForTable(payload.table);
+        // Only when every key column is being written can the key decide the
+        // conflict; otherwise keep the insert and let the database say why.
+        if (primaryKey.length && primaryKey.every((column) => columns.includes(column))) conflict = primaryKey;
+      }
+      const updates = columns.filter((column) => !conflict.includes(column));
       const conflictSql = payload.action === "upsert" && conflict.length
-        ? ` on conflict (${conflict.map(quoteIdent).join(", ")}) do update set ${columns
-          .filter((column) => !conflict.includes(column))
-          .map((column) => `${quoteIdent(column)} = excluded.${quoteIdent(column)}`)
-          .join(", ")}`
+        ? updates.length
+          ? ` on conflict (${conflict.map(quoteIdent).join(", ")}) do update set ${updates
+            .map((column) => `${quoteIdent(column)} = excluded.${quoteIdent(column)}`)
+            .join(", ")}`
+          // Every column written is part of the key: nothing to change.
+          : ` on conflict (${conflict.map(quoteIdent).join(", ")}) do nothing`
         : "";
       sql = `insert into ${table} (${columns.map(quoteIdent).join(", ")}) values ${valuesSql}${conflictSql} returning ${selectSql(payload.columns)}`;
       const result = await glashQuery(sql, params);
