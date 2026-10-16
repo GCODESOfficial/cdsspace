@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { Archive, Loader2, MessageSquare, Pencil, Trash2, UserPlus, Users, X } from "lucide-react";
 import { appAlert, appConfirm } from "@/lib/app-notify";
@@ -34,14 +33,19 @@ export async function clientGroupsRequest(method: "GET" | "POST" | "PATCH" | "DE
   return payload as { ok: true; id?: string; groups: AdminClientGroup[] };
 }
 
-export function groupChatHref(id: string) {
-  return `/admin/chat?thread=${encodeURIComponent(id)}`;
-}
-
-export function ClientGroupRow({ group, timeLabel, onManage }: { group: AdminClientGroup; timeLabel: string; onManage: () => void }) {
+export function ClientGroupRow({ group, timeLabel, active = false, onOpen, onManage }: {
+  group: AdminClientGroup;
+  timeLabel: string;
+  /** True while this group is the conversation on screen. */
+  active?: boolean;
+  /** Opens the group here. It used to be a link to the team board, which is a
+   *  different board with different controls for a client conversation. */
+  onOpen: () => void;
+  onManage: () => void;
+}) {
   return (
-    <div className="flex items-center gap-2 border-b border-[#2a3578]/50 px-5 py-4 transition-colors hover:bg-[#222d6b]">
-      <Link href={groupChatHref(group.id)} className="flex min-w-0 flex-1 items-center gap-3 text-start">
+    <div className={`flex items-center gap-2 border-b border-[#2a3578]/50 px-5 py-4 transition-colors ${active ? "bg-[#222d6b]" : "hover:bg-[#222d6b]"}`}>
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-start">
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between">
             <span className="truncate text-sm font-medium text-white">{group.name}</span>
@@ -53,7 +57,7 @@ export function ClientGroupRow({ group, timeLabel, onManage }: { group: AdminCli
           </div>
         </div>
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#2a3578] text-[#5BA8FF]"><Users className="h-5 w-5" /></div>
-      </Link>
+      </button>
       <button type="button" onClick={onManage} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white/40 hover:bg-white/10 hover:text-white" title="Manage group" aria-label={`Manage ${group.name}`}>
         <Pencil className="h-3.5 w-3.5" />
       </button>
@@ -61,11 +65,13 @@ export function ClientGroupRow({ group, timeLabel, onManage }: { group: AdminCli
   );
 }
 
-export function ManageClientGroupDialog({ group, onClose, onChanged, onAddClients }: {
+export function ManageClientGroupDialog({ group, onClose, onChanged, onAddClients, onOpenChat }: {
   group: AdminClientGroup;
   onClose: () => void;
   onChanged: (groups: AdminClientGroup[]) => void;
   onAddClients: () => void;
+  /** Opens the group on the board the dialog was opened from. */
+  onOpenChat?: () => void;
 }) {
   const [name, setName] = useState(group.name);
   const [busy, setBusy] = useState("");
@@ -137,9 +143,13 @@ export function ManageClientGroupDialog({ group, onClose, onChanged, onAddClient
           <button type="button" onClick={() => void archive()} disabled={Boolean(busy)} className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-white/50 hover:text-rose-300">
             {busy === "archive" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />} Archive group
           </button>
-          <Link href={groupChatHref(group.id)} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0A4FE8] px-4 text-[12px] font-semibold">
+          <button
+            type="button"
+            onClick={() => { onOpenChat?.(); onClose(); }}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0A4FE8] px-4 text-[12px] font-semibold"
+          >
             <MessageSquare className="h-4 w-4" /> Open chat
-          </Link>
+          </button>
         </div>
       </div>
     </div>

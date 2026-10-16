@@ -47,7 +47,8 @@ import {
 } from "lucide-react";
 import { Linkified, LinkPreview, firstUrl } from "@/components/chat/message-links";
 import { useAdminSession } from "@/hooks/use-admin-session";
-import { ClientGroupRow, ManageClientGroupDialog, clientGroupsRequest, groupChatHref, type AdminClientGroup } from "@/components/chat/AdminClientGroups";
+import { ClientGroupRow, ManageClientGroupDialog, clientGroupsRequest, type AdminClientGroup } from "@/components/chat/AdminClientGroups";
+import { ClientGroupConversation } from "@/components/chat/ClientGroupConversation";
 import { ChatSidebarPreview } from "@/components/chat/chat-sidebar-preview";
 import { PlatformMediaViewer } from "@/components/media/PlatformMediaViewer";
 import { ChatAttachmentCard, ChatAttachmentDownload } from "@/components/chat/ChatAttachment";
@@ -274,6 +275,8 @@ export function AdminChatPanel() {
   const [listTab, setListTab] = useState<"all" | "chat" | "groups">("all");
   const [clientGroups, setClientGroups] = useState<AdminClientGroup[]>([]);
   const [managingGroupId, setManagingGroupId] = useState<string | null>(null);
+  /** The client group being read here, rather than on the team board. */
+  const [openGroupId, setOpenGroupId] = useState<string | null>(null);
   const [pickerAddToGroup, setPickerAddToGroup] = useState<string | null>(null);
   const [clientPickerLoading, setClientPickerLoading] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
@@ -523,7 +526,12 @@ export function AdminChatPanel() {
     setShowClientPicker(false);
     setClientSearch("");
     setListTab("groups");
-    if (payload.id) router.push(groupChatHref(payload.id));
+    // A group just created opens here, on the board it was created from.
+    if (payload.id) {
+      setOpenGroupId(payload.id);
+      setSelectedRoom(null);
+      setMobileShowThread(true);
+    }
   };
 
   const addClientsToGroup = async (groupId: string, clientIds: string[]) => {
@@ -1126,6 +1134,7 @@ export function AdminChatPanel() {
     return [...pinned, ...rest];
   })();
   const managingGroup = clientGroups.find((group) => group.id === managingGroupId) || null;
+  const openGroup = clientGroups.find((group) => group.id === openGroupId) || null;
   const renderRoom = (room: ChatRoom) => (
               <button
                 key={room.roomId}
@@ -1271,7 +1280,14 @@ export function AdminChatPanel() {
             </div>
           ) : (
             listedItems.map((item) => item.type === "group"
-              ? <ClientGroupRow key={`group:${item.group.id}`} group={item.group} timeLabel={item.group.lastMessageAt ? formatRoomTime(item.group.lastMessageAt) : ""} onManage={() => setManagingGroupId(item.group.id)} />
+              ? <ClientGroupRow
+                  key={`group:${item.group.id}`}
+                  group={item.group}
+                  active={openGroupId === item.group.id}
+                  timeLabel={item.group.lastMessageAt ? formatRoomTime(item.group.lastMessageAt) : ""}
+                  onOpen={() => { setOpenGroupId(item.group.id); setSelectedRoom(null); setMobileShowThread(true); }}
+                  onManage={() => setManagingGroupId(item.group.id)}
+                />
               : renderRoom(item.room))
           )}
         </div>
@@ -1283,7 +1299,9 @@ export function AdminChatPanel() {
           !mobileShowThread ? "hidden md:flex" : "flex"
         }`}
       >
-        {selectedRoom ? (
+        {openGroupId && openGroup ? (
+          <ClientGroupConversation group={openGroup} onManage={() => setManagingGroupId(openGroup.id)} />
+        ) : selectedRoom ? (
           <>
             {/* Thread Header */}
             <div className="flex items-center gap-3 px-5 py-4 border-b border-[#2a3578] shrink-0">
@@ -1832,6 +1850,7 @@ export function AdminChatPanel() {
           onClose={() => setManagingGroupId(null)}
           onChanged={setClientGroups}
           onAddClients={() => { setPickerAddToGroup(managingGroup.id); setManagingGroupId(null); void openClientPicker(); }}
+          onOpenChat={() => { setOpenGroupId(managingGroup.id); setSelectedRoom(null); setMobileShowThread(true); }}
         />
       )}
       {showWelcomeEditor && (
