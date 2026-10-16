@@ -90,8 +90,18 @@ export async function GET() {
     query = query.or(`kind.in.(group,department,admin_broadcast),visibility.eq.public,and(kind.eq.direct,includes_admin.eq.true)`);
   }
 
-  const { data: threads, error } = await query;
+  const { data: rawThreads, error } = await query;
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+
+  // A group opened for clients is a client conversation. It is stored as a
+  // thread because it reuses the same messaging, but it belongs to the client
+  // chat board and is managed there: members, naming and archiving all happen
+  // beside the client's other conversations. Showing it in the team list put
+  // the same group in two places with two sets of controls.
+  const threads = (rawThreads || []).filter((thread: any) => {
+    const settings = thread?.settings;
+    return !(settings && typeof settings === "object" && settings.client_group === true);
+  });
 
   // Hydrate last message + unread count
   const threadIds = (threads || []).map((t: any) => t.id);
