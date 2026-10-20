@@ -80,6 +80,10 @@ export function ClientCMeet() {
       if (Array.isArray(payload.not_found) && payload.not_found.length) {
         await appAlert(`${payload.not_found.join(", ")} ${payload.not_found.length === 1 ? "does" : "do"} not have a CDS Space account, so ${payload.not_found.length === 1 ? "was" : "were"} not invited. Share the link once they sign up.`);
       }
+      // Calls only reach people who have accepted a chat with this client.
+      if (Array.isArray(payload.not_contact) && payload.not_contact.length) {
+        await appAlert(`${payload.not_contact.join(", ")} ${payload.not_contact.length === 1 ? "was" : "were"} not invited: start a chat with them in Messages first. Once they accept, you can call them.`);
+      }
       if (!request.scheduledFor) {
         const meetingPath = payload.meeting?.link || buildCMeetPath(payload.meeting?.room_code, request.title);
         router.push(buildCMeetAutoJoinPath(meetingPath));

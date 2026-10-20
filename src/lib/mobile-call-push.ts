@@ -162,12 +162,16 @@ async function recipientsFor(meetingId: string) {
   const callerForStaff = meeting.client_name || meeting.creator_name || (meeting.created_by_admin ? "Super admin" : "CDS Space");
   const recipient: Recipient = {
     subjects: people.map((person) => person.subject),
-    // Clients see the company calling; staff see the person.
-    portalCaller: (portal) => (portal === "client" ? (meeting.created_by_admin ? "CDS Space" : "CDS Space team") : callerForStaff),
-    // Clients see CDS Space: the calling admin's photo, else the CDS Space logo.
-    // Staff see the caller's photo (the logo for the super admin, who has none).
+    // Clients see the company calling, or the client who is calling them (a client's
+    // own call to another client); staff see the person.
+    portalCaller: (portal) => (portal === "client"
+      ? meeting.client_name || (meeting.created_by_admin ? "CDS Space" : "CDS Space team")
+      : callerForStaff),
+    // Clients see CDS Space: the calling admin's photo, else the CDS Space logo; or the
+    // calling client's photo. Staff see the caller's photo (the logo for the super admin).
     portalAvatar: (portal) => {
       const brand = meeting.created_by_admin ? absoluteAvatarUrl("/favicon.png") : null;
+      if (portal === "client" && meeting.client_name) return absoluteAvatarUrl(meeting.client_avatar) || absoluteAvatarUrl("/favicon.png");
       if (portal === "client") return absoluteAvatarUrl(meeting.creator_avatar) || absoluteAvatarUrl("/favicon.png");
       return absoluteAvatarUrl(meeting.client_avatar || meeting.creator_avatar) || brand;
     },

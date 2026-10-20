@@ -31,6 +31,18 @@ export function chatUploadKind(mime: string): ChatUploadKind {
   return "other";
 }
 
+/**
+ * A WhatsApp or Telegram chat export shared in from the app ("WhatsApp Chat - Ada.zip",
+ * "_chat.txt", Telegram's result.json). Exported with media it is the whole chat's photos,
+ * videos and voice notes in one file, so it gets the video allowance, not the 25MB file cap.
+ */
+export const CHAT_EXPORT_LIMIT = 150 * 1024 * 1024; // 150 MB
+// Spaces may arrive as "-" or "_" (the app's cached copy of a shared file).
+const CHAT_EXPORT_NAME = /whatsapp[\s_-]*chat|cds[\s_-]*space[\s_-]*chat|_chat\.txt$|chatexport|telegram|result\.json$/i;
+export function isChatExportName(name: string | null | undefined) {
+  return !!name && CHAT_EXPORT_NAME.test(name) && /\.(zip|txt|json)$/i.test(name);
+}
+
 const NOUN: Record<ChatUploadKind, string> = { image: "Images", video: "Videos", audio: "Voice notes", other: "Files" };
 
 /**
@@ -40,13 +52,18 @@ const NOUN: Record<ChatUploadKind, string> = { image: "Images", video: "Videos",
 export function validateChatUpload(
   size: number,
   mime: string,
-): { ok: true; kind: ChatUploadKind } | { ok: false; error: string } {
+  name?: string | null,
+): { ok: true; kind: ChatUploadKind; maxBytes: number } | { ok: false; error: string } {
   const kind = chatUploadKind(mime);
-  if (size > CHAT_UPLOAD_LIMITS[kind]) {
+  const chatExport = kind === "other" && isChatExportName(name);
+  const limit = chatExport ? CHAT_EXPORT_LIMIT : CHAT_UPLOAD_LIMITS[kind];
+  if (size > limit) {
     return {
       ok: false,
-      error: `${NOUN[kind]} must be ${CHAT_UPLOAD_LIMIT_LABEL[kind]} or smaller. For anything larger, upload it to Google Drive and paste the share link in the chat instead.`,
+      error: chatExport
+        ? "Exported chats must be 150MB or smaller. Export the chat again without media, or with fewer days of messages."
+        : `${NOUN[kind]} must be ${CHAT_UPLOAD_LIMIT_LABEL[kind]} or smaller. For anything larger, upload it to Google Drive and paste the share link in the chat instead.`,
     };
   }
-  return { ok: true, kind };
+  return { ok: true, kind, maxBytes: limit };
 }

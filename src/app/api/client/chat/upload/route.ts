@@ -24,13 +24,13 @@ export async function POST(req: Request) {
       }
     }
 
-    const check = validateChatUpload(file.size, file.type || "");
+    const check = validateChatUpload(file.size, file.type || "", file.name);
     if (!check.ok) return NextResponse.json({ ok: false, error: check.error }, { status: 413 });
 
     // Voice notes are verified by container signature like every other upload.
     const safe = await assertSafeUpload(file, {
       allow: ["image", "pdf", "office", "zip", "design", "audio", "video"],
-      maxBytes: 50 * 1024 * 1024,
+      maxBytes: Math.max(50 * 1024 * 1024, check.maxBytes),
     });
     if ((check.kind === "image" && safe.kind !== "image")
       || (check.kind === "video" && !safe.contentType.startsWith("video/"))

@@ -1,20 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCreateActorFromRequest } from "@/lib/create-platform/session";
-import { deleteCreateCreation, duplicateCreateCreation, listCreateCreations } from "@/lib/create-platform/server";
+import { deleteCreateCreation, duplicateCreateCreation, getCreateCreation, listCreateCreations } from "@/lib/create-platform/server";
+import { liteCreations, wantsLite } from "@/lib/create-platform/lite";
 import { CLIENT_STORAGE_FULL_CODE, isClientStorageFullError } from "@/lib/client-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // Lightweight poll used by the UI to refresh processing creations.
+//   ?id=<creation>   that one creation in full (the app opens a trimmed one this way)
+//   ?lite=1          long outputs left out, with a small preview (see create-platform/lite)
 export async function GET(req: NextRequest) {
   const actor = await getCreateActorFromRequest(req);
   if (!actor) return NextResponse.json({ error: "Sign in to use CREATE." }, { status: 401 });
-  const creations = await listCreateCreations(actor);
-  return NextResponse.json(
-    { ok: true, creations },
-    { headers: { "Cache-Control": "private, no-store, max-age=0", Vary: "Cookie" } },
-  );
+  const headers = { "Cache-Control": "private, no-store, max-age=0", Vary: "Cookie" };
+  const id = req.nextUrl.searchParams.get("id")?.trim();
+  if (id) {
+    if (id.length > 100) return NextResponse.json({ error: "Creation not found." }, { status: 404 });
+    const creation = await getCreateCreation(actor, id);
+    if (!creation) return NextResponse.json({ error: "Creation not found." }, { status: 404, headers });
+    return NextResponse.json({ ok: true, creation }, { headers });
+  }
+  const all = await listCreateCreations(actor);
+  const creations = wantsLite(req) ? await liteCreations(all) : all;
+  return NextResponse.json({ ok: true, creations }, { headers });
 }
 
 export async function POST(req: NextRequest) {

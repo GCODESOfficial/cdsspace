@@ -27,9 +27,12 @@ export async function GET(req: Request) {
     .from("team_chat_messages")
     .select(TEAM_CHAT_MESSAGE_COLUMNS)
     .eq("thread_id", threadId)
-    .order("created_at", { ascending: true })
+    // The latest 200, shown oldest first: ascending with a limit returned the
+    // first 200 ever sent, so a long project chat never showed its new messages.
+    .order("created_at", { ascending: false })
     .limit(200);
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  data?.reverse();
 
   // Mark read alongside loading the senders (the app polls this every few seconds).
   const [messages] = await Promise.all([

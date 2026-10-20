@@ -46,6 +46,7 @@ import {
   Send,
   Plus,
   RefreshCw,
+  Repeat,
   ClipboardList,
   Trash2,
   Upload,
@@ -58,6 +59,15 @@ import { appAlert, appConfirm } from "@/lib/app-notify";
 import { TaskDeliveryModal } from "@/components/taskboard/TaskDeliveryModal";
 import { TASK_DELIVERY_TONES, taskDeliveryBadge, taskDeliveryWasSubmitted } from "@/lib/taskboard/delivery-status";
 import { PlatformMediaViewer } from "@/components/media/PlatformMediaViewer";
+import {
+  EVERY_DAY,
+  REPEAT_DAY_NAMES,
+  REPEAT_DAY_ORDER,
+  REPEAT_DAY_SHORT,
+  WEEKDAYS,
+  cleanRepeatDays,
+  repeatLabel,
+} from "@/lib/taskboard/repeat";
 import {
   TASKBOARD_COLORS,
   TASK_PRIORITIES,
@@ -911,6 +921,7 @@ function TaskList({
                 if (completion.completed_at) setAchievedOpen(false);
                 onTaskCompletionChange(taskId, completion);
               }}
+              onReload={onReload}
               post={post}
             />
           ))}
@@ -970,6 +981,7 @@ function TaskList({
                     disableDrag
                     onOpen={() => onOpenTask(task)}
                     onCompletionChange={onTaskCompletionChange}
+                    onReload={onReload}
                     post={post}
                   />
                 ))}
@@ -986,6 +998,7 @@ function TaskCard({
   task,
   onOpen,
   onCompletionChange,
+  onReload,
   post,
   disableDrag = false,
 }: {
@@ -993,6 +1006,7 @@ function TaskCard({
   boardMembers: TaskboardMember[];
   onOpen: () => void;
   onCompletionChange: (taskId: string, completion: TaskCompletionPatch) => void;
+  onReload: () => Promise<void>;
   post: (action: string, payload?: Record<string, unknown>) => Promise<any>;
   disableDrag?: boolean;
 }) {
@@ -1031,7 +1045,13 @@ function TaskCard({
         throw new Error("The task completion state was not saved.");
       }
       onCompletionChange(task.id, persisted);
-      toast.success(completed ? "Task moved to Achieved." : "Task reopened.");
+      if (result?.next_task_id) {
+        // A repeating task raised its next round; load it onto the board.
+        toast.success(`Task moved to Achieved. It repeats (${repeatLabel(task.repeat_days)}), so the next one is on the list.`);
+        void onReload();
+      } else {
+        toast.success(completed ? "Task moved to Achieved." : "Task reopened.");
+      }
     } catch (error) {
       onCompletionChange(task.id, previous);
       toast.error(error instanceof Error ? error.message : "Could not update task.");
@@ -1085,6 +1105,11 @@ function TaskCard({
             isOverdue(task) ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-500"
           }`}>
             <Calendar className="h-3 w-3" /> {friendlyDue(task.due_at)}
+          </span>
+        )}
+        {!task.completed_at && cleanRepeatDays(task.repeat_days) && (
+          <span title={`Repeats: ${repeatLabel(task.repeat_days)}`} className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#0A4FE8]">
+            <Repeat className="h-3 w-3" /> {repeatLabel(task.repeat_days)}
           </span>
         )}
         {task.attachments.length > 0 && (
@@ -1506,6 +1531,59 @@ function ActivityModal({ activity, onClose }: { activity: TaskboardPayload["acti
   );
 }
 
+/**
+ * Alarm-style repeat: quick choices, then the days of the week. Completing a
+ * repeating task brings the next one back on the next chosen day.
+ */
+function RepeatPicker({ value, onChange }: { value: number[]; onChange: (days: number[]) => void }) {
+  const presets: Array<{ label: string; days: number[] }> = [
+    { label: "Never", days: [] },
+    { label: "Every day", days: EVERY_DAY },
+    { label: "Weekdays", days: WEEKDAYS },
+  ];
+  const matches = (days: number[]) => days.length === value.length && days.every((day) => value.includes(day));
+  const toggle = (day: number) =>
+    onChange(value.includes(day) ? value.filter((item) => item !== day) : [...value, day].sort((a, b) => a - b));
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+      <div className="mb-2.5 flex items-center gap-2">
+        <Repeat className="h-4 w-4 text-[#0A4FE8]" />
+        <span className="text-[12px] font-semibold text-slate-600">Repeat</span>
+        <span className="ml-auto text-[12px] font-semibold text-[#0D1B39]">{repeatLabel(value)}</span>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {presets.map((preset) => (
+          <button key={preset.label} type="button" onClick={() => onChange(preset.days)} aria-pressed={matches(preset.days)}
+            className={`rounded-lg px-3 py-1.5 text-[11.5px] font-semibold transition ${
+              matches(preset.days) ? "bg-[#0A4FE8] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-[#0A4FE8]"
+            }`}>
+            {preset.label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 grid grid-cols-7 gap-1">
+        {REPEAT_DAY_ORDER.map((day) => {
+          const on = value.includes(day);
+          return (
+            <button key={day} type="button" onClick={() => toggle(day)} aria-pressed={on}
+              aria-label={`Every ${REPEAT_DAY_NAMES[day]}`} title={`Every ${REPEAT_DAY_NAMES[day]}`}
+              className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
+                on ? "bg-[#0A4FE8] text-white" : "bg-white text-slate-500 ring-1 ring-slate-200 hover:text-[#0A4FE8]"
+              }`}>
+              {REPEAT_DAY_SHORT[day]}
+            </button>
+          );
+        })}
+      </div>
+      {value.length > 0 && (
+        <p className="mt-2 text-[10.5px] leading-4 text-slate-400">
+          When this task is completed, the next one comes back on the next chosen day.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function TaskModal({ portal, task, members, boardMemberIds, lists, documents, canDuplicate, post, onClose, onChanged }: {
   portal: "admin" | "team";
   task: TaskboardTask;
@@ -1524,6 +1602,7 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
     priority: task.priority,
     list_id: task.list_id,
     due_at: dueInput(task.due_at),
+    repeat_days: cleanRepeatDays(task.repeat_days) || [],
     assignee_ids: task.assignees.map((member) => member.id),
     completed: !!task.completed_at,
   });
@@ -1572,12 +1651,12 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
     if (!form.title.trim()) return toast.error("Task title is required.");
     setSaving(true);
     try {
-      await post("update_task", {
+      const result = await post("update_task", {
         task_id: task.id,
         ...form,
         due_at: form.due_at ? `${form.due_at}T17:00:00+01:00` : null,
       });
-      toast.success("Task updated.");
+      toast.success(result?.next_task_id ? "Task completed. The next one is on the list." : "Task updated.");
       await onChanged();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save task.");
@@ -1736,6 +1815,10 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
               </select>
             </label>
           </div>
+          <RepeatPicker
+            value={form.repeat_days}
+            onChange={(repeatDays) => setForm((current) => ({ ...current, repeat_days: repeatDays }))}
+          />
           <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <input type="checkbox" checked={form.completed} onChange={(event) => setForm({ ...form, completed: event.target.checked })}
               className="h-4 w-4 rounded border-slate-300 text-emerald-600" />

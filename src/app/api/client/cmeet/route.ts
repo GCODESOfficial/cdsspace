@@ -10,6 +10,7 @@ import { notifyClientCMeetStarted } from "@/lib/client-cmeet-notifications";
 import { glashQuery } from "@/lib/glashdb/postgres";
 import { checkIntelligenceRateLimit } from "@/lib/intelligence/rate-limit";
 import { findClientByEmail, isPlausibleEmail, normalizeClientEmail, notifyClient } from "@/lib/client-social";
+import { threadForPair } from "@/lib/client-direct-chat";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -112,6 +113,7 @@ export async function POST(req: Request) {
     }
   }
 
+  // Who to ring is known only after the invitations below; the team is rung with them.
   if (!scheduledFor && includeTeam) {
     const { error: invitationError } = await resolved.db
       .from("cmeet_staff_invitations")
@@ -127,7 +129,6 @@ export async function POST(req: Request) {
       || resolved.account.user.email
       || "A CDS Space client";
     const clientEmail = resolved.account.profile.email || resolved.account.user.email || null;
-    after(() => ringCallOnPhones(meeting.id));
     after(async () => {
       await notifyClientCMeetStarted({
         roomCode: meeting.room_code,
@@ -139,17 +140,24 @@ export async function POST(req: Request) {
     });
   }
 
-  // Friends with a CDS Space account walk straight in and hear about it. An
-  // email with no account behind it is reported back, never invited.
+  // Clients a client has an accepted chat with walk straight in, and their phones
+  // ring for a call that starts now. Anyone else is reported back, never invited:
+  // an email with no account (`not_found`, so the caller can invite them to CDS
+  // Space), or someone who hasn't accepted a chat with the caller (`not_contact`).
+  // A block answers as an unknown address, so being blocked is never revealed.
   const link = buildCMeetPath(meeting.room_code, meeting.title);
   const invited: string[] = [];
   const notFound: string[] = [];
+  const notContact: string[] = [];
   const ownEmail = normalizeClientEmail(resolved.account.profile.email || resolved.account.user.email);
   const hostName = resolved.account.profile.full_name || resolved.account.profile.company_name || "A CDS Space member";
   for (const email of inviteEmails) {
     if (email === ownEmail) continue;
     const friend = await findClientByEmail(email).catch(() => null);
     if (!friend) { notFound.push(email); continue; }
+    const thread = await threadForPair(resolved.account.user.id, friend.id).catch(() => null);
+    if (thread?.status === "blocked") { notFound.push(email); continue; }
+    if (thread?.status !== "accepted") { notContact.push(email); continue; }
     await glashQuery(
       `insert into public.cmeet_client_invitations (meeting_id, client_user_id, invited_by)
        select $1, $2, $3
@@ -167,11 +175,14 @@ export async function POST(req: Request) {
     }));
   }
 
+  if (!scheduledFor && (includeTeam || invited.length)) after(() => ringCallOnPhones(meeting.id));
+
   return NextResponse.json({
     ok: true,
     requires_approval: false,
     meeting: { ...meeting, link },
     invited,
     not_found: notFound,
+    not_contact: notContact,
   });
 }

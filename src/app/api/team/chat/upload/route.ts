@@ -39,7 +39,7 @@ export async function POST(req: Request) {
 
     // Authoritative size/type enforcement (images 6MB, videos 150MB) - the
     // client checks too, but never trust the client. 413 = Payload Too Large.
-    const check = validateChatUpload(file.size, file.type || "");
+    const check = validateChatUpload(file.size, file.type || "", file.name);
     if (!check.ok) {
       return NextResponse.json({ ok: false, error: check.error }, { status: 413 });
     }
@@ -47,7 +47,7 @@ export async function POST(req: Request) {
     // Voice notes are verified by container signature like every other upload.
     const safe = await assertSafeUpload(file, {
       allow: ["image", "pdf", "office", "zip", "design", "audio", "video"],
-      maxBytes: 50 * 1024 * 1024,
+      maxBytes: Math.max(50 * 1024 * 1024, check.maxBytes),
     });
     if ((check.kind === "image" && safe.kind !== "image")
       || (check.kind === "video" && !safe.contentType.startsWith("video/"))

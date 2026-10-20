@@ -57,6 +57,8 @@ export interface TaskboardTask {
   notes: string | null;
   priority: TaskPriority;
   due_at: string | null;
+  /** Days of the week the task repeats on (0 = Sunday); null when it does not. */
+  repeat_days?: number[] | null;
   position: number;
   completed_at: string | null;
   /** Status of the delivery raised from this task, if there is one. */

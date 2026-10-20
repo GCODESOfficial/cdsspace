@@ -16,6 +16,7 @@ import {
 } from "@/lib/taskboard/server";
 import { TASK_PRIORITIES } from "@/lib/taskboard/types";
 import { notifyTaskboardEvent } from "@/lib/taskboard/notifications";
+import { cleanRepeatDays, nextRepeatDueAt, repeatLabel } from "@/lib/taskboard/repeat";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,6 +48,103 @@ function parseDueAt(value: unknown) {
   if (!raw) return null;
   const date = new Date(raw);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/**
+ * Raises the next round of a repeating task that has just been completed: a
+ * fresh task in the same list, due on the next chosen day, with the same
+ * people, notes and files. Runs once per completed round; returns the new
+ * task's id, or null when the task does not repeat or already raised one.
+ */
+async function raiseRepeatOccurrence(viewer: TaskboardViewer, taskId: string) {
+  const client = await glashPool.connect();
+  let next: { id: string; board_id: string; title: string; repeat_days: number[] } | null = null;
+  try {
+    await client.query("begin");
+    const source = (await client.query<any>(
+      `select id, board_id, list_id, title, notes, priority, due_at, repeat_days
+         from public.task_board_tasks
+        where id = $1
+          and completed_at is not null
+          and repeat_next_task_id is null
+          and coalesce(array_length(repeat_days, 1), 0) > 0
+        for update`,
+      [taskId],
+    )).rows[0];
+    if (!source) {
+      await client.query("rollback");
+      return null;
+    }
+    next = (await client.query<any>(
+      `insert into public.task_board_tasks
+        (board_id, list_id, title, notes, priority, due_at, repeat_days, position,
+         created_by_kind, created_by_id, created_by_name)
+       values (
+         $1,$2,$3,$4,$5,$6,$7::smallint[],
+         coalesce((select max(position) + 1000 from public.task_board_tasks where list_id = $2),1000),
+         $8,$9,$10
+       )
+       returning id, board_id, title, repeat_days`,
+      [
+        source.board_id,
+        source.list_id,
+        source.title,
+        source.notes,
+        source.priority,
+        nextRepeatDueAt(source.due_at, source.repeat_days),
+        source.repeat_days,
+        viewer.kind,
+        viewer.id,
+        viewer.name,
+      ],
+    )).rows[0];
+    await client.query(
+      `insert into public.task_board_task_assignees (task_id, team_member_id, assigned_by_id)
+       select $2::uuid, a.team_member_id, $3
+         from public.task_board_task_assignees a
+        where a.task_id = $1::uuid
+       on conflict (task_id, team_member_id) do nothing`,
+      [taskId, next!.id, viewer.id],
+    );
+    await client.query(
+      `insert into public.task_board_attachments
+        (task_id, kind, title, url, storage_path, mime_type, size_bytes,
+         created_by_kind, created_by_id)
+       select $2::uuid, a.kind, a.title, a.url, a.storage_path, a.mime_type,
+              a.size_bytes, $3, $4
+         from public.task_board_attachments a
+        where a.task_id = $1::uuid`,
+      [taskId, next!.id, viewer.kind, viewer.id],
+    );
+    await client.query(
+      "update public.task_board_tasks set repeat_next_task_id = $2 where id = $1",
+      [taskId, next!.id],
+    );
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+  const raised = next!;
+  after(async () => {
+    await logTaskboardActivity(viewer, {
+      boardId: raised.board_id,
+      taskId: raised.id,
+      eventType: "task_repeated",
+      detail: `${raised.title} repeats (${repeatLabel(raised.repeat_days)})`,
+      metadata: { source_task_id: taskId },
+    });
+    await notifyTaskboardEvent({
+      event: "created",
+      boardId: raised.board_id,
+      taskId: raised.id,
+      actorName: viewer.name,
+      actorIsAdmin: viewer.kind === "admin",
+    });
+  });
+  return raised.id;
 }
 
 async function loadDocumentOptions(viewer: TaskboardViewer) {
@@ -187,7 +285,7 @@ async function loadTaskboard(viewer: TaskboardViewer, requestedBoardId: string |
       [boardId],
     ),
     glashQuery<any>(
-      `select id, board_id, list_id, title, notes, priority, due_at, position,
+      `select id, board_id, list_id, title, notes, priority, due_at, repeat_days, position,
               completed_at, created_by_kind, created_by_id, created_by_name, created_at, updated_at,
               completed_by_kind, completed_by_id, completed_by_name,
               (select d.status
@@ -549,6 +647,7 @@ export async function POST(req: NextRequest) {
       }
       const becameCompleted = completed && !updated.previous_completed_at;
       const becameReopened = !completed && !!updated.previous_completed_at;
+      const nextTaskId = becameCompleted ? await raiseRepeatOccurrence(viewer, taskId) : null;
       if (becameCompleted || becameReopened) {
         after(async () => {
           await logTaskboardActivity(viewer, {
@@ -577,6 +676,7 @@ export async function POST(req: NextRequest) {
           completed_by_id: updated.completed_by_id,
           completed_by_name: updated.completed_by_name,
         },
+        next_task_id: nextTaskId,
       });
     }
 
@@ -869,9 +969,9 @@ export async function POST(req: NextRequest) {
       if (!list) return NextResponse.json({ ok: false, error: "List not found." }, { status: 404 });
       const task = await glashMaybeOne<any>(
         `insert into public.task_board_tasks
-          (board_id, list_id, title, notes, priority, due_at, position, created_by_kind, created_by_id, created_by_name)
+          (board_id, list_id, title, notes, priority, due_at, repeat_days, position, created_by_kind, created_by_id, created_by_name)
          values (
-           $1,$2,$3,$4,$5,$6,
+           $1,$2,$3,$4,$5,$6,$10::smallint[],
            coalesce((select max(position) + 1000 from public.task_board_tasks where list_id = $2),1000),
            $7,$8,$9
          )
@@ -886,6 +986,7 @@ export async function POST(req: NextRequest) {
           viewer.kind,
           viewer.id,
           viewer.name,
+          cleanRepeatDays(body.repeat_days),
         ],
       );
       const assigneeIds = cleanUuidList(body.assignee_ids);
@@ -933,7 +1034,7 @@ export async function POST(req: NextRequest) {
       try {
         await client.query("begin");
         const source = (await client.query<any>(
-          `select id, board_id, list_id, title, notes, priority, due_at
+          `select id, board_id, list_id, title, notes, priority, due_at, repeat_days
              from public.task_board_tasks
             where id = $1 and board_id = $2
             limit 1
@@ -945,10 +1046,10 @@ export async function POST(req: NextRequest) {
         const duplicateTitle = `${cleanText(source.title, 175)} copy`;
         duplicatedTask = (await client.query<any>(
           `insert into public.task_board_tasks
-            (board_id, list_id, title, notes, priority, due_at, position,
+            (board_id, list_id, title, notes, priority, due_at, repeat_days, position,
              created_by_kind, created_by_id, created_by_name)
            values (
-             $1,$2,$3,$4,$5,$6,
+             $1,$2,$3,$4,$5,$6,$10::smallint[],
              coalesce((select max(position) + 1000 from public.task_board_tasks where list_id = $2),1000),
              $7,$8,$9
            )
@@ -963,6 +1064,7 @@ export async function POST(req: NextRequest) {
             viewer.kind,
             viewer.id,
             viewer.name,
+            source.repeat_days,
           ],
         )).rows[0];
 
@@ -1038,6 +1140,7 @@ export async function POST(req: NextRequest) {
                 completed_by_kind = case when $7 then coalesce(completed_by_kind, $8) else null end,
                 completed_by_id   = case when $7 then coalesce(completed_by_id, $9) else null end,
                 completed_by_name = case when $7 then coalesce(completed_by_name, $10) else null end,
+                repeat_days = case when $11 then $12::smallint[] else repeat_days end,
                 updated_at = now()
           where id = $1 and board_id = $2`,
         [
@@ -1051,6 +1154,9 @@ export async function POST(req: NextRequest) {
           viewer.kind,
           viewer.id,
           viewer.name,
+          // Older app builds do not send a repeat; their saves leave it as set.
+          "repeat_days" in body,
+          cleanRepeatDays(body.repeat_days),
         ],
       );
       // Optional list move: relocate the task to another list on the same board
@@ -1108,6 +1214,9 @@ export async function POST(req: NextRequest) {
         taskId,
         actorIsAdmin: viewer.kind === "admin",
       });
+      // Raised after the list move and assignee change, so the next round
+      // follows the task to where it now lives and goes to the people now on it.
+      const nextTaskId = becameCompleted ? await raiseRepeatOccurrence(viewer, taskId) : null;
       if (becameCompleted) {
         after(async () => {
           await notifyTaskboardEvent({
@@ -1119,7 +1228,7 @@ export async function POST(req: NextRequest) {
           });
         });
       }
-      return NextResponse.json({ ok: true });
+      return NextResponse.json({ ok: true, next_task_id: nextTaskId });
     }
 
     if (action === "delete_task") {

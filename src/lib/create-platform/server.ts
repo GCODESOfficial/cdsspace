@@ -466,6 +466,19 @@ async function consumeCredits(actor: CreateActor, cost: number) {
 }
 
 /** Lightweight list of the actor's recent creations - used for polling processing jobs. */
+/** One creation of this actor, in full (output included), or null. */
+export async function getCreateCreation(actor: CreateActor, id: string): Promise<CreateCreation | null> {
+  const rows = await glashQuery<Record<string, unknown>>(
+    `select id, tool_slug, tool_name, title, status, project_id, input_summary, output,
+            file_name, file_size_bytes, output_format, is_favorite, created_at, updated_at
+       from public.create_creations
+      where owner_kind = $1 and owner_id = $2 and id::text = $3 and deleted_at is null
+      limit 1`,
+    [actor.kind, actor.id, id],
+  );
+  return rows[0] ? creationFromDb(rows[0]) : null;
+}
+
 export async function listCreateCreations(actor: CreateActor, limit = 24): Promise<CreateCreation[]> {
   const rows = await glashQuery<Record<string, unknown>>(
     `select id, tool_slug, tool_name, title, status, project_id, input_summary, output,

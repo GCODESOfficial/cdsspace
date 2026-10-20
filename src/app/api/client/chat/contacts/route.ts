@@ -41,15 +41,18 @@ export async function POST(req: Request) {
   if (!limited.allowed) return json({ ok: false, error: "You have started a lot of chats today. Try again tomorrow." }, 429);
 
   const NOT_FOUND = "No CDS Space account uses that email. Ask them to sign up, then try again.";
+  // The app offers to invite them when it sees this code. A block answers the same way,
+  // so being blocked still looks like any unknown address.
+  const notFound = () => json({ ok: false, error: NOT_FOUND, code: "NO_ACCOUNT" }, 404);
   const other = await findClientByEmail(email);
-  if (!other) return json({ ok: false, error: NOT_FOUND }, 404);
+  if (!other) return notFound();
 
   const existing = await threadForPair(viewer.id, other.id);
   if (existing) {
     if (existing.status === "accepted") return json({ ok: true, id: existing.id, status: "accepted" });
     if (existing.status === "blocked") {
       // Being blocked is never revealed: it looks like any unknown address.
-      if (existing.blocked_by !== viewer.id) return json({ ok: false, error: NOT_FOUND }, 404);
+      if (existing.blocked_by !== viewer.id) return notFound();
       return json({ ok: false, error: "You blocked this person. Unblock them from your chat list first." }, 409);
     }
     if (existing.status === "pending") {

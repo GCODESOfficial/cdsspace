@@ -90,7 +90,7 @@ const MACRO_OFFICE_EXTENSIONS = new Set(["docm", "dotm", "xlsm", "xltm", "xlam",
 const OFFICE_ZIP_EXTENSIONS = new Set(["docx", "docm", "xlsx", "xlsm", "pptx", "pptm", "odt", "ods", "odp", "pages", "numbers", "key"]);
 const DESIGN_ZIP_EXTENSIONS = new Set(["idml", "sketch", "xd"]);
 const DESIGN_ARCHIVE_EXTENSIONS = new Set(["7z", "rar", "gz", "tar"]);
-const DESIGN_TEXT_EXTENSIONS = new Set(["txt", "md", "markdown", "csv", "json"]);
+const DESIGN_TEXT_EXTENSIONS = new Set(["txt", "md", "markdown", "csv", "json", "vcf"]);
 const DESIGN_OPAQUE_EXTENSIONS = new Set(["fig", "afdesign", "afphoto", "afpub"]);
 const DESIGN_BINARY_EXTENSIONS = new Set([
   "ai", "psd", "psb", "eps", "ps", "indd", "cdr",
