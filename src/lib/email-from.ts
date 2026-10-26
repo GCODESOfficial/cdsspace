@@ -94,7 +94,12 @@ export function createEmailTransport() {
 }
 
 export interface SendEmailInput {
+  /** One address, or several separated by commas. */
   to: string;
+  /** Copied recipients, shown to everyone (comma separated). */
+  cc?: string;
+  /** Hidden recipients (comma separated). */
+  bcc?: string;
   subject: string;
   html?: string;
   text?: string;
@@ -273,6 +278,8 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
   const mail = {
     from,
     to: input.to,
+    cc: input.cc || undefined,
+    bcc: input.bcc || undefined,
     subject: daily?.subject ?? input.subject,
     html: input.html,
     text: input.text,
@@ -365,6 +372,27 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
  * the connection/credentials (pass a transporter to verify + reuse it).
  * Returns null when OK, or an error string.
  */
+/**
+ * Warns when the address we send as is not the account we send from.
+ *
+ * A message leaving a Gmail account but claiming to come from cdsspace.pro
+ * fails SPF, carries no DKIM signature for that domain, and is quietly
+ * filtered by any serious mail gateway. Our side still reports a clean send,
+ * which is the worst kind of failure: a proposal marked sent that nobody ever
+ * received. This names the mismatch so it can be fixed in DNS or in the
+ * mailbox, rather than being discovered weeks later through silence.
+ */
+export function emailSenderAlignmentWarning(): string | null {
+  const from = String(process.env.EMAIL_FROM || "").trim().toLowerCase();
+  const account = String(process.env.EMAIL_USER || "").trim().toLowerCase();
+  const fromDomain = from.includes("@") ? from.split("@").pop() || "" : from;
+  const accountDomain = account.includes("@") ? account.split("@").pop() || "" : "";
+  if (!fromDomain || !accountDomain || fromDomain === accountDomain) return null;
+  const mode = String(process.env.EMAIL_MODE || "smtp").toLowerCase();
+  if (mode === "resend" || mode === "gmail_api") return null;
+  return `Mail is sent from a ${accountDomain} account but addressed as ${fromDomain}. Unless ${fromDomain}'s SPF record authorises that provider and DKIM signs for it, gateways such as Proofpoint, Microsoft and Google will filter these messages without bouncing them, so a send can look successful and still never arrive.`;
+}
+
 export async function verifyEmailReady(
   transporter?: ReturnType<typeof createEmailTransport>,
 ): Promise<string | null> {

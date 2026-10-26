@@ -1,3 +1,4 @@
+import { contentDisposition } from "@/lib/content-disposition";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-api-auth";
 import { getGlashDbAdmin } from "@/lib/glashdb";
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   return new NextResponse(bytes, {
     headers: {
       "Content-Type": contentType,
-      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${safeDownloadName(record.file_name || "HR-document")}"`,
+      "Content-Disposition": contentDisposition(safeDownloadName(record.file_name || "HR-document"), inline ? "inline" : "attachment"),
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
       // Browsers refuse to run their built-in PDF viewer under a sandbox CSP.

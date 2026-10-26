@@ -581,3 +581,25 @@ summary,
    The wrapper also needs the shared popover layer or its child can still sit
    behind a modal despite having the correct class itself. */
 [data-radix-popper-content-wrapper] { z-index: var(--z-popover) !important; }
+
+/* A card in use rises above the cards beside it.
+   A frosted (backdrop-blur), transformed or filtered card is its own stacking
+   context, so a suggestion list or menu opening inside it can never climb out,
+   whatever its z-index: the next card down the page paints over it (the
+   invoice "Bill to" client list under "Items" was the case that showed it).
+   While someone is typing in the card, or a list or menu inside it is open,
+   the card itself is lifted. It stays in the content band, under the header,
+   sidebar and every modal. Already positioned cards keep their position. */
+:root { --z-card-in-use: 40; }
+/* In the base layer on purpose: any z-*, fixed, absolute or sticky utility on
+   the element itself still wins, so a frosted modal keeps its own layer and a
+   positioned card keeps its position. */
+@layer base {
+  :where(
+    [class*="backdrop-blur"], [class*="backdrop-filter"], [class*="transform"], [class*="isolate"],
+    [style*="transform"], [style*="filter"], [style*="opacity"], [style*="will-change"]
+  ):where(:focus-within, :has([aria-expanded="true"], [role="listbox"], [role="menu"], [data-state="open"])) {
+    position: relative;
+    z-index: var(--z-card-in-use);
+  }
+}

@@ -23,10 +23,12 @@ export function ProposalPreviewModal({ source, label, onClose, onGenerated }: {
   source: Record<string, string>;
   label: string;
   onClose: () => void;
-  onGenerated: (proposalId: string) => void;
+  /** The proposal, and anything worth knowing about how it was written. */
+  onGenerated: (proposalId: string, notice?: string) => void;
 }) {
   const [seed, setSeed] = useState<Seed | null>(null);
   const [title, setTitle] = useState("");
+  const [recommendations, setRecommendations] = useState("");
   const [error, setError] = useState("");
   const [generating, setGenerating] = useState(false);
 
@@ -66,6 +68,7 @@ export function ProposalPreviewModal({ source, label, onClose, onGenerated }: {
           social_url: seed.social_url,
           recipient_email: seed.recipient_email,
           focus_area: seed.focus_area,
+          ...(recommendations.trim() ? { recommendations: recommendations.trim() } : {}),
           ...(title.trim() ? { title: title.trim() } : {}),
         }),
       });
@@ -73,11 +76,30 @@ export function ProposalPreviewModal({ source, label, onClose, onGenerated }: {
       if (!response.ok) throw new Error(json.error || "The proposal could not be generated.");
       const id = typeof json.proposal?.id === "string" ? json.proposal.id : "";
       if (!id) throw new Error("The proposal finished without an ID.");
-      onGenerated(id);
+      // The note has been used; it lives on the proposal now.
+      try { window.localStorage.removeItem(draftKey); } catch { /* nothing to clean up */ }
+      onGenerated(id, typeof json.notice === "string" ? json.notice : "");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The proposal could not be generated.");
       setGenerating(false);
     }
+  };
+
+  const draftKey = `cds.proposal-recommendations.${JSON.stringify(source)}`;
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(draftKey);
+      if (saved) setRecommendations(saved);
+    } catch { /* a blocked store only costs this convenience */ }
+  }, [draftKey]);
+
+  const setRecommendationsDraft = (value: string) => {
+    setRecommendations(value);
+    try {
+      if (value.trim()) window.localStorage.setItem(draftKey, value);
+      else window.localStorage.removeItem(draftKey);
+    } catch { /* as above */ }
   };
 
   const set = (key: keyof Seed, value: string) => setSeed((current) => current ? { ...current, [key]: value } : current);
@@ -110,6 +132,24 @@ export function ProposalPreviewModal({ source, label, onClose, onGenerated }: {
                 </span>
                 <span className="mb-1.5 block text-xs text-slate-400">Drawn from the research and your notes. Remove anything misleading and add what you know.</span>
                 <textarea rows={12} value={seed.focus_area} onChange={(event) => set("focus_area", event.target.value)} disabled={generating} maxLength={seed.focus_max} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm leading-6 outline-none focus:border-[#0A4FE8] disabled:bg-slate-50" />
+              </label>
+              <label className="sm:col-span-2">
+                <span className="mb-1.5 flex items-baseline justify-between gap-2 text-xs font-semibold text-slate-600">
+                  What we recommend <span className="font-normal text-slate-400">(optional)</span>
+                  <span className={`font-normal ${recommendations.length > 4000 ? "text-rose-600" : "text-slate-400"}`}>{recommendations.length.toLocaleString()} / 4,000</span>
+                </span>
+                <span className="mb-1.5 block text-xs text-slate-400">
+                  The solutions you want to put to this client, in your own words. They are argued alongside what the research found, and where one says the same thing as a finding the two are merged rather than repeated.
+                </span>
+                <textarea
+                  rows={6}
+                  value={recommendations}
+                  onChange={(event) => setRecommendationsDraft(event.target.value)}
+                  disabled={generating}
+                  maxLength={4000}
+                  placeholder="For example: rebuild the site on a modern framework, one identity system across the three brands, a quarterly content plan for their LinkedIn."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm leading-6 outline-none focus:border-[#0A4FE8] disabled:bg-slate-50"
+                />
               </label>
               <p className="text-xs text-slate-400 sm:col-span-2">When you generate, the public website is also read again and market sources are searched, so the proposal reflects the site as it is today.</p>
             </div>

@@ -2,6 +2,7 @@ import "server-only";
 
 import { buildCandidate, type CompanyCandidate } from "@/lib/prospect-generation";
 import { normalizeCountry } from "@/lib/prospect-directory";
+import { DIRECTORIES } from "@/lib/prospect-directories";
 import { cachedArchiveCsv, findLineOffset, readLocalCsvSlice, readLocalLineSlice, readRemoteCsvSlice, rowReader } from "@/lib/prospect-bulk";
 
 /**
@@ -23,6 +24,11 @@ export interface RegistryPage {
 export interface RegistryAdapter {
   key: string;
   label: string;
+  /**
+   * Which side of the panel this source belongs to. A register says a company
+   * legally exists; a directory says how it trades in public.
+   */
+  kind?: "register" | "directory";
   country: string;
   /** Name of the env var holding the API key, when the register needs one. */
   keyEnv?: string;
@@ -1114,6 +1120,10 @@ const africaStrongCurrencyWikidata = wikidataRegionRegistry({
 });
 
 export const REGISTRIES: RegistryAdapter[] = [
+  // Directories lead: they carry the website, phone and trading address that
+  // research actually works from, so the inflow starts where the usable rows
+  // are and the registers fill in what legally exists behind them.
+  ...DIRECTORIES,
   companiesHouse, brreg, prhFinland, estoniaAriregister, latviaUr, franceEntreprises,
   acraSingapore, secListed, secFormD, yCombinator, fundingNews, cacNigeria,
   middleEastWikidata, europeWikidata, africaStrongCurrencyWikidata,
@@ -1126,6 +1136,7 @@ export function registryFor(key: string) {
 export function registryCatalogue() {
   return REGISTRIES.map((registry) => ({
     key: registry.key,
+    kind: registry.kind || "register",
     label: registry.label,
     country: normalizeCountry(registry.country),
     description: registry.description,

@@ -11,7 +11,7 @@
 /** Who every first email is signed and sent by. Settings can override it. */
 export const CDS_SENDER = {
   name: process.env.PROSPECT_SENDER_NAME || "Chris John",
-  title: process.env.PROSPECT_SENDER_TITLE || "Founder and CEO, CDS Space",
+  title: process.env.PROSPECT_SENDER_TITLE || "MD, CDS Space",
 };
 
 /**

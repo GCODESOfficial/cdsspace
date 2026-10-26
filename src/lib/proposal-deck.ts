@@ -272,6 +272,79 @@ export function emptyDeck(brandName: string, focusArea: string, title: string): 
 
 // Accepts partial or untrusted deck input (AI output or an editor payload) and
 // returns a complete deck, falling back to the defaults section by section.
+
+/**
+ * The two columns of the process table that belong to the client.
+ *
+ * Steps 1 to 5 are how CDS Space works and are the same on every proposal.
+ * "The Problem" and "The Payoff" are not: they are this company's problem and
+ * this company's payoff, and a reader who recognises the same seven bullets
+ * they saw in someone else's proposal stops reading the rest. So whenever the
+ * canned list would be shown, it is replaced by chips drawn from the slides
+ * that were written about this client.
+ */
+const CANNED_PROCESS_PROBLEMS = new Set(PROCESS_PROBLEMS.map((entry) => entry.toLowerCase()));
+const CANNED_PROCESS_PAYOFF = new Set(PROCESS_PAYOFF.map((entry) => entry.toLowerCase()));
+
+/**
+ * The first idea in a sentence, short enough to sit in a table cell.
+ *
+ * A table cell cannot hold a sentence, and a sentence chopped at a word count
+ * reads worse than no chip at all: "Site does not declare a modern" is not
+ * something to put in front of a client. So the cut is made at a clause
+ * boundary where there is one, and otherwise at the last word that can end a
+ * phrase. A fragment that still dangles is dropped rather than shown.
+ */
+const DANGLING_WORD = /^(?:a|an|the|and|or|but|of|to|in|on|for|with|that|which|due|by|from|is|are|was|were|does|do|not|no|more|less|real|your|their|its|our|this|these|those|as|at|into|over|across|through|than|very|most|some|any|all)$/i;
+
+function chipFrom(sentence: string, maxWords = 6) {
+  const clause = String(sentence || "")
+    .split(/[.;:]|,\s(?:which|so|and|resulting|leading|making|causing)\b|\s(?:which|so that|because|resulting in|leading to)\s/i)[0]
+    .replace(/^(?:a|an|the|their|its|this|there is|there are|no)\s+/i, "")
+    .replace(/\s+/g, " ")
+    .replace(/[,\-\u2013]+$/, "")
+    .trim();
+  if (!clause) return "";
+
+  const words = clause.split(" ");
+  // Nothing is truncated. Cutting a sentence to a word count is what produces
+  // "Site does not declare a modern", and a fragment in a table cell is worse
+  // than one chip fewer. A clause that does not already fit is passed over,
+  // and the writer is asked for proper labels instead.
+  if (words.length > maxWords || words.length < 2) return "";
+  while (words.length > 2 && DANGLING_WORD.test(words[words.length - 1])) words.pop();
+  if (words.length < 2) return "";
+
+  const chip = words.join(" ").replace(/[,\-]$/, "");
+  return chip.charAt(0).toUpperCase() + chip.slice(1);
+}
+
+function isCanned(list: string[], canned: Set<string>) {
+  if (!list.length) return true;
+  const matches = list.filter((entry) => canned.has(entry.trim().toLowerCase())).length;
+  // A majority drawn from the stock list means the stock list is what a reader
+  // sees, whether or not a line or two was edited.
+  return matches >= Math.ceil(list.length / 2);
+}
+
+/**
+ * Chips for one of the two client columns, preferring what was written about
+ * this client and falling back to the stock list only when there is nothing
+ * client-specific to draw on at all.
+ */
+function clientProcessColumn(written: string[], source: string[], canned: readonly string[], cannedSet: Set<string>, limit: number) {
+  if (written.length && !isCanned(written, cannedSet)) return written;
+  const derived: string[] = [];
+  for (const entry of source) {
+    const chip = chipFrom(entry);
+    if (!chip || chip.length < 4) continue;
+    if (derived.some((existing) => existing.toLowerCase() === chip.toLowerCase())) continue;
+    derived.push(chip);
+    if (derived.length >= limit) break;
+  }
+  return derived.length >= 3 ? derived : [...canned];
+}
+
 export function normalizeDeck(value: unknown, context: { brandName: string; focusArea: string; title: string }): ProposalDeck {
   const base = emptyDeck(context.brandName, context.focusArea, context.title);
   const input = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, any> : {};
@@ -286,6 +359,27 @@ export function normalizeDeck(value: unknown, context: { brandName: string; focu
   const payoff = section("payoff");
   const kickoff = section("kickoff");
   const cta = section("cta");
+
+  // The two client-written sections are normalised first, because the process
+  // table's own columns are drawn from them when nothing better was supplied.
+  const normalizedRewindProblems = stringList(rewind.problems, DECK_LIST_LIMITS["rewind.problems"], 600, base.rewind.problems);
+  const storedPayoffItems = stringList(payoff.items, DECK_LIST_LIMITS["payoff.items"], 200, base.payoff.items);
+
+  const processPayoffColumn = clientProcessColumn(
+    stringList(process.payoff, DECK_LIST_LIMITS["process.payoff"], 80, []),
+    storedPayoffItems,
+    PROCESS_PAYOFF,
+    CANNED_PROCESS_PAYOFF,
+    DECK_LIST_LIMITS["process.payoff"],
+  );
+
+  // The payoff slide is the client's payoff too. Where a deck carries the
+  // stock seven there instead, the client-specific labels stand in: terser
+  // than a written slide, but about this company rather than about nobody.
+  const normalizedPayoffItems = isCanned(storedPayoffItems, CANNED_PROCESS_PAYOFF)
+      && !isCanned(processPayoffColumn, CANNED_PROCESS_PAYOFF)
+    ? processPayoffColumn
+    : storedPayoffItems;
 
   const opportunityItems = Array.isArray(opportunities.items)
     ? (opportunities.items as unknown[]).flatMap((entry) => {
@@ -314,7 +408,7 @@ export function normalizeDeck(value: unknown, context: { brandName: string; focu
     rewind: {
       heading: text(rewind.heading, 90, base.rewind.heading),
       intro: paragraph(rewind.intro, 1600, base.rewind.intro),
-      problems: stringList(rewind.problems, DECK_LIST_LIMITS["rewind.problems"], 600, base.rewind.problems),
+      problems: normalizedRewindProblems,
     },
     opportunities: {
       heading: text(opportunities.heading, 90, base.opportunities.heading),
@@ -325,14 +419,24 @@ export function normalizeDeck(value: unknown, context: { brandName: string; focu
       heading: text(process.heading, 90, base.process.heading),
       intro: paragraph(process.intro, 600, base.process.intro),
       duration_note: paragraph(process.duration_note, 600, base.process.duration_note),
-      problems: stringList(process.problems, DECK_LIST_LIMITS["process.problems"], 80, base.process.problems),
-      stages: processStages(process.stages, base.process.stages),
-      payoff: stringList(process.payoff, DECK_LIST_LIMITS["process.payoff"], 80, base.process.payoff),
+      // The client's own problem and payoff, never the stock seven.
+      problems: clientProcessColumn(
+        stringList(process.problems, DECK_LIST_LIMITS["process.problems"], 80, []),
+        normalizedRewindProblems,
+        PROCESS_PROBLEMS,
+        CANNED_PROCESS_PROBLEMS,
+        DECK_LIST_LIMITS["process.problems"],
+      ),
+      // The five steps are the method and do not vary by client, so they are
+      // taken from the definition rather than from whatever a stored deck or a
+      // model happens to carry.
+      stages: defaultProcessStages(),
+      payoff: processPayoffColumn,
     },
     payoff: {
       heading: text(payoff.heading, 90, base.payoff.heading),
       intro: paragraph(payoff.intro, 900, base.payoff.intro),
-      items: stringList(payoff.items, DECK_LIST_LIMITS["payoff.items"], 200, base.payoff.items),
+      items: normalizedPayoffItems,
     },
     kickoff: {
       heading: text(kickoff.heading, 90, base.kickoff.heading),

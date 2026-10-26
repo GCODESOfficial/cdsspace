@@ -35,3 +35,17 @@ out
 !/public/home/source/07fbbce755ed61ba1adec6b971cbda1650a2fb94.png
 !/public/home/source/0b29fab281d7cfe7e98502c49ddc2794b06f2c3c.png
 !/public/home/source/54b250b0180289389a7faef542be363a9bb13baa.png
+
+# Source media, not served. The hero videos the site plays are the encoded
+# files in public/videos; these are the camera originals kept for re-encoding,
+# and at 161MB they were the bulk of every upload.
+public/hero video/
+
+# A separate service with its own dependencies. The root node_modules is
+# ignored above; this one was not, and it is 75MB of the same kind of thing.
+whatsapp-bridge/node_modules/
+
+# Local build and scratch output that has no business in a deployment.
+.next-searchable-dev/
+.next-verify/
+artifacts/

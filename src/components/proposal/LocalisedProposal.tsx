@@ -62,8 +62,11 @@ export function LocalisedProposalDownload({ token }: { token: string }) {
   const lang = useSelectedLanguage();
   const href = `/api/proposals/${token}/pdf${lang === "en" ? "" : `?lang=${encodeURIComponent(lang)}`}`;
   return (
-    <a href={href} className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 text-sm font-semibold text-white">
-      <Download className="h-4 w-4" /> Download PDF
+    <a
+      href={href}
+      className="inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0A4FE8] px-3 text-[12px] font-semibold text-white sm:h-9 sm:px-3.5 sm:text-[13px]"
+    >
+      <Download className="h-3.5 w-3.5" /> Download PDF
     </a>
   );
 }

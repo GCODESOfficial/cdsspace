@@ -73,6 +73,7 @@ import {
   BookOpen,
   BedDouble,
   MonitorCog,
+  Code2,
   KeyRound,
 } from "lucide-react";
 
@@ -487,6 +488,12 @@ const workspaceNavItems = [
     href: "/admin/cmeet-api",
     icon: KeyRound,
     permission: "super_admin_only",
+  },
+  {
+    label: "Developer API",
+    href: "/admin/developer",
+    icon: Code2,
+    permission: "developer.view",
   },
   {
     label: "cDocs",

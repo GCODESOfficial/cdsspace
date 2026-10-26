@@ -25,6 +25,8 @@ export type ProspectResearch = {
   is_public: boolean | null; stock_exchanges: string[]; ticker: string | null; is_startup: boolean | null;
   activity_status: string; activity_evidence: string | null;
   website_status: string; website_score: number | null; website_findings: string[]; issues: string[];
+  /** What the site is built with, read off the live homepage by our own checker. */
+  website_stack?: string | null; website_stack_platform?: string | null; website_stack_confidence?: string | null; website_stack_evidence?: string[];
   brand_consistency: Array<{ area: string; status: string; detail: string; evidence: string[] }>;
   domain_variants: Array<{ host: string; url: string; status: number | null; ok: boolean; redirectsTo: string | null; note: string }>;
   dns_contacts: Array<{ kind: string; value: string; detail: string }>;

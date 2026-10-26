@@ -1,23 +1,33 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
+import { companyProfileBytes, currentCompanyProfile, proposalPdf } from "@/lib/deal-company-profile";
 import { requireAdmin } from "@/lib/admin-api-auth";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { assertTrustedMutationOrigin } from "@/lib/intelligence/security";
 import { checkIntelligenceRateLimit } from "@/lib/intelligence/rate-limit";
-import { fetchPublicPage, researchPublicSite, searchOpenWeb } from "@/lib/sales-growth-research";
-import { AUDIT_TOUCHPOINTS, buildDealBrandAudit, buildDealProposalContent, buildProposalDeck, buildProposalEmailOpening, proposalRewriteSpec, rewriteProposalField, type DealAuditContent, type DealProposalContent } from "@/lib/deals-ai";
+import { fetchPublicPage, researchPublicSite, searchOpenWeb, type SiteResearch } from "@/lib/sales-growth-research";
+import { AUDIT_TOUCHPOINTS, buildDealBrandAudit, buildDealProposalContent, buildProposalDeck, buildProposalEmail, buildProposalEmailOpening, proposalRewriteSpec, rewriteProposalField, type DealAuditContent, type DealProposalContent } from "@/lib/deals-ai";
 import { assessBrandConsistency, type BrandFinding } from "@/lib/prospect-brand";
 import { buildPipeline, recordProspectEvent } from "@/lib/deal-pipeline";
+import { buildPipelineDetail } from "@/lib/deal-pipeline-detail";
+import { CONVERSATION_CHANNELS } from "@/lib/deal-pipeline-stages";
+import { resolveCompanyClock } from "@/lib/business-hours";
+import { listProposalVisits } from "@/lib/proposal-views";
 import { sweepSocialPresence } from "@/lib/deal-audit-social";
 import { normalizeDeck, PROPOSAL_STAGES, type ProposalDeck } from "@/lib/proposal-deck";
+import { writeProcessColumns } from "@/lib/proposal-process-columns";
+import { clientSafeClaims } from "@/lib/prospect-claims";
+import { stackPitch } from "@/lib/prospect-stack-pitch";
 import { brandedEmailHtml } from "@/lib/email-template";
-import { sendEmail, verifyEmailReady } from "@/lib/email-from";
+import { emailSenderAlignmentWarning, sendEmail, verifyEmailReady } from "@/lib/email-from";
 import { logActivity } from "@/lib/activity-log";
 import { applyResearchOverrides, mergeResearchOverrides } from "@/lib/prospect-research-overrides";
 import { CDS_SENDER, cleanCopy } from "@/lib/ai/cds-voice";
 import { friendlyCompanyName } from "@/lib/prospect-outreach-writer";
 import { emailCoverHtml, isEmailCoverPath, loadEmailCover } from "@/lib/email-cover";
+import { sendProposalNow, type ProposalSendInput } from "@/lib/proposal-send";
+import { cancelScheduledProposalSend, listScheduledProposalSends, scheduleProposalSend } from "@/lib/proposal-schedule";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -173,7 +183,14 @@ const PROPOSAL_FOCUS_MAX = 4000;
 
 /** What the proposal argues, drawn from a company's research (as the team corrected it). */
 function researchFocus(company: any) {
-  const list = (value: unknown) => (Array.isArray(value) ? value : []).map((entry) => String(entry || "").trim()).filter(Boolean);
+  // Everything that reaches a proposal passes the same gate the first email
+  // uses: an observation we can point at, never a note about what our own
+  // checks could not see.
+  const list = (value: unknown) => clientSafeClaims(value);
+  // A website our own checker confirmed as PHP is work in its own right, and
+  // the proposal has to name it: it is usually the largest single item in the
+  // scope and the one with a reason behind it the client can check.
+  const pitch = stackPitch(company);
   const services = (Array.isArray(company.service_fit) ? company.service_fit : [])
     .map((entry: any) => entry?.service ? `${entry.service}${entry.reason ? ` (${entry.reason})` : ""}` : "")
     .filter(Boolean);
@@ -183,7 +200,35 @@ function researchFocus(company: any) {
     list(company.how_we_help).length ? `Where CDS Space helps: ${list(company.how_we_help).slice(0, 4).join("; ")}.` : "",
     services.length ? `Services that fit: ${services.slice(0, 4).join("; ")}.` : "",
     list(company.website_findings).length ? `On the website: ${list(company.website_findings).slice(0, 3).join("; ")}.` : "",
+    pitch ? pitch.proposalPoint : "",
   ].filter(Boolean).join("\n\n");
+}
+
+
+/**
+ * Reads the live site if it will let us, and shrugs if it will not.
+ *
+ * A well defended site answers an automated client with 403 or 429. That is
+ * the site working as intended, and it says nothing about the company. It used
+ * to abort the whole request, so a proposal could not be written at all for
+ * exactly the kind of company most worth writing one for. The research is an
+ * enhancement: the brief, the team's recommendations and the market sources
+ * are what the proposal is argued from, and those are already in hand.
+ */
+async function readSiteIfAllowed(targetUrl: string): Promise<{ research: SiteResearch | null; note: string }> {
+  if (!targetUrl) return { research: null, note: "" };
+  try {
+    return { research: await researchPublicSite(targetUrl, true), note: "" };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "it could not be read";
+    const refused = /responded (?:401|403|405|406|429|503)/i.test(reason);
+    return {
+      research: null,
+      note: refused
+        ? `The website turned away our automated read (${reason.replace(/\.$/, "")}), which is normal for a protected site. The proposal was written from the brief and the market sources instead.`
+        : `The website could not be read this time (${reason.replace(/\.$/, "")}). The proposal was written from the brief and the market sources instead.`,
+    };
+  }
 }
 
 async function proposalSeed(body: Record<string, unknown>) {
@@ -271,10 +316,12 @@ async function proposalSeed(body: Record<string, unknown>) {
   return empty;
 }
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 export async function GET(req: NextRequest) {
   const resource = str(req.nextUrl.searchParams.get("resource"), 40) || "overview";
-  const permission = resource === "proposals" ? "deals.proposals" : resource === "audits" ? "deals.audits"
-    : resource === "prospects" || resource === "pipeline" ? "deals.prospects" : "deals";
+  const permission = resource === "proposals" || resource === "proposal_visits" ? "deals.proposals" : resource === "audits" ? "deals.audits"
+    : resource === "prospects" || resource === "pipeline" || resource === "pipeline_detail" ? "deals.prospects" : "deals";
   const { denied } = await requireAdmin(req, permission);
   if (denied) return denied;
   try {
@@ -293,11 +340,23 @@ export async function GET(req: NextRequest) {
                           where status <> 'not_relevant'
                           order by display_name asc limit 500`),
       ]);
-      return NextResponse.json({ ok: true, proposals, events, funnel, prospects });
+      return NextResponse.json({ ok: true, proposals, events, funnel, prospects, scheduled: await listScheduledProposalSends() });
+    }
+    // Every opening of a proposal: device, place, reading time and depth.
+    if (resource === "proposal_visits") {
+      const id = uuid(req.nextUrl.searchParams.get("id"));
+      if (!id) return NextResponse.json({ ok: false, error: "Proposal not found." }, { status: 404 });
+      return NextResponse.json({ ok: true, visits: await listProposalVisits(id) });
     }
     if (resource === "audits") {
       const audits = await glashQuery<any>(`select * from public.deal_brand_audits order by updated_at desc limit 200`);
       return NextResponse.json({ ok: true, audits });
+    }
+    if (resource === "pipeline_detail") {
+      const id = uuid(req.nextUrl.searchParams.get("id"));
+      const detail = id ? await buildPipelineDetail(id) : null;
+      if (!detail) return NextResponse.json({ ok: false, error: "Prospect not found." }, { status: 404 });
+      return NextResponse.json({ ok: true, detail });
     }
     if (resource === "pipeline") {
       const pipeline = await buildPipeline();
@@ -378,7 +437,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: false, error: "That prospect is no longer on the checklist." }, { status: 400 });
       }
 
-      const research = targetUrl ? await researchPublicSite(targetUrl, true) : null;
+      const { research, note: researchNote } = await readSiteIfAllowed(targetUrl);
       const query = `${brandName} ${focusArea} market statistics report`;
       const marketSources = await searchOpenWeb(query, 8);
       // A focus area can contain a full research brief. It belongs in the AI
@@ -386,10 +445,25 @@ export async function POST(req: NextRequest) {
       // the concise engagement title when the sender has not written one.
       const requestedTitle = str(body.title, 240);
       const generationTitle = requestedTitle || `${brandName} project proposal`;
+      // What the person raising the proposal wants to recommend, in their own
+      // words. It carries the same weight as the research: they have usually
+      // spoken to the client, and the model has not.
+      const recommendations = str(body.recommendations, PROPOSAL_FOCUS_MAX);
+
       const [content, deck] = await Promise.all([
-        buildDealProposalContent({ brandName, focusArea, targetUrl, socialUrl, research, marketSources }),
-        buildProposalDeck({ brandName, focusArea, targetUrl, socialUrl, title: generationTitle, research, marketSources }),
+        buildDealProposalContent({ brandName, focusArea, recommendations, targetUrl, socialUrl, research, marketSources }),
+        buildProposalDeck({ brandName, focusArea, recommendations, targetUrl, socialUrl, title: generationTitle, research, marketSources }),
       ]);
+      // The process table's five steps are how we work; its first and last
+      // columns are this client's problem and this client's payoff. They are
+      // written from the deck's own argument, so they cannot fall back to a
+      // stock list a reader may have seen in somebody else's proposal.
+      const columns = await writeProcessColumns({ brandName, focusArea, recommendations, deck }).catch(() => null);
+      if (columns) {
+        deck.process.problems = columns.problems;
+        deck.process.payoff = columns.payoff;
+      }
+
       const title = requestedTitle || str(deck.cover.title, 240) || generationTitle;
       const sources = [
         ...(research?.sources || []).map((url) => ({ title: `${brandName} public website`, url, kind: "website" })),
@@ -401,10 +475,10 @@ export async function POST(req: NextRequest) {
       }
       const proposal = await glashMaybeOne<any>(
         `insert into public.deal_proposals
-          (brand_name,target_url,social_url,recipient_email,focus_area,title,status,stage,cover_storage_path,cover_mime_type,content,deck,sources,email_subject,owner_email,created_by,updated_by,prospect_id,audit_id)
-         values ($1,$2,$3,$4,$5,$6,'ready','ready',$7,$8,$9,$10,$11,$12,$13,$13,$13,$14,$15)
+          (brand_name,target_url,social_url,recipient_email,focus_area,title,status,stage,cover_storage_path,cover_mime_type,content,deck,sources,email_subject,owner_email,created_by,updated_by,prospect_id,audit_id,recommendations)
+         values ($1,$2,$3,$4,$5,$6,'ready','ready',$7,$8,$9,$10,$11,$12,$13,$13,$13,$14,$15,$16)
          returning *`,
-        [brandName, targetUrl || null, socialUrl || null, str(body.recipient_email, 320).toLowerCase() || seed.recipient_email || null, focusArea, title, coverPath || null, coverPath ? "image/webp" : null, JSON.stringify(content), JSON.stringify(deck), JSON.stringify(sources), `A proposal for ${friendlyCompanyName(brandName)}`, session.email, prospect?.id || null, seed.audit_id],
+        [brandName, targetUrl || null, socialUrl || null, str(body.recipient_email, 320).toLowerCase() || seed.recipient_email || null, focusArea, title, coverPath || null, coverPath ? "image/webp" : null, JSON.stringify(content), JSON.stringify(deck), JSON.stringify(sources), `A proposal for ${friendlyCompanyName(brandName)}`, session.email, prospect?.id || null, seed.audit_id, recommendations || null],
       );
       if (proposal?.id) await recordProposalEvent({ proposalId: proposal.id, type: "created", actor: session.email, detail: prospect ? `${title} (from the checklist entry for ${prospect.display_name})` : title });
       // A prospect we have written a proposal for is no longer one to research.
@@ -412,7 +486,9 @@ export async function POST(req: NextRequest) {
         await glashQuery(`update public.deal_prospects set status='contacted', updated_by=$2, updated_at=now() where id=$1`, [prospect.id, session.email]);
       }
       await logActivity({ action: "deals.proposal.generate", page: "deals/proposals", resource_type: "deal_proposal", resource_id: proposal?.id, resource_label: title, metadata: { source_count: sources.length } });
-      return NextResponse.json({ ok: true, proposal }, { status: 201 });
+      // The proposal exists either way. A site that would not let us read it
+      // is reported as a note beside the finished proposal, not as a failure.
+      return NextResponse.json({ ok: true, proposal, notice: researchNote || undefined }, { status: 201 });
     }
 
     if (action === "save_proposal") {
@@ -464,6 +540,7 @@ export async function POST(req: NextRequest) {
       const value = await rewriteProposalField({
         brandName: proposal.brand_name,
         focusArea,
+        recommendations: proposal.recommendations || "",
         title,
         fieldPath,
         currentValue: str(body.current_value, spec.maxCharacters),
@@ -505,6 +582,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    // A call, WhatsApp exchange, reply or meeting, written onto the prospect's
+    // timeline so the next person picking the deal up knows what was said.
+    if (action === "log_conversation") {
+      const id = uuid(body.id);
+      const prospect = id ? await glashMaybeOne<{ id: string }>(`select id from public.deal_prospects where id=$1`, [id]) : null;
+      if (!prospect) return NextResponse.json({ ok: false, error: "Prospect not found." }, { status: 404 });
+      const channel = CONVERSATION_CHANNELS.find((entry) => entry.key === body.channel) || CONVERSATION_CHANNELS[CONVERSATION_CHANNELS.length - 1];
+      const summary = cleanCopy(str(body.summary, 2000)).trim();
+      if (!summary) return NextResponse.json({ ok: false, error: "Write what was said." }, { status: 400 });
+      const direction = body.direction === "inbound" ? "inbound" : "outbound";
+      const at = (() => { const value = new Date(String(body.occurred_at || "")); return Number.isNaN(value.getTime()) || value.getTime() > Date.now() + 60_000 ? new Date() : value; })();
+      const title = `${channel.label}${direction === "inbound" ? " from the client" : " with the client"}`;
+      await glashQuery(
+        `insert into public.deal_prospect_events (prospect_id, stage, event_type, detail, source, actor, metadata, occurred_at)
+         values ($1, null, $2, $3, 'conversation', $4, $5::jsonb, $6)`,
+        [id, title, summary, session.email, JSON.stringify({ channel: channel.key, direction }), at.toISOString()],
+      );
+      await glashQuery(`update public.deal_prospects set updated_at = now() where id = $1`, [id]);
+      return NextResponse.json({ ok: true, detail: await buildPipelineDetail(id!) });
+    }
+
     if (action === "draft_proposal_message") {
       const id = uuid(body.id);
       const proposal = id ? await glashMaybeOne<any>(`select * from public.deal_proposals where id=$1`, [id]) : null;
@@ -513,60 +611,97 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: false, error: "Draft limit reached. Please wait before generating another." }, { status: 429 });
       }
       const deck = normalizeDeck(proposal.deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title });
-      const message = await buildProposalEmailOpening({ brandName: proposal.brand_name, focusArea: proposal.focus_area, deck });
-      return NextResponse.json({ ok: true, message });
+      const drafted = await buildProposalEmail({ brandName: proposal.brand_name, focusArea: proposal.focus_area, deck });
+      return NextResponse.json({ ok: true, message: drafted.message, subject: drafted.subject });
     }
 
-    if (action === "send_proposal") {
+    // Every address on file for the company a proposal is for, so a send can
+    // reach all of them: the proposal's own, the prospect's, and what research
+    // found (general emails and decision-maker contacts).
+    if (action === "proposal_recipients") {
       const id = uuid(body.id);
-      const proposal = id ? await glashMaybeOne<any>(`select * from public.deal_proposals where id=$1`, [id]) : null;
-      const recipient = str(body.recipient_email, 320).toLowerCase() || proposal?.recipient_email || "";
-      if (!proposal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
-        return NextResponse.json({ ok: false, error: "Add a valid recipient email before sending." }, { status: 400 });
+      const proposal = id ? await glashMaybeOne<any>(`select id, prospect_id, recipient_email, target_url from public.deal_proposals where id=$1`, [id]) : null;
+      if (!proposal) return NextResponse.json({ ok: false, error: "Proposal not found." }, { status: 404 });
+      const found = new Map<string, string>();
+      const add = (email: unknown, label: string) => {
+        const clean = String(email || "").trim().toLowerCase();
+        if (EMAIL_PATTERN.test(clean) && !found.has(clean)) found.set(clean, label);
+      };
+      for (const entry of String(proposal.recipient_email || "").split(/[\s,;]+/)) add(entry, "Used before");
+      const domain = (() => { try { return new URL(String(proposal.target_url || "")).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } })();
+      // Where they are, so the send window can say whether it is their working day.
+      const placeHints: { city: string | null; country: string | null; location: string | null; phones: string[]; domain: string | null } = {
+        city: null, country: null, location: null, phones: [], domain: domain || null,
+      };
+      if (proposal.prospect_id) {
+        const prospect = await glashMaybeOne<{ email: string | null; company_name: string | null; location: string | null; phone: string | null }>(`select email, company_name, location, phone from public.deal_prospects where id=$1`, [proposal.prospect_id]);
+        add(prospect?.email, "Prospect checklist");
+        placeHints.location = prospect?.location || null;
+        if (prospect?.phone) placeHints.phones.push(prospect.phone);
       }
-      const readyError = await verifyEmailReady();
-      if (readyError) return NextResponse.json({ ok: false, error: readyError }, { status: 503 });
-      const link = `${siteUrl()}/proposal/${proposal.public_token}`;
-      const deck = normalizeDeck(proposal.deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title });
-      const intro = cleanCopy(str(body.message, 1200) || deck.big_picture.intro);
-      // A real greeting: the person if we know their name, otherwise their team.
-      const recipientName = cleanCopy(str(body.recipient_name, 120));
-      const greeting = recipientName ? recipientName.split(/\s+/)[0] : `${friendlyCompanyName(proposal.brand_name)} team`;
-      const coverPath = body.cover_storage_path ? String(body.cover_storage_path) : "";
-      if (coverPath && !isEmailCoverPath(coverPath)) {
-        return NextResponse.json({ ok: false, error: "That cover image is not valid. Upload it again." }, { status: 400 });
+      const companies = await glashQuery<{ id: string; emails: any; city: string | null; country: string | null; hq_country: string | null; phones: any; domain: string | null }>(
+        `select id, emails, city, country, hq_country, phones, domain from public.prospect_companies
+          where ($1::uuid is not null and prospect_id = $1::uuid) or ($2 <> '' and lower(domain) = $2)
+          limit 3`,
+        [proposal.prospect_id || null, domain],
+      ).catch(() => []);
+      for (const company of companies) {
+        placeHints.city ||= company.city;
+        placeHints.country ||= company.hq_country || company.country;
+        placeHints.domain ||= company.domain;
+        for (const phone of Array.isArray(company.phones) ? company.phones : []) placeHints.phones.push(typeof phone === "string" ? phone : phone?.phone || phone?.number || "");
       }
-      const cover = coverPath ? await loadEmailCover(coverPath) : null;
-      const html = brandedEmailHtml(`
-        ${cover ? emailCoverHtml() : ""}
-        <p style="margin:0 0 16px;">Hello ${escapeHtml(greeting)},</p>
-        <p style="margin:0 0 16px;">${escapeHtml(intro)}</p>
-        <p style="margin:0 0 6px;">The proposal, <strong>${escapeHtml(deck.cover.title)}</strong>, is ready for you here:</p>
-        <table role="presentation" cellpadding="0" cellspacing="0" style="margin:16px 0 22px;"><tr><td style="border-radius:10px;background:#0A4FE8;"><a href="${escapeHtml(link)}" style="display:inline-block;padding:13px 22px;color:#ffffff;text-decoration:none;font-weight:700;">View the proposal</a></td></tr></table>
-        <p style="margin:0 0 16px;">It sets out what we understood about ${escapeHtml(friendlyCompanyName(proposal.brand_name))}, where we see the opportunity, and how we would approach the work. You can also download it as a PDF from the same page.</p>
-        <p style="margin:0 0 16px;">If it resonates, the simplest next step is a short conversation to shape the scope together. You can choose a time at <a href="${escapeHtml(deck.cta.primary_url)}" style="color:#0A4FE8;">${escapeHtml(deck.cta.primary_url)}</a>, or simply reply to this email.</p>
-        <p style="margin:0 0 4px;">Best regards,</p>
-        <p style="margin:0;"><strong>${escapeHtml(CDS_SENDER.name)}</strong><br/>${escapeHtml(CDS_SENDER.title)}</p>
-      `, { eyebrow: "CDS Space proposal", preheader: deck.cover.title });
-      await sendEmail({
-        to: recipient,
-        subject: proposal.email_subject || proposal.title,
-        html,
-        fromName: `${CDS_SENDER.name}, CDS Space`,
-        ...(cover ? { attachments: [cover] } : {}),
+      for (const company of companies) {
+        const contacts = await glashQuery<{ email: string | null; full_name: string | null; job_title: string | null }>(
+          `select email, full_name, job_title from public.prospect_company_contacts where company_id=$1 and email is not null order by seniority`,
+          [company.id],
+        ).catch(() => []);
+        for (const contact of contacts) add(contact.email, [contact.full_name, contact.job_title].filter(Boolean).join(", ") || "Decision maker");
+        for (const entry of Array.isArray(company.emails) ? company.emails : []) add(entry?.email, entry?.kind ? `Found by research (${String(entry.kind).replace(/_/g, " ")})` : "Found by research");
+      }
+      return NextResponse.json({ ok: true, recipients: Array.from(found, ([email, label]) => ({ email, label })), clock: resolveCompanyClock(placeHints) });
+    }
+
+    if (action === "send_proposal" || action === "resend_proposal") {
+      const id = uuid(body.id);
+      if (!id) return NextResponse.json({ ok: false, error: "Proposal not found." }, { status: 404 });
+      // The send itself lives in a library, so a proposal scheduled for the
+      // hour a company is at work is sent by exactly the same code as one sent
+      // by hand.
+      const result = await sendProposalNow({
+        proposalId: id,
+        actor: session.email,
+        resending: action === "resend_proposal",
+        body: body as ProposalSendInput,
       });
-      await glashQuery(
-        `update public.deal_proposals
-            set recipient_email=$2, status='sent',
-                stage=case when stage in ('draft','ready') then 'sent' else stage end,
-                sent_at=coalesce(sent_at, now()), last_sent_at=now(), send_count=send_count+1,
-                updated_by=$3, updated_at=now()
-          where id=$1`,
-        [id, recipient, session.email],
-      );
-      await recordProposalEvent({ proposalId: id, type: "sent", actor: session.email, detail: recipient });
-      await logActivity({ action: "deals.proposal.send", page: "deals/proposals", resource_type: "deal_proposal", resource_id: id, resource_label: proposal.title, metadata: { recipient } });
-      return NextResponse.json({ ok: true, sent_at: new Date().toISOString() });
+      if (!result.ok) return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
+      return NextResponse.json(result);
+    }
+
+    if (action === "schedule_proposal") {
+      // Holding a proposal until the company opens. The message is stored as
+      // approved, so editing the proposal afterwards does not change what was
+      // already agreed to send.
+      const id = uuid(body.id);
+      if (!id) return NextResponse.json({ ok: false, error: "Proposal not found." }, { status: 404 });
+      const sendAt = new Date(str(body.send_at, 40));
+      const result = await scheduleProposalSend({
+        proposalId: id,
+        sendAt,
+        reason: str(body.reason, 300),
+        actor: session.email,
+        body: body as ProposalSendInput,
+      });
+      if (!result.ok) return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
+      return NextResponse.json({ ok: true, scheduled: result.scheduled });
+    }
+
+    if (action === "cancel_scheduled_proposal") {
+      const id = uuid(body.id);
+      if (!id) return NextResponse.json({ ok: false, error: "That scheduled send is no longer waiting." }, { status: 404 });
+      const result = await cancelScheduledProposalSend({ id, actor: session.email });
+      if (!result.ok) return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
+      return NextResponse.json({ ok: true });
     }
 
     if (action === "generate_audit") {
@@ -587,7 +722,14 @@ export async function POST(req: NextRequest) {
       const prospectId = uuid(body.prospect_id) || company?.prospect_id || null;
       const socials = auditSocials(company?.socials, socialUrl);
 
-      const research = await researchPublicSite(targetUrl, true);
+      const audited = await readSiteIfAllowed(targetUrl);
+      if (!audited.research) {
+        // Unlike a proposal, an audit is a judgement on the pages themselves.
+        // Without them there is nothing to judge, and inventing a verdict is
+        // exactly what today's work is removing from the product.
+        return NextResponse.json({ ok: false, error: `${audited.note} An audit has to read the pages, so it cannot run on this site.` }, { status: 422 });
+      }
+      const research = audited.research;
       // Every platform is checked before the audit says anything about social,
       // including the ones the website links to itself, which this used to
       // ignore entirely. An absence is only reportable once it has been looked
@@ -686,7 +828,11 @@ export async function POST(req: NextRequest) {
       }
       const refineNote = str(body.note, 1200);
       if (!refineNote) return NextResponse.json({ ok: false, error: "Say what should be reconsidered." }, { status: 400 });
-      const research = await researchPublicSite(existing.target_url, true);
+      const refineRead = await readSiteIfAllowed(existing.target_url);
+      if (!refineRead.research) {
+        return NextResponse.json({ ok: false, error: `${refineRead.note} An audit has to read the pages, so it cannot be refined from the live site.` }, { status: 422 });
+      }
+      const research = refineRead.research;
       const company = existing.company_id
         ? await glashMaybeOne<any>(`select socials from public.prospect_companies where id=$1`, [existing.company_id])
         : null;

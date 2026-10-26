@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Plus, FileText, Search, CheckCircle2, Clock, Send, Trash2, X, Check, Copy, Share2, Mail, Loader2, BellRing, RotateCcw, ShieldCheck } from "lucide-react";
 import FinanceShell, { glassCard } from "@/components/finance/FinanceShell";
@@ -34,11 +35,29 @@ const STATUS: Record<string, string> = {
   cancelled: "bg-slate-100 text-slate-600 ring-1 ring-slate-200",
 };
 
+/**
+ * The invoice views. Sentence case, exact statuses, counts that match the list
+ * underneath them rather than an approximation of it.
+ */
+const VIEWS: Array<{ value: string; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "draft", label: "Drafts" },
+  { value: "sent", label: "Sent" },
+  // Every status the ledger stores has a view. Leaving one out would hide
+  // those invoices from anyone browsing by state.
+  { value: "partially_paid", label: "Part paid" },
+  { value: "paid", label: "Paid" },
+  { value: "overdue", label: "Overdue" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
 export default function InvoicesPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const router = useRouter();
+  const [view, setView] = useState<string>("all");
   const [working, setWorking] = useState(false);
   const [emailingId, setEmailingId] = useState<string | null>(null);
   const [remindingId, setRemindingId] = useState<string | null>(null);
@@ -182,38 +201,24 @@ export default function InvoicesPage() {
     load(true);
   };
 
-  const bulkDuplicate = async () => {
-    setWorking(true);
-    try {
-      for (const id of selected) {
-        const res = await fetch(`/api/admin/finance/invoices/${id}`);
-        const { invoice, items } = await res.json();
-        
-        // Prepare duplication payload
-        const payload = {
-          ...invoice,
-          id: undefined,
-          invoice_number: undefined,
-          created_at: undefined,
-          public_token: undefined,
-          status: "draft",
-          items: items.map((it: any) => ({
-            name: it.name, description: it.description, quantity: it.quantity, unit_price: it.unit_price, position: it.position
-          }))
-        };
-        
-        await fetch("/api/admin/finance/invoices", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-      }
-      appAlert(`Duplicated ${selected.size} invoice(s) as drafts.`);
-    } catch (e) {
-      console.error("Duplication failed", e);
-      appAlert("Failed to duplicate some invoices");
+  /**
+   * Duplicating opens a new invoice loaded with the original's details.
+   *
+   * It used to create the record silently and report success whether or not
+   * the server had accepted it, which is how "Duplicated 1 invoice" and "no
+   * duplicate could be created" could both be wrong. Nothing is written until
+   * the copy is saved, so the client, the items, the dates and everything else
+   * can be changed first, and a failure is impossible to miss because the
+   * invoice simply is not there yet.
+   */
+  const bulkDuplicate = () => {
+    const [first, ...rest] = Array.from(selected);
+    if (!first) return;
+    if (rest.length) {
+      appToast({ message: `Opening a copy of the first of ${selected.size}. Duplicate the others one at a time.`, kind: "info" });
     }
-    setWorking(false); clearSelection(); load();
+    clearSelection();
+    router.push(`/admin/finance/invoices/new?from=${encodeURIComponent(first)}`);
   };
 
   const bulkShare = async () => {
@@ -307,10 +312,15 @@ export default function InvoicesPage() {
     }
   };
 
-  const filtered = rows.filter((r) =>
+  const searched = rows.filter((r) =>
     r.invoice_number.toLowerCase().includes(search.toLowerCase()) ||
     r.client_name.toLowerCase().includes(search.toLowerCase())
   );
+  // Each view is an exact match on the stored status. A draft is a row whose
+  // status is "draft" and nothing else, so what the count promises is what
+  // the list shows.
+  const filtered = view === "all" ? searched : searched.filter((r) => r.status === view);
+  const countFor = (status: string) => (status === "all" ? searched.length : searched.filter((r) => r.status === status).length);
   const pendingValidation = showArchived ? [] : filtered.filter((row) => (row.invoice_payment_submissions || []).some((submission) => submission.status === "pending"));
   const tableRows = filtered;
 
@@ -347,6 +357,29 @@ export default function InvoicesPage() {
         <StatCard icon={Clock} label={`Outstanding · ${displayCurrency}`} value={formatMoney(totals.outstanding, displayCurrency)} accent="from-amber-500 to-orange-500" />
       </div>
 
+      {/* Drafts, and the other states, each reachable on their own. A
+          duplicate lands in Drafts, which is where someone goes looking for
+          the copy they just made. */}
+      <div className="mb-4 flex flex-wrap gap-1.5">
+        {VIEWS.map((entry) => {
+          const count = countFor(entry.value);
+          return (
+            <button
+              key={entry.value}
+              type="button"
+              onClick={() => { setView(entry.value); clearSelection(); }}
+              aria-pressed={view === entry.value}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold transition ${
+                view === entry.value ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-[#0A4FE8] hover:text-[#0A4FE8]"
+              }`}
+            >
+              {entry.label}
+              <span className={`text-[11px] font-bold ${view === entry.value ? "text-white/80" : "text-slate-400"}`}>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
       <div className={`${glassCard} p-4 mb-6 flex items-center gap-3`}>
         <Search className="w-5 h-5 text-gray-400 ml-2" />
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by invoice number or client…" className="flex-1 bg-transparent outline-none text-sm" />
@@ -360,8 +393,14 @@ export default function InvoicesPage() {
           <div className="w-14 h-14 rounded-2xl bg-emerald-50 grid place-items-center mx-auto mb-4">
             <FileText className="w-7 h-7 text-emerald-600" />
           </div>
-          <h3 className="text-lg font-semibold text-gray-900">No invoices yet</h3>
-          <p className="text-gray-500 mt-1">Create your first invoice to get started.</p>
+          {/* An empty view is not an empty ledger, and saying so stops a
+              filtered list reading as a missing one. */}
+          <h3 className="text-lg font-semibold text-gray-900">
+            {view === "all" ? "No invoices yet" : `Nothing in ${VIEWS.find((entry) => entry.value === view)?.label.toLowerCase() || "this view"}`}
+          </h3>
+          <p className="text-gray-500 mt-1">
+            {view === "all" ? "Create your first invoice to get started." : "Switch to All to see every invoice."}
+          </p>
         </div>
       ) : (
         <>

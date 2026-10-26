@@ -10,6 +10,9 @@ export const metadata: Metadata = {
     title: "Pricing - CDS Space",
     description: "CDS Space client pricelists.",
     alternates: { canonical: "https://cdsspace.pro/pricing" },
+    openGraph: { title: "CDS Space pricing", description: "Clear pricelists for branding, design, development and print, in your own currency.", url: "https://cdsspace.pro/pricing", siteName: "CDS Space", type: "website" },
+    twitter: { card: "summary_large_image", title: "CDS Space pricing", description: "Clear pricelists for branding, design, development and print, in your own currency." },
+
     // Directory of private pricelists - kept out of search.
     robots: { index: false, follow: false },
 };

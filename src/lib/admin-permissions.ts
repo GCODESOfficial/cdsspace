@@ -183,6 +183,23 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
 
   // ─────────────── Public-facing funnels ───────────────
   {
+    key: "developer",
+    label: "Developer API",
+    route: "/admin/developer",
+    permissions: [
+      {
+        key: "developer.view",
+        label: "View API requests",
+        description: "See who has asked to build on the CDS Space tools",
+      },
+      {
+        key: "developer.manage",
+        label: "Manage",
+        description: "Set the plan, issue a key, and revoke one",
+      },
+    ],
+  },
+  {
     key: "consultations",
     label: "Consultations",
     route: "/admin/consultations",
@@ -1624,6 +1641,7 @@ const PERMISSION_SECTION_DEFINITIONS: Array<{
     groupKeys: [
       "messages",
       "consultations",
+      "developer",
       "clients_mailings",
       "brand_briefs",
       "clients_banners",
@@ -1825,6 +1843,7 @@ export function getPermissionForRoute(pathname: string): string | null {
   if (pathname.startsWith("/admin/ai-system")) return "workspace.ai_system";
   if (pathname.startsWith("/admin/equipment-inventory"))
     return "equipment_inventory";
+  if (pathname.startsWith("/admin/developer")) return "developer";
   if (pathname.startsWith("/admin/protect-docs")) return "workspace";
   if (pathname.startsWith("/admin/cmeet")) return "workspace";
   if (pathname.startsWith("/admin/cdocs")) return "workspace";

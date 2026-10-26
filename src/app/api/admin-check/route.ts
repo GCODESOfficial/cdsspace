@@ -3,6 +3,8 @@ import { getTeamSessionFromToken } from "@/lib/team-auth";
 import { adminSessionCookieOptions, signAdminCookie, verifyAdminCookie } from "@/lib/admin-session-cookie";
 import { glashMaybeOne } from "@/lib/glashdb/postgres";
 import { sweepResearchIfDue } from "@/lib/prospect-research-runner";
+import { sweepIntakeIfDue } from "@/lib/prospect-intake-runner";
+import { sweepDueProposalSends } from "@/lib/proposal-schedule";
 import { isSuperAdminIdentity } from "@/lib/super-admin-identity";
 
 /**
@@ -204,8 +206,12 @@ export async function getAdminSessionAsync(req: NextRequest): Promise<AdminSessi
 
 export async function GET(req: NextRequest) {
   // An admin is using the platform, so this is a good moment to move any
-  // background research along.
+  // background research along, and to pull the next slice of companies in.
   void sweepResearchIfDue();
+  void sweepIntakeIfDue();
+  // A proposal waiting for a company to open goes out the moment it is due,
+  // whether or not the external schedule ran.
+  void sweepDueProposalSends();
   let session: AdminSession | null = null;
   let lastError: unknown = null;
 

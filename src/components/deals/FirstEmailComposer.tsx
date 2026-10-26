@@ -12,6 +12,20 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Loader2, Mail, Plus, RefreshCw, Search, Send, X } from "lucide-react";
 import { friendlyCompanyName } from "@/lib/ai/cds-voice";
 import type { ProspectResearch } from "@/components/deals/ProspectResearchPanel";
+import { BusinessHoursBadge, outsideHours } from "@/components/deals/BusinessHoursBadge";
+import { clockStatus, resolveCompanyClock, waitLabel, type CompanyClock } from "@/lib/business-hours";
+import { appConfirm } from "@/lib/app-notify";
+
+/** Where a researched company operates, for the working-hours check. */
+function companyClock(company: ProspectResearch): CompanyClock | null {
+  return resolveCompanyClock({
+    city: company.city,
+    country: company.hq_country || company.country,
+    // Registry contact entries carry phone numbers with their dialling code.
+    phones: (company.dns_contacts || []).map((entry) => entry.value).filter((value) => /^\+|^00/.test(String(value || "").trim())),
+    domain: company.domain || company.website,
+  });
+}
 
 type HuntedEmail = { email: string; source_url: string; kind: string; channel: string; on_domain: boolean };
 type AuditFinding = { area: "ai_search" | "website" | "social" | "video"; title: string; detail: string; severity: "high" | "medium" | "low"; evidence: string };
@@ -182,6 +196,17 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
   const sendOutreach = async () => {
     if (!compose) return;
     if (!compose.recipients.length) { patchCompose({ error: "Add at least one address to send to." }); return; }
+    const clock = companyClock(compose.company);
+    if (clock && outsideHours(clock)) {
+      const status = clockStatus(clock);
+      const local = status.local.map((entry) => `${entry.weekday} ${entry.time}${status.local.length > 1 ? ` ${entry.label}` : ""}`).join(", ");
+      const go = await appConfirm({
+        title: "They are not at work right now",
+        message: `It is ${local} in ${clock.place}.${status.nextOpen ? ` Their working day starts in ${waitLabel(new Date(), status.nextOpen)}.` : ""} An email now waits under their overnight mail and may only get an out-of-office reply. Send anyway?`,
+        confirmLabel: "Send anyway",
+      });
+      if (!go) return;
+    }
     patchCompose({ sending: true, error: "" });
     try {
       const json = await post({
@@ -453,7 +478,10 @@ function ComposeEmailModal({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 px-5 py-4">
+        <div className="border-t border-slate-100 px-5 pt-4">
+          <BusinessHoursBadge clock={companyClock(compose.company)} />
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-4">
           <a
             href={`mailto:${encodeURIComponent(recipients[0] || "")}?cc=${encodeURIComponent(recipients.slice(1).join(","))}&subject=${encodeURIComponent(compose.subject)}&body=${encodeURIComponent(compose.message)}`}
             className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8]"

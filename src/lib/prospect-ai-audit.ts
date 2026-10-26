@@ -11,6 +11,7 @@
  * writes the email is given these findings; it is never asked to invent them.
  */
 
+import { checkWebsiteAlive } from "@/lib/prospect-website-check";
 import { fetchPublicPage, fetchPublicText } from "@/lib/sales-growth-research";
 
 export interface AuditFinding {
@@ -123,11 +124,25 @@ export async function auditForAiSearch(input: {
   try {
     page = await fetchPublicPage(root);
   } catch {
+    // Our crawler failing is not the same as the site failing. Large sites
+    // answer an automated client with 403 or 429 precisely because they are
+    // well defended, and telling such a company its website is down is a
+    // claim it can disprove in one click. The free reachability check settles
+    // which of the two happened before anything is said.
+    const reachability = await checkWebsiteAlive(root).catch(() => null);
+    if (reachability?.alive) {
+      return {
+        findings: [],
+        strengths: [],
+        checked: ["website reachability"],
+        unreachable: false,
+      };
+    }
     return {
       findings: [{
         area: "website",
         title: "The website did not respond",
-        detail: `${root} could not be loaded. A site that fails for our crawler fails for search engines and for the assistants people now ask, and it is very likely failing for some customers too.`,
+        detail: `${root} did not answer at all: the domain or the server, not a defence against automated visits. A site that does not answer is failing for search engines, for the assistants people now ask, and very likely for some customers too.`,
         severity: "high",
         evidence: root,
       }],

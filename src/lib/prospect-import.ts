@@ -232,8 +232,10 @@ export async function runRegistryImport(input: {
   if (!batch) {
     batch = await glashMaybeOne<any>(
       `insert into public.prospect_import_batches (label,source_kind,registry_key,status,created_by)
-       values ($1,'registry',$2,'parsed',$3) returning *`,
-      [registry.label, input.registryKey, input.actor],
+       values ($1,$2,$3,'parsed',$4) returning *`,
+      // A directory batch is recorded as one, so where a company came from is
+      // readable later without looking the key up in code.
+      [registry.label, registry.kind === "directory" ? "directory" : "registry", input.registryKey, input.actor],
     );
   }
   if (batch.exhausted) {

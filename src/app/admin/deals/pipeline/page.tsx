@@ -5,10 +5,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Building2, Check, ChevronRight, ClipboardCheck, Clock, ExternalLink, FileText, FolderKanban, Loader2, Mail, Receipt, RefreshCw, Search, Send, X,
+  ArrowDownLeft, ArrowUpRight, BellRing, Building2, Check, ChevronRight, ClipboardCheck, Clock, Copy, ExternalLink, FileText, FolderKanban,
+  Globe, Loader2, Mail, Plus, Trash2 as RemoveIcon, MapPin, MessageSquareText, Phone, Receipt, RefreshCw, Search, Send, UserRound, X,
 } from "lucide-react";
-import { PIPELINE_STAGES, type PipelineProspect, type PipelineStage } from "@/lib/deal-pipeline-stages";
+import {
+  CONVERSATION_CHANNELS, PIPELINE_LEVELS, PIPELINE_STAGES, levelOf,
+  type PipelineContactDetail, type PipelineLevel, type PipelineProspect, type PipelineStage,
+} from "@/lib/deal-pipeline-stages";
+import { appAlert, appConfirm } from "@/lib/app-notify";
 import { FirstEmailComposer } from "@/components/deals/FirstEmailComposer";
+import { BusinessHoursBadge } from "@/components/deals/BusinessHoursBadge";
 import { ProposalPreviewModal } from "@/components/deals/ProposalPreviewModal";
 import type { ProspectResearch } from "@/components/deals/ProspectResearchPanel";
 
@@ -97,7 +103,14 @@ function day(value: string | null) {
 
 export default function DealPipelinePage() {
   const [rows, setRows] = useState<PipelineProspect[]>([]);
+  // Levels are toggles: none selected means every level. A single level can be
+  // narrowed again to one of its stages.
+  const [levels, setLevels] = useState<PipelineLevel[]>([]);
   const [stageFilter, setStageFilter] = useState<"all" | PipelineStage>("all");
+  const [quiet, setQuiet] = useState(false);
+  const [followUpDue, setFollowUpDue] = useState(false);
+  const [withEmail, setWithEmail] = useState(false);
+  const [sortBy, setSortBy] = useState<"recent" | "furthest" | "quiet" | "name">("recent");
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -181,18 +194,45 @@ export default function DealPipelinePage() {
 
   const counts = useMemo(() => {
     const tally: Record<string, number> = {};
-    inMonth.forEach((row) => { tally[row.stage] = (tally[row.stage] || 0) + 1; });
+    inMonth.forEach((row) => {
+      tally[row.stage] = (tally[row.stage] || 0) + 1;
+      tally[`level:${levelOf(row.stage)}`] = (tally[`level:${levelOf(row.stage)}`] || 0) + 1;
+    });
     return tally;
   }, [inMonth]);
 
+  const toggleLevel = (key: PipelineLevel) => {
+    setStageFilter("all");
+    setLevels((current) => current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key]);
+  };
+  const singleLevel = levels.length === 1 ? PIPELINE_LEVELS.find((level) => level.key === levels[0]) : null;
+  const activeFilterCount = levels.length + (stageFilter !== "all" ? 1 : 0) + (quiet ? 1 : 0) + (followUpDue ? 1 : 0) + (withEmail ? 1 : 0) + (query.trim() ? 1 : 0);
+  const clearFilters = () => { setLevels([]); setStageFilter("all"); setQuiet(false); setFollowUpDue(false); setWithEmail(false); setQuery(""); };
+
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return inMonth.filter((row) => {
+    const now = Date.now();
+    const order = (stage: PipelineStage) => stage === "lost" ? -1 : PIPELINE_STAGES.findIndex((entry) => entry.key === stage);
+    const filtered = inMonth.filter((row) => {
+      if (levels.length && !levels.includes(levelOf(row.stage))) return false;
       if (stageFilter !== "all" && row.stage !== stageFilter) return false;
+      if (quiet && !(row.idle_days !== null && row.idle_days >= IDLE_WARNING_DAYS && row.stage !== "project_completed" && row.stage !== "lost")) return false;
+      if (followUpDue && !(row.follow_up_at && new Date(row.follow_up_at).getTime() <= now)) return false;
+      if (withEmail && !row.email) return false;
       if (!needle) return true;
-      return [row.display_name, row.company_name, row.email].some((value) => (value || "").toLowerCase().includes(needle));
+      return [row.display_name, row.company_name, row.email, row.website].some((value) => (value || "").toLowerCase().includes(needle));
     });
-  }, [inMonth, stageFilter, query]);
+    const time = (value: string | null) => value ? new Date(value).getTime() : 0;
+    return filtered.sort((a, b) => {
+      if (sortBy === "furthest") return order(b.stage) - order(a.stage) || time(b.last_touch_at) - time(a.last_touch_at);
+      if (sortBy === "quiet") return (b.idle_days ?? -1) - (a.idle_days ?? -1);
+      if (sortBy === "name") return (a.company_name || a.display_name).localeCompare(b.company_name || b.display_name);
+      return time(b.last_touch_at) - time(a.last_touch_at);
+    });
+  }, [inMonth, levels, stageFilter, quiet, followUpDue, withEmail, query, sortBy]);
+
+  const quietCount = useMemo(() => inMonth.filter((row) => row.idle_days !== null && row.idle_days >= IDLE_WARNING_DAYS && row.stage !== "project_completed" && row.stage !== "lost").length, [inMonth]);
+  const dueCount = useMemo(() => inMonth.filter((row) => row.follow_up_at && new Date(row.follow_up_at).getTime() <= Date.now()).length, [inMonth]);
 
   /** Runs a card's next step. Email and proposal open here; an audit opens when written. */
   const act = useCallback(async (row: PipelineProspect, step: NextStep) => {
@@ -305,18 +345,43 @@ export default function DealPipelinePage() {
         </section>
       )}
 
-      {/* One tab per stage, in the order a deal actually travels. */}
-      <section className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6">
-        <StageTab label={monthView.month === "all" ? "Everyone" : "Active this month"} total={inMonth.length} hint="On the checklist" active={stageFilter === "all"} onClick={() => setStageFilter("all")} />
-        {PIPELINE_STAGES.map((stage) => (
-          <StageTab key={stage.key} label={stage.label} hint={stage.hint} total={counts[stage.key] || 0} active={stageFilter === stage.key} onClick={() => setStageFilter(stage.key)} />
-        ))}
-        <StageTab label="Not going ahead" hint="Closed out" total={counts.lost || 0} active={stageFilter === "lost"} onClick={() => setStageFilter("lost")} />
+      {/* Levels a client moves through. Toggle any mix; one level opens its stages. */}
+      <section className="mb-4 rounded-2xl border border-slate-200 bg-white p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <LevelChip label={monthView.month === "all" ? "Everyone" : "Active this month"} total={inMonth.length} active={levels.length === 0} onClick={() => { setLevels([]); setStageFilter("all"); }} />
+          {PIPELINE_LEVELS.map((level) => (
+            <LevelChip key={level.key} label={level.label} hint={level.hint} total={counts[`level:${level.key}`] || 0} active={levels.includes(level.key)} tone={level.key} onClick={() => toggleLevel(level.key)} />
+          ))}
+        </div>
+        {singleLevel && singleLevel.stages.length > 1 && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3">
+            <span className="me-1 text-xs text-slate-400">{singleLevel.label}:</span>
+            <SubChip label="All" active={stageFilter === "all"} onClick={() => setStageFilter("all")} />
+            {singleLevel.stages.map((key) => (
+              <SubChip key={key} label={`${STAGE_LABEL[key]} · ${counts[key] || 0}`} active={stageFilter === key} onClick={() => setStageFilter(stageFilter === key ? "all" : key)} />
+            ))}
+          </div>
+        )}
       </section>
 
-      <div className="mb-4 relative max-w-sm">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name, company or email" className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-[#0A4FE8]" />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name, company, email or website" className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-[#0A4FE8]" />
+        </div>
+        <ToggleChip icon={Clock} label={`Gone quiet · ${quietCount}`} active={quiet} onClick={() => setQuiet(!quiet)} />
+        <ToggleChip icon={BellRing} label={`Follow-up due · ${dueCount}`} active={followUpDue} onClick={() => setFollowUpDue(!followUpDue)} />
+        <ToggleChip icon={Mail} label="Has an email" active={withEmail} onClick={() => setWithEmail(!withEmail)} />
+        <select value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)} aria-label="Sort prospects" className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-[#0A4FE8]">
+          <option value="recent">Latest activity first</option>
+          <option value="furthest">Closest to closing first</option>
+          <option value="quiet">Quietest first</option>
+          <option value="name">Name A to Z</option>
+        </select>
+        <span className="ms-auto text-xs text-slate-400">
+          {visible.length} of {inMonth.length}
+          {activeFilterCount > 0 && <button type="button" onClick={clearFilters} className="ms-2 font-semibold text-[#0A4FE8] hover:underline">Clear filters</button>}
+        </span>
       </div>
 
       <section className="overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-sm">
@@ -346,7 +411,7 @@ export default function DealPipelinePage() {
                     onClick={() => setOpenId(row.id)}
                     tabIndex={0}
                     role="button"
-                    aria-label={`Open the timeline for ${row.display_name}`}
+                    aria-label={`Open ${row.company_name || row.display_name}`}
                     onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setOpenId(row.id); } }}
                     className="cursor-pointer hover:bg-blue-50/60 focus:bg-blue-50/60 focus:outline-none"
                   >
@@ -378,7 +443,7 @@ export default function DealPipelinePage() {
                         );
                       })() : <span className="text-xs text-slate-400">{row.next_action || "-"}</span>}
                     </td>
-                    <td className="px-5 py-3 text-right"><span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0A4FE8]">Timeline <ChevronRight className="h-3.5 w-3.5" /></span></td>
+                    <td className="px-5 py-3 text-right"><span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0A4FE8]">Open <ChevronRight className="h-3.5 w-3.5" /></span></td>
                   </tr>
                 ))}
               </tbody>
@@ -388,89 +453,12 @@ export default function DealPipelinePage() {
       </section>
 
       {open && (
-        <div className="layer-modal-top fixed inset-0 flex items-end justify-center bg-[#07133B]/60 p-3 backdrop-blur-sm sm:items-center sm:p-6" onMouseDown={(event) => { if (event.currentTarget === event.target) setOpenId(""); }}>
-          <div role="dialog" aria-modal="true" aria-label={`${open.display_name} timeline`} className="flex max-h-[94vh] w-full max-w-3xl flex-col overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-[0_28px_80px_rgba(7,19,59,0.28)]">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-7">
-              <div className="min-w-0">
-                <h2 className="truncate text-lg font-bold text-[#07133B]">{open.company_name || open.display_name}</h2>
-                <p className="mt-0.5 truncate text-xs text-slate-400">{[open.email, open.website].filter(Boolean).join(" · ") || open.display_name}</p>
-              </div>
-              <button type="button" onClick={() => setOpenId("")} aria-label="Close timeline" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X className="h-5 w-5" /></button>
-            </div>
-
-            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-7">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${STAGE_TONE[open.stage]}`}>{STAGE_LABEL[open.stage]}</span>
-                {open.stage_reached_at && <span className="text-xs text-slate-400">since {day(open.stage_reached_at)}</span>}
-              </div>
-
-              {nextSteps(open).length > 0 && (
-                <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
-                  <h3 className="text-sm font-bold text-[#07133B]">Next step</h3>
-                  <p className="mt-0.5 text-xs text-slate-500">{PIPELINE_STAGES.find((stage) => stage.key === open.stage)?.hint}. {open.next_action ? `Noted: ${open.next_action}` : ""}</p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {nextSteps(open).map((step, index) => {
-                      const Icon = step.icon;
-                      const busy = working === `${open.id}:${step.kind}`;
-                      return (
-                        <button key={step.label} type="button" onClick={() => void act(open, step)} disabled={busy || Boolean(working)}
-                          className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 ${index === 0 ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-700 hover:border-[#0A4FE8]"}`}>
-                          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />} {step.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-2">
-                {open.company_id && <Link href={`/admin/deals/prospect-generation?company=${open.company_id}`} className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:border-[#0A4FE8]"><Building2 className="h-3.5 w-3.5" /> Company details</Link>}
-                <Link href={`/admin/deals/prospects`} className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:border-[#0A4FE8]">Checklist entry</Link>
-                {open.proposal_id && <Link href={`/admin/deals/proposals?proposal=${open.proposal_id}`} className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:border-[#0A4FE8]"><FileText className="h-3.5 w-3.5" /> Proposal</Link>}
-                {open.audit_id && <Link href={`/admin/deals/brand-audits?audit=${open.audit_id}`} className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:border-[#0A4FE8]">Brand audit</Link>}
-                {open.website && <a href={open.website} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:border-[#0A4FE8]"><ExternalLink className="h-3.5 w-3.5" /> Website</a>}
-              </div>
-
-              <div>
-                <h3 className="text-sm font-bold text-[#07133B]">Progress</h3>
-                <ol className="mt-3 space-y-1.5">
-                  {PIPELINE_STAGES.map((stage) => {
-                    const done = open.reached.includes(stage.key);
-                    return (
-                      <li key={stage.key} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${done ? "bg-blue-50 text-[#07133B]" : "text-slate-400"}`}>
-                        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full ${done ? "bg-[#0A4FE8] text-white" : "border border-slate-200"}`}>
-                          {done ? <Check className="h-3 w-3" /> : null}
-                        </span>
-                        <span className="font-semibold">{stage.label}</span>
-                        <span className="ms-auto text-xs text-slate-400">{stage.hint}</span>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </div>
-
-              <div>
-                <h3 className="text-sm font-bold text-[#07133B]">What has happened</h3>
-                {open.events.length === 0 ? (
-                  <p className="mt-3 text-sm text-slate-400">Nothing recorded yet.</p>
-                ) : (
-                  <ol className="mt-3 space-y-3">
-                    {open.events.map((event, index) => (
-                      <li key={`${event.occurred_at}-${index}`} className="flex gap-3 text-sm">
-                        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${event.stage ? "bg-[#0A4FE8]" : "bg-slate-300"}`} />
-                        <span className="min-w-0">
-                          <strong className="text-[#07133B]">{event.event_type}</strong>
-                          {event.detail ? <span className="text-slate-600"> · {event.detail}</span> : null}
-                          <span className="block text-xs text-slate-400">{when(event.occurred_at)} · from {event.source}</span>
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+        <ClientPanel
+          row={open}
+          working={working}
+          onClose={() => setOpenId("")}
+          onStep={(step) => void act(open, step)}
+        />
       )}
       {composeFor && <FirstEmailComposer
         company={composeFor}
@@ -487,11 +475,35 @@ export default function DealPipelinePage() {
   );
 }
 
-function StageTab({ label, hint, total, active, onClick }: { label: string; hint: string; total: number; active: boolean; onClick: () => void }) {
+const LEVEL_DOT: Record<string, string> = {
+  cold: "bg-slate-400", engaged: "bg-sky-500", proposal: "bg-amber-500", closing: "bg-violet-500", won: "bg-emerald-500", lost: "bg-rose-500",
+};
+
+function LevelChip({ label, hint, total, active, tone, onClick }: { label: string; hint?: string; total: number; active: boolean; tone?: string; onClick: () => void }) {
   return (
-    <button onClick={onClick} title={hint} className={`rounded-2xl border p-3 text-left transition ${active ? "border-[#0A4FE8] bg-blue-50" : "border-slate-200 bg-white hover:border-blue-200"}`}>
-      <span className="block text-xs font-semibold text-slate-500">{label}</span>
-      <span className="mt-1 block text-2xl font-bold text-[#07133B]">{total}</span>
+    <button type="button" onClick={onClick} title={hint} aria-pressed={active}
+      className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-sm transition ${active ? "border-[#0A4FE8] bg-[#0A4FE8] text-white" : "border-slate-200 bg-white text-slate-700 hover:border-blue-200"}`}>
+      {tone && <span className={`h-2 w-2 rounded-full ${active ? "bg-white" : LEVEL_DOT[tone]}`} />}
+      <span className="font-medium">{label}</span>
+      <span className={`rounded-md px-1.5 text-xs font-semibold ${active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"}`}>{total}</span>
+    </button>
+  );
+}
+
+function SubChip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active}
+      className={`h-8 rounded-lg px-2.5 text-xs font-medium ${active ? "bg-blue-50 text-[#0A4FE8] ring-1 ring-inset ring-[#0A4FE8]/40" : "text-slate-600 hover:bg-slate-50"}`}>
+      {label}
+    </button>
+  );
+}
+
+function ToggleChip({ icon: Icon, label, active, onClick }: { icon: typeof Mail; label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active}
+      className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm ${active ? "border-[#0A4FE8] bg-blue-50 font-semibold text-[#0A4FE8]" : "border-slate-200 bg-white text-slate-600 hover:border-blue-200"}`}>
+      <Icon className="h-3.5 w-3.5" /> {label}
     </button>
   );
 }
@@ -508,5 +520,543 @@ function StageTrack({ reached }: { reached: PipelineStage[] }) {
         />
       ))}
     </span>
+  );
+}
+
+type PanelTab = "overview" | "conversations" | "proposals" | "timeline";
+
+/**
+ * The client, opened from the pipeline: how to reach them, the road to closing
+ * with the next step ready to run, every conversation so far, the proposals
+ * they have had, and the full timeline.
+ */
+function ClientPanel({ row, working, onClose, onStep }: {
+  row: PipelineProspect;
+  working: string;
+  onClose: () => void;
+  onStep: (step: NextStep) => void;
+}) {
+  const [tab, setTab] = useState<PanelTab>("overview");
+  const [detail, setDetail] = useState<PipelineContactDetail | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [copied, setCopied] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    setDetail(null); setLoadError(""); setTab("overview");
+    void (async () => {
+      try {
+        const response = await fetch(`/api/admin/deals?resource=pipeline_detail&id=${encodeURIComponent(row.id)}`, { cache: "no-store" });
+        const json = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(json.error || "The client details could not be loaded.");
+        if (!cancelled) setDetail(json.detail);
+      } catch (issue) {
+        if (!cancelled) setLoadError(issue instanceof Error ? issue.message : "The client details could not be loaded.");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [row.id]);
+
+  const copy = async (value: string) => {
+    try { await navigator.clipboard.writeText(value); setCopied(value); window.setTimeout(() => setCopied(""), 1500); } catch { /* clipboard blocked */ }
+  };
+
+  /** Re-reads the card so a detail just added or removed shows at once. */
+  const reloadDetail = async () => {
+    const response = await fetch(`/api/admin/deals?resource=pipeline_detail&id=${encodeURIComponent(row.id)}`, { cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    if (response.ok && payload.ok) setDetail(payload.detail);
+  };
+
+  const addContactPoint = async (kind: string, value: string, label: string) => {
+    try {
+      const response = await fetch("/api/admin/deals/contact-points", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prospectId: row.id, kind, value, label }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.error || "That could not be added.");
+      await reloadDetail();
+      return true;
+    } catch (error) {
+      await appAlert(error instanceof Error ? error.message : "That could not be added.");
+      return false;
+    }
+  };
+
+  const removeContactPoint = async (id: string, value: string) => {
+    if (!(await appConfirm({
+      title: "Remove this detail?",
+      message: `${value} comes off this prospect. Anything research found stays.`,
+      confirmLabel: "Remove",
+      destructive: true,
+    }))) return;
+    try {
+      const response = await fetch("/api/admin/deals/contact-points", {
+        method: "DELETE",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.error || "That could not be removed.");
+      await reloadDetail();
+    } catch (error) {
+      await appAlert(error instanceof Error ? error.message : "That could not be removed.");
+    }
+  };
+
+  /** The id of a hand-added point, when this value is one. */
+  const addedId = (kind: string, value: string) => detail?.addedContacts
+    .find((entry) => entry.kind === kind && entry.value.toLowerCase() === value.toLowerCase())?.id || null;
+
+  const steps = nextSteps(row);
+  const currentIndex = PIPELINE_STAGES.findIndex((stage) => stage.key === row.stage);
+  const level = PIPELINE_LEVELS.find((entry) => entry.key === levelOf(row.stage));
+  const tabs: Array<{ key: PanelTab; label: string; count?: number }> = [
+    { key: "overview", label: "Overview" },
+    { key: "conversations", label: "Conversations", count: detail?.conversations.length },
+    { key: "proposals", label: "Proposals", count: detail?.proposals.length },
+    { key: "timeline", label: "Timeline", count: row.events.length },
+  ];
+
+  return (
+    <div className="layer-modal-top fixed inset-0 flex justify-end bg-[#07133B]/50 backdrop-blur-sm" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
+      <aside role="dialog" aria-modal="true" aria-label={row.company_name || row.display_name} className="flex h-full w-full max-w-2xl flex-col bg-white shadow-[0_28px_80px_rgba(7,19,59,0.28)]">
+        <div className="border-b border-slate-100 px-5 pt-5 sm:px-7">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h2 className="truncate text-lg font-bold text-[#07133B]">{row.company_name || row.display_name}</h2>
+              <p className="mt-0.5 truncate text-xs text-slate-400">{[row.email, row.website?.replace(/^https?:\/\/(www\.)?/, "")].filter(Boolean).join(" · ") || row.display_name}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${STAGE_TONE[row.stage]}`}>{STAGE_LABEL[row.stage]}</span>
+                {level && <span className="inline-flex items-center gap-1.5 text-xs text-slate-500"><span className={`h-2 w-2 rounded-full ${LEVEL_DOT[level.key]}`} />{level.label}</span>}
+                {row.stage_reached_at && <span className="text-xs text-slate-400">since {day(row.stage_reached_at)}</span>}
+              </div>
+            </div>
+            <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X className="h-5 w-5" /></button>
+          </div>
+          <div className="-mb-px mt-4 flex gap-1 overflow-x-auto" role="tablist">
+            {tabs.map((entry) => (
+              <button key={entry.key} type="button" role="tab" aria-selected={tab === entry.key} onClick={() => setTab(entry.key)}
+                className={`whitespace-nowrap border-b-2 px-3 pb-2.5 text-sm ${tab === entry.key ? "border-[#0A4FE8] font-semibold text-[#0A4FE8]" : "border-transparent text-slate-500 hover:text-slate-700"}`}>
+                {entry.label}{typeof entry.count === "number" ? <span className="ms-1.5 text-xs text-slate-400">{entry.count}</span> : null}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-7">
+          {loadError && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{loadError}</p>}
+
+          {tab === "overview" && (
+            <>
+              {/* The road to a closed sale: done, where they are, and what is next. */}
+              <section className="rounded-2xl border border-slate-200 p-4">
+                <h3 className="text-sm font-semibold text-[#07133B]">Road to closing</h3>
+                {row.stage === "lost" ? (
+                  <p className="mt-2 text-sm text-rose-600">This prospect is marked as not going ahead.</p>
+                ) : (
+                  <ol className="mt-3 grid grid-cols-5 gap-1 sm:grid-cols-10">
+                    {PIPELINE_STAGES.map((stage, index) => {
+                      const done = row.reached.includes(stage.key);
+                      const current = stage.key === row.stage;
+                      return (
+                        <li key={stage.key} title={`${stage.label}: ${stage.hint}`} className="flex flex-col items-center gap-1 text-center">
+                          <span className={`grid h-6 w-6 place-items-center rounded-full text-[10px] font-semibold ${current ? "bg-[#0A4FE8] text-white ring-4 ring-blue-100" : done ? "bg-blue-100 text-[#0A4FE8]" : "border border-slate-200 text-slate-400"}`}>
+                            {done && !current ? <Check className="h-3 w-3" /> : index + 1}
+                          </span>
+                          <span className={`text-[10px] leading-tight ${current ? "font-semibold text-[#07133B]" : done ? "text-slate-600" : "text-slate-400"}`}>{stage.label}</span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+                {steps.length === 0 && detail && <BusinessHoursBadge clock={detail.clock} className="mt-4" />}
+                {steps.length > 0 && (
+                  <div className="mt-4 rounded-xl bg-blue-50/70 p-3">
+                    <p className="text-xs text-slate-600">
+                      <span className="font-semibold text-[#07133B]">Next: </span>
+                      {currentIndex >= 0 && currentIndex < PIPELINE_STAGES.length - 1 ? `move them to ${PIPELINE_STAGES[currentIndex + 1].label.toLowerCase()}. ` : ""}
+                      {row.next_action ? `Noted: ${row.next_action}` : ""}
+                      {row.follow_up_at ? ` Follow up ${day(row.follow_up_at)}.` : ""}
+                    </p>
+                    {/* Right where the email is sent from: is it their working day? */}
+                    {detail ? <BusinessHoursBadge clock={detail.clock} className="mt-2.5" /> : !loadError && (
+                      <p className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-slate-400"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Checking their local time</p>
+                    )}
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {steps.map((step, index) => {
+                        const Icon = step.icon;
+                        const busy = working === `${row.id}:${step.kind}`;
+                        return (
+                          <button key={step.label} type="button" onClick={() => onStep(step)} disabled={busy || Boolean(working)}
+                            className={`inline-flex min-h-9 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold disabled:opacity-50 ${index === 0 ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-700 hover:border-[#0A4FE8]"}`}>
+                            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />} {step.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <section className="rounded-2xl border border-slate-200 p-4">
+                <h3 className="text-sm font-semibold text-[#07133B]">Contact</h3>
+                {!detail && !loadError ? (
+                  <div className="grid h-24 place-items-center"><Loader2 className="h-5 w-5 animate-spin text-[#0A4FE8]" /></div>
+                ) : detail ? (
+                  <div className="mt-3 space-y-4">
+                    <ContactGroup icon={Mail} title="Emails" empty="No email on file yet."
+                      action={<AddContactPoint kind="email" label="New email address" placeholder="name@company.com" onAdd={addContactPoint} />}>
+                      {detail.emails.map((entry) => (
+                        <ContactLine key={entry.email} primary={entry.email} secondary={entry.label} href={`mailto:${entry.email}`} copied={copied === entry.email} onCopy={() => void copy(entry.email)}
+                          onRemove={addedId("email", entry.email) ? () => void removeContactPoint(addedId("email", entry.email)!, entry.email) : undefined} />
+                      ))}
+                    </ContactGroup>
+                    <ContactGroup icon={Phone} title="Phone" empty="No phone number on file yet."
+                      action={<AddContactPoint kind="phone" label="New phone number" placeholder="+234 801 234 5678" onAdd={addContactPoint} />}>
+                      {detail.phones.map((entry) => {
+                        const digits = entry.phone.replace(/\D/g, "");
+                        return (
+                          <ContactLine key={entry.phone} primary={entry.phone} secondary={entry.label} href={`tel:${entry.phone.replace(/[^\d+]/g, "")}`} copied={copied === entry.phone} onCopy={() => void copy(entry.phone)}
+                            onRemove={addedId("phone", entry.phone) ? () => void removeContactPoint(addedId("phone", entry.phone)!, entry.phone) : undefined}
+                            extra={digits.length >= 8 ? <a href={`https://wa.me/${digits}`} target="_blank" rel="noreferrer" className="text-xs font-semibold text-emerald-600 hover:underline">WhatsApp</a> : null} />
+                        );
+                      })}
+                    </ContactGroup>
+                    <ContactGroup icon={Globe} title="Social media" empty="No social accounts found yet."
+                      action={<AddContactPoint kind="social" label="New profile link" placeholder="linkedin.com/company/..." onAdd={addContactPoint} />}>
+                      {detail.socials.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {detail.socials.map((entry) => {
+                            const added = addedId("social", entry.url);
+                            return (
+                              <span key={entry.url} className="inline-flex items-center">
+                                <a href={entry.url} target="_blank" rel="noreferrer" title={entry.url}
+                                  className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8]">
+                                  {entry.platform} <ExternalLink className="h-3 w-3" />
+                                </a>
+                                {added ? (
+                                  <button type="button" onClick={() => void removeContactPoint(added, entry.url)}
+                                    aria-label={`Remove ${entry.url}`}
+                                    className="ml-1 grid h-6 w-6 place-items-center rounded-md text-slate-400 hover:text-rose-600">
+                                    <RemoveIcon className="h-3 w-3" />
+                                  </button>
+                                ) : null}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </ContactGroup>
+                    {detail.people.length > 0 && (
+                      <ContactGroup icon={UserRound} title="People" empty="">
+                        {detail.people.map((person) => (
+                          <div key={`${person.name}-${person.email}`} className="rounded-xl bg-slate-50 px-3 py-2">
+                            <p className="text-sm font-medium text-[#07133B]">{person.name}{person.title ? <span className="font-normal text-slate-500"> · {person.title}</span> : null}</p>
+                            <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-500">
+                              {person.email && <a href={`mailto:${person.email}`} className="hover:text-[#0A4FE8]">{person.email}</a>}
+                              {person.phone && <a href={`tel:${person.phone.replace(/[^\d+]/g, "")}`} className="hover:text-[#0A4FE8]">{person.phone}</a>}
+                              {person.linkedin && <a href={person.linkedin} target="_blank" rel="noreferrer" className="hover:text-[#0A4FE8]">LinkedIn</a>}
+                            </p>
+                          </div>
+                        ))}
+                      </ContactGroup>
+                    )}
+                    {(detail.location || detail.industry) && (
+                      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                        {detail.location && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{detail.location}</span>}
+                        {detail.industry && <span className="inline-flex items-center gap-1"><Building2 className="h-3.5 w-3.5" />{detail.industry}</span>}
+                      </p>
+                    )}
+                  </div>
+                ) : null}
+              </section>
+
+              <div className="flex flex-wrap gap-2">
+                {row.company_id && <Link href={`/admin/deals/prospect-generation?company=${row.company_id}`} className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:border-[#0A4FE8]"><Building2 className="h-3.5 w-3.5" /> Company research</Link>}
+                <Link href="/admin/deals/prospects" className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:border-[#0A4FE8]"><ClipboardCheck className="h-3.5 w-3.5" /> Checklist entry</Link>
+                {row.audit_id && <Link href={`/admin/deals/brand-audits?audit=${row.audit_id}`} className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:border-[#0A4FE8]"><FileText className="h-3.5 w-3.5" /> Brand audit</Link>}
+                {row.website && <a href={row.website} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:border-[#0A4FE8]"><ExternalLink className="h-3.5 w-3.5" /> Website</a>}
+              </div>
+            </>
+          )}
+
+          {tab === "conversations" && (
+            <>
+              <LogConversation prospectId={row.id} onLogged={setDetail} />
+              {!detail && !loadError ? (
+                <div className="grid h-24 place-items-center"><Loader2 className="h-5 w-5 animate-spin text-[#0A4FE8]" /></div>
+              ) : detail && detail.conversations.length === 0 ? (
+                <p className="py-6 text-center text-sm text-slate-400">No conversations yet. Emails and proposals sent from Deals appear here, and so does anything you log above.</p>
+              ) : (
+                <ol className="space-y-3">
+                  {detail?.conversations.map((entry) => <ConversationItem key={entry.id} entry={entry} />)}
+                </ol>
+              )}
+            </>
+          )}
+
+          {tab === "proposals" && (
+            !detail && !loadError ? (
+              <div className="grid h-24 place-items-center"><Loader2 className="h-5 w-5 animate-spin text-[#0A4FE8]" /></div>
+            ) : detail && detail.proposals.length === 0 ? (
+              <div className="py-6 text-center">
+                <p className="text-sm text-slate-400">No proposal has been raised for this client yet.</p>
+                {steps.some((step) => step.kind === "proposal") && (
+                  <button type="button" onClick={() => onStep(steps.find((step) => step.kind === "proposal")!)} className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-xl bg-[#0A4FE8] px-3.5 text-sm font-semibold text-white"><FileText className="h-4 w-4" /> Draft a proposal</button>
+                )}
+              </div>
+            ) : (
+              <ul className="space-y-2">
+                {detail?.proposals.map((proposal) => (
+                  <li key={proposal.id}>
+                    <Link href={`/admin/deals/proposals?proposal=${proposal.id}`} className="block rounded-2xl border border-slate-200 p-4 hover:border-[#0A4FE8]">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="min-w-0 font-medium text-[#07133B]">{proposal.title}</p>
+                        <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold capitalize text-slate-600">{proposal.stage.replace(/_/g, " ")}</span>
+                      </div>
+                      <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                        <span>{proposal.sent_at ? `Sent ${day(proposal.sent_at)}${proposal.send_count > 1 ? ` (${proposal.send_count} times)` : ""}` : "Not sent yet"}</span>
+                        <span>{proposal.first_viewed_at ? `Opened ${day(proposal.first_viewed_at)} · ${proposal.view_count} view${proposal.view_count === 1 ? "" : "s"}` : proposal.sent_at ? "Not opened yet" : ""}</span>
+                        {proposal.value ? <span>{proposal.currency || ""} {proposal.value.toLocaleString()}</span> : null}
+                      </p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )
+          )}
+
+          {tab === "timeline" && (
+            row.events.length === 0 ? (
+              <p className="text-sm text-slate-400">Nothing recorded yet.</p>
+            ) : (
+              <ol className="space-y-3">
+                {row.events.map((event, index) => (
+                  <li key={`${event.occurred_at}-${index}`} className="flex gap-3 text-sm">
+                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${event.stage ? "bg-[#0A4FE8]" : "bg-slate-300"}`} />
+                    <span className="min-w-0">
+                      <span className="font-medium text-[#07133B]">{event.event_type}</span>
+                      {event.detail ? <span className="text-slate-600"> · {event.detail}</span> : null}
+                      <span className="block text-xs text-slate-400">{when(event.occurred_at)} · from {event.source}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function ContactGroup({ icon: Icon, title, empty, action, children }: { icon: typeof Mail; title: string; empty: string; action?: React.ReactNode; children: React.ReactNode }) {
+  const items = Array.isArray(children) ? children.filter(Boolean) : children ? [children] : [];
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500"><Icon className="h-3.5 w-3.5" /> {title}</p>
+        {action}
+      </div>
+      {items.length ? <div className="space-y-1.5">{children}</div> : empty ? <p className="text-xs text-slate-400">{empty}</p> : null}
+    </div>
+  );
+}
+
+/**
+ * Adding a detail to a prospect by hand.
+ *
+ * Collapsed to a single "Add" until it is wanted, because the card is read far
+ * more often than it is written to.
+ */
+function AddContactPoint({ kind, label, placeholder, onAdd }: {
+  kind: "email" | "phone" | "social";
+  label: string;
+  placeholder: string;
+  onAdd: (kind: string, value: string, note: string) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-1 text-xs font-semibold text-[#0A4FE8] hover:underline">
+        <Plus className="h-3 w-3" /> Add
+      </button>
+    );
+  }
+
+  return (
+    <form
+      className="flex w-full flex-col gap-1.5"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (!value.trim() || busy) return;
+        setBusy(true);
+        const ok = await onAdd(kind, value.trim(), note.trim());
+        setBusy(false);
+        if (ok) { setValue(""); setNote(""); setOpen(false); }
+      }}
+    >
+      <div className="flex gap-1.5">
+        <input autoFocus value={value} onChange={(event) => setValue(event.target.value)} placeholder={placeholder}
+          aria-label={label}
+          className="h-8 min-w-0 flex-1 rounded-lg border border-slate-200 px-2 text-xs outline-none focus:border-[#0A4FE8]" />
+        <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="What it is"
+          aria-label={`What this ${kind} is for`}
+          className="h-8 w-24 rounded-lg border border-slate-200 px-2 text-xs outline-none focus:border-[#0A4FE8]" />
+      </div>
+      <div className="flex gap-1.5">
+        <button type="submit" disabled={busy || !value.trim()}
+          className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#0A4FE8] px-2.5 text-[11px] font-semibold text-white disabled:opacity-50">
+          {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />} Save
+        </button>
+        <button type="button" onClick={() => { setOpen(false); setValue(""); setNote(""); }}
+          className="h-7 rounded-lg px-2 text-[11px] font-semibold text-slate-500 hover:text-slate-700">
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ContactLine({ primary, secondary, href, copied, onCopy, extra, onRemove }: { primary: string; secondary: string; href: string; copied: boolean; onCopy: () => void; extra?: React.ReactNode; onRemove?: () => void }) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2">
+      <div className="min-w-0 flex-1">
+        <a href={href} className="block truncate text-sm font-medium text-[#07133B] hover:text-[#0A4FE8]">{primary}</a>
+        <p className="truncate text-[11px] text-slate-400">{secondary}</p>
+      </div>
+      {extra}
+      <button type="button" onClick={onCopy} aria-label={`Copy ${primary}`} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white hover:text-[#0A4FE8]">
+        {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+      </button>
+      {onRemove ? (
+        // Only on a detail the team typed in. A researched one comes back on
+        // the next pass, so offering to remove it would be a false promise.
+        <button type="button" onClick={onRemove} aria-label={`Remove ${primary}`} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white hover:text-rose-600">
+          <RemoveIcon className="h-3.5 w-3.5" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function ConversationItem({ entry }: { entry: PipelineContactDetail["conversations"][number] }) {
+  const [expanded, setExpanded] = useState(false);
+  const inbound = entry.direction === "inbound";
+  // A logged entry names how it happened; what Deals sent itself was an email.
+  const channel = entry.kind === "logged"
+    ? CONVERSATION_CHANNELS.find((item) => item.key === entry.channel)?.label || "Note"
+    : "Email";
+  const long = entry.body.length > 280;
+  return (
+    <li className={`rounded-2xl border p-4 ${inbound ? "border-emerald-100 bg-emerald-50/40" : "border-slate-200 bg-white"}`}>
+      <div className="flex items-start gap-3">
+        <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full ${inbound ? "bg-emerald-100 text-emerald-700" : "bg-blue-50 text-[#0A4FE8]"}`}>
+          {inbound ? <ArrowDownLeft className="h-3.5 w-3.5" /> : <ArrowUpRight className="h-3.5 w-3.5" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-[#07133B]">{entry.title}</p>
+          <p className="mt-0.5 text-xs text-slate-400">
+            {channel} · {when(entry.at)}{entry.actor ? ` · ${entry.actor}` : ""}
+          </p>
+          {entry.people.length > 0 && <p className="mt-1 truncate text-xs text-slate-500">To {entry.people.join(", ")}</p>}
+          {entry.body && (
+            <p className="mt-2 whitespace-pre-line text-sm text-slate-600">
+              {long && !expanded ? `${entry.body.slice(0, 280).trim()}...` : entry.body}
+              {long && <button type="button" onClick={() => setExpanded(!expanded)} className="ms-1 text-xs font-semibold text-[#0A4FE8]">{expanded ? "Show less" : "Read all"}</button>}
+            </p>
+          )}
+          {entry.kind === "outreach" && !entry.body && <p className="mt-1 text-xs text-slate-400">The email text was not kept for messages sent before this view existed.</p>}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/**
+ * Writes a conversation onto the client's record. The unsent note is kept in
+ * this browser (text only) so a refresh does not lose it.
+ */
+function LogConversation({ prospectId, onLogged }: { prospectId: string; onLogged: (detail: PipelineContactDetail) => void }) {
+  const draftKey = `cds-pipeline-log:${prospectId}`;
+  const [channel, setChannel] = useState<string>("call");
+  const [direction, setDirection] = useState<"outbound" | "inbound">("outbound");
+  const [summary, setSummary] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(draftKey) || "null");
+      if (saved && typeof saved.summary === "string") {
+        setSummary(saved.summary); if (saved.channel) setChannel(saved.channel); if (saved.direction) setDirection(saved.direction);
+      } else { setSummary(""); }
+    } catch { /* storage unavailable */ }
+  }, [draftKey]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        if (summary.trim()) window.localStorage.setItem(draftKey, JSON.stringify({ summary, channel, direction }));
+        else window.localStorage.removeItem(draftKey);
+      } catch { /* storage unavailable */ }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [draftKey, summary, channel, direction]);
+
+  const save = async () => {
+    if (!summary.trim()) return;
+    setSaving(true); setError("");
+    try {
+      const response = await fetch("/api/admin/deals", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "log_conversation", id: prospectId, channel, direction, summary }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.ok) throw new Error(json.error || "The conversation could not be saved.");
+      setSummary("");
+      try { window.localStorage.removeItem(draftKey); } catch { /* storage unavailable */ }
+      if (json.detail) onLogged(json.detail);
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : "The conversation could not be saved.");
+    } finally { setSaving(false); }
+  };
+
+  return (
+    <section className="rounded-2xl border border-slate-200 p-4">
+      <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#07133B]"><MessageSquareText className="h-4 w-4 text-[#0A4FE8]" /> Log a conversation</h3>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <select value={channel} onChange={(event) => setChannel(event.target.value)} aria-label="Channel" className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-700 outline-none focus:border-[#0A4FE8]">
+          {CONVERSATION_CHANNELS.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+        </select>
+        <div className="inline-flex rounded-lg border border-slate-200 p-0.5">
+          {(["outbound", "inbound"] as const).map((value) => (
+            <button key={value} type="button" onClick={() => setDirection(value)} aria-pressed={direction === value}
+              className={`h-8 rounded-md px-2.5 text-xs font-medium ${direction === value ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}>
+              {value === "outbound" ? "We reached out" : "They reached us"}
+            </button>
+          ))}
+        </div>
+      </div>
+      <textarea value={summary} onChange={(event) => setSummary(event.target.value.slice(0, 2000))} rows={3}
+        placeholder="What was said, what they want, and what happens next."
+        className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#0A4FE8]" />
+      {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
+      <div className="mt-2 flex justify-end">
+        <button type="button" onClick={() => void save()} disabled={saving || !summary.trim()} className="inline-flex min-h-9 items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 text-sm font-semibold text-white disabled:opacity-50">
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save
+        </button>
+      </div>
+    </section>
   );
 }

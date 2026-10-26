@@ -1,0 +1,235 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import "server-only";
+
+import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
+import { companyProfileBytes, currentCompanyProfile, proposalPdf } from "@/lib/deal-company-profile";
+import { buildProposalEmailOpening } from "@/lib/deals-ai";
+import { normalizeDeck } from "@/lib/proposal-deck";
+import { brandedEmailHtml } from "@/lib/email-template";
+import { emailSenderAlignmentWarning, sendEmail, verifyEmailReady } from "@/lib/email-from";
+import { CDS_SENDER, cleanCopy } from "@/lib/ai/cds-voice";
+import { friendlyCompanyName } from "@/lib/prospect-outreach-writer";
+import { emailCoverHtml, isEmailCoverPath, loadEmailCover } from "@/lib/email-cover";
+import { logActivity } from "@/lib/activity-log";
+
+/**
+ * Sending a proposal, in one place.
+ *
+ * This used to live inside the admin route, which was fine while a person
+ * pressing Send was the only way it happened. A proposal can now be scheduled
+ * for the hour a company is actually at work, and the worker that sends it
+ * has no request, no session and no admin to answer to. Both callers run
+ * exactly the same send, so a scheduled proposal is not a second, thinner
+ * version of the real one.
+ */
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+export type ProposalSendInput = {
+  recipient_emails?: unknown;
+  recipient_email?: unknown;
+  cc?: unknown;
+  bcc?: unknown;
+  message?: unknown;
+  subject?: unknown;
+  recipient_name?: unknown;
+  cover_storage_path?: unknown;
+  attach_profile?: unknown;
+};
+
+export type ProposalSendResult =
+  | { ok: true; status: 200; sent_at: string; recipients: string[]; cc: string[]; bcc: string[]; deliverability?: string }
+  | { ok: false; status: number; error: string };
+
+function str(value: unknown, max = 4000) {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;",
+  })[character] || character);
+}
+
+function siteUrl() {
+  return (process.env.NEXT_PUBLIC_SITE_URL || "https://cdsspace.pro").replace(/\/$/, "");
+}
+
+export async function recordProposalEvent(input: {
+  proposalId: string;
+  type: "created" | "edited" | "sent" | "viewed" | "downloaded" | "stage_changed" | "note";
+  actor?: string | null;
+  detail?: string | null;
+  metadata?: Record<string, unknown>;
+}) {
+  await glashQuery(
+    `insert into public.deal_proposal_events (proposal_id,event_type,actor,detail,metadata) values ($1,$2,$3,$4,$5)`,
+    [input.proposalId, input.type, input.actor || null, input.detail || null, JSON.stringify(input.metadata || {})],
+  ).catch(() => []);
+}
+
+/** To, CC and BCC each take several addresses, in any of the usual separators. */
+export function emailList(value: unknown) {
+  return Array.from(new Set(
+    (Array.isArray(value) ? value : String(value || "").split(/[\s,;]+/)).map((entry) => String(entry || "").trim().toLowerCase()).filter(Boolean),
+  ));
+}
+
+/**
+ * Checks a send before it is committed to, without sending anything.
+ *
+ * Scheduling runs this first, so an address typed wrong is refused while the
+ * person is still looking at the screen rather than failing silently at three
+ * in the morning when nobody is there to fix it.
+ */
+export function validateRecipients(input: ProposalSendInput, fallback?: unknown) {
+  const toList = emailList(input.recipient_emails ?? input.recipient_email ?? fallback);
+  const ccList = emailList(input.cc).filter((email) => !toList.includes(email));
+  const bccList = emailList(input.bcc).filter((email) => !toList.includes(email) && !ccList.includes(email));
+  const badAddress = [...toList, ...ccList, ...bccList].find((email) => !EMAIL_PATTERN.test(email));
+  if (badAddress) return { error: `"${badAddress}" is not a valid email address.`, toList, ccList, bccList };
+  if (!toList.length) return { error: "Add at least one recipient before sending.", toList, ccList, bccList };
+  if (toList.length > 20 || ccList.length > 20 || bccList.length > 20) {
+    return { error: "Send to at most 20 addresses in each of To, CC and BCC.", toList, ccList, bccList };
+  }
+  return { error: "", toList, ccList, bccList };
+}
+
+export async function sendProposalNow(options: {
+  proposalId: string;
+  actor: string;
+  body: ProposalSendInput;
+  /** A resend repeats the last send exactly, including who it went to. */
+  resending?: boolean;
+}): Promise<ProposalSendResult> {
+  const id = options.proposalId;
+  const body: ProposalSendInput & Record<string, unknown> = { ...options.body };
+  const proposal = await glashMaybeOne<any>(`select * from public.deal_proposals where id=$1`, [id]);
+  if (!proposal) return { ok: false, status: 404, error: "Proposal not found." };
+
+  // A resend repeats the last send exactly: the same people, opening line,
+  // subject, picture and attachments. A proposal sent before sends were
+  // remembered goes to its recorded recipient with a fresh opening line.
+  if (options.resending) {
+    if (!proposal.last_sent_at) return { ok: false, status: 400, error: "This proposal has not been sent yet, so there is nothing to resend." };
+    const last = proposal.last_send && typeof proposal.last_send === "object" ? proposal.last_send : {};
+    Object.assign(body, {
+      recipient_emails: Array.isArray(last.to) && last.to.length ? last.to : proposal.recipient_email,
+      cc: Array.isArray(last.cc) ? last.cc : [],
+      bcc: Array.isArray(last.bcc) ? last.bcc : [],
+      message: typeof last.message === "string" ? last.message : "",
+      subject: typeof last.subject === "string" ? last.subject : "",
+      recipient_name: typeof last.recipient_name === "string" ? last.recipient_name : "",
+      cover_storage_path: typeof last.cover_storage_path === "string" ? last.cover_storage_path : "",
+      attach_profile: last.attach_profile === true,
+    });
+  }
+
+  const addresses = validateRecipients(body, proposal.recipient_email);
+  if (addresses.error) return { ok: false, status: 400, error: addresses.error };
+  const { toList, ccList, bccList } = addresses;
+  const recipient = toList[0];
+
+  const readyError = await verifyEmailReady();
+  if (readyError) return { ok: false, status: 503, error: readyError };
+
+  const link = `${siteUrl()}/proposal/${proposal.public_token}`;
+  const deck = normalizeDeck(proposal.deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title });
+  // Never send without an opening: an empty field gets one written now.
+  const intro = cleanCopy(str(body.message, 1200) || await buildProposalEmailOpening({ brandName: proposal.brand_name, focusArea: proposal.focus_area, deck }));
+  // The subject the sender typed wins, then the proposal's own stored subject,
+  // and only then its title.
+  const subject = cleanCopy(str(body.subject, 160)) || proposal.email_subject || proposal.title;
+  // A real greeting: the person if we know their name, otherwise their team.
+  const recipientName = cleanCopy(str(body.recipient_name, 120));
+  const greeting = recipientName ? recipientName.split(/\s+/)[0] : `${friendlyCompanyName(proposal.brand_name)} team`;
+  const coverPath = body.cover_storage_path ? String(body.cover_storage_path) : "";
+  if (coverPath && !isEmailCoverPath(coverPath)) {
+    return { ok: false, status: 400, error: "That cover image is not valid. Upload it again." };
+  }
+  const cover = coverPath ? await loadEmailCover(coverPath) : null;
+
+  // Ticking "Attach our company profile" sends two documents: the proposal PDF
+  // and the profile uploaded on the Proposals page.
+  const attachProfile = body.attach_profile === true;
+  const documents: Array<{ filename: string; content: Buffer; contentType: string }> = [];
+  if (attachProfile) {
+    const profile = await currentCompanyProfile();
+    if (!profile) {
+      return { ok: false, status: 400, error: "Upload the company profile on the Proposals page first, or untick it." };
+    }
+    try {
+      documents.push(await proposalPdf(proposal));
+      documents.push({ filename: profile.file_name, content: await companyProfileBytes(profile), contentType: "application/pdf" });
+    } catch (error) {
+      return { ok: false, status: 500, error: error instanceof Error ? error.message : "The attachments could not be prepared." };
+    }
+  }
+
+  const html = brandedEmailHtml(`
+    ${cover ? emailCoverHtml() : ""}
+    <p style="margin:0 0 16px;">Hello ${escapeHtml(greeting)},</p>
+    <p style="margin:0 0 16px;">${escapeHtml(intro)}</p>
+    <p style="margin:0 0 6px;">The proposal, <strong>${escapeHtml(deck.cover.title)}</strong>, is ready for you here:</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:16px 0 22px;"><tr><td style="border-radius:10px;background:#0A4FE8;"><a href="${escapeHtml(link)}" style="display:inline-block;padding:13px 22px;color:#ffffff;text-decoration:none;font-weight:700;">View the proposal</a></td></tr></table>
+    <p style="margin:0 0 16px;">It sets out what we understood about ${escapeHtml(friendlyCompanyName(proposal.brand_name))}, where we see the opportunity, and how we would approach the work. ${documents.length
+      ? "I have also attached the proposal as a PDF, together with our company profile, so you have both to hand."
+      : "You can also download it as a PDF from the same page."}</p>
+    <p style="margin:0 0 16px;">If it resonates, the simplest next step is a short conversation to shape the scope together. You can choose a time at <a href="${escapeHtml(deck.cta.primary_url)}" style="color:#0A4FE8;">${escapeHtml(deck.cta.primary_url)}</a>, or simply reply to this email.</p>
+    <p style="margin:0 0 4px;">Best regards,</p>
+    <p style="margin:0;"><strong>${escapeHtml(CDS_SENDER.name)}</strong><br/>${escapeHtml(CDS_SENDER.title)}</p>
+  `, { eyebrow: "CDS Space proposal", preheader: deck.cover.title });
+
+  // A send that fails must say why, on the proposal's own timeline rather than
+  // only in a server log nobody reads.
+  try {
+    await sendEmail({
+      to: toList.join(", "),
+      cc: ccList.join(", ") || undefined,
+      bcc: bccList.join(", ") || undefined,
+      subject,
+      html,
+      fromName: `${CDS_SENDER.name}, CDS Space`,
+      ...(cover || documents.length ? { attachments: [...(cover ? [cover] : []), ...documents] } : {}),
+    });
+  } catch (sendError) {
+    const reason = sendError instanceof Error ? sendError.message : "The mail server rejected the message.";
+    await recordProposalEvent({ proposalId: id, type: "note", actor: options.actor, detail: `Send failed: ${reason.slice(0, 380)}` });
+    return { ok: false, status: 502, error: `The proposal was not sent: ${reason}` };
+  }
+
+  await glashQuery(
+    `update public.deal_proposals
+        set recipient_email=$2, email_subject=$4, status='sent',
+            stage=case when stage in ('draft','ready') then 'sent' else stage end,
+            sent_at=coalesce(sent_at, now()), last_sent_at=now(), send_count=send_count+1,
+            updated_by=$3, updated_at=now(), last_send=$5::jsonb
+      where id=$1`,
+    [id, recipient, options.actor, subject, JSON.stringify({
+      to: toList, cc: ccList, bcc: bccList, message: intro, subject,
+      recipient_name: recipientName, cover_storage_path: coverPath, attach_profile: attachProfile,
+    })],
+  );
+  await recordProposalEvent({
+    proposalId: id,
+    type: "sent",
+    actor: options.actor,
+    detail: [options.resending ? "Resent" : "", toList.join(", "), ccList.length ? `CC ${ccList.join(", ")}` : "", bccList.length ? `BCC ${bccList.length}` : ""].filter(Boolean).join(" · "),
+  });
+  await logActivity({
+    action: "deals.proposal.send", page: "deals/proposals", resource_type: "deal_proposal",
+    resource_id: id, resource_label: proposal.title,
+    metadata: { recipients: toList, cc: ccList, bcc: bccList, attachments: documents.map((document) => document.filename) },
+  }).catch(() => undefined);
+
+  return {
+    ok: true,
+    status: 200,
+    sent_at: new Date().toISOString(),
+    recipients: toList,
+    cc: ccList,
+    bcc: bccList,
+    // Accepted by the mail server is not the same as delivered.
+    deliverability: emailSenderAlignmentWarning() || undefined,
+  };
+}

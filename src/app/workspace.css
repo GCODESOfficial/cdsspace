@@ -52,12 +52,14 @@
 
 /* Light dashboard fields. A dark surface (data-surface="dark", such as the
    admin client chat) styles its own fields; without this exemption its inputs
-   turned white while keeping white text, so what was typed was invisible. */
+   turned white while keeping white text, so what was typed was invisible.
+   A field drawn inside its own frame (data-bare-field, such as the typing
+   slot of an email chips box) is left plain too. */
 [data-app-shell] [data-app-content] :where(
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
   select,
   textarea
-):not(:where([data-surface="dark"] *)) {
+):not(:where([data-surface="dark"] *, [data-bare-field])) {
   min-height: 2.625rem;
   max-width: 100%;
   border-color: var(--workspace-border);
@@ -71,7 +73,7 @@
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
   select,
   textarea
-):not(:where([data-surface="dark"] *)):focus {
+):not(:where([data-surface="dark"] *, [data-bare-field])):focus {
   border-color: rgb(10 79 232 / 42%);
   outline: none;
   box-shadow: 0 0 0 4px rgb(219 234 254 / 80%);

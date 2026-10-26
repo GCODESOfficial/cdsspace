@@ -6,7 +6,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
-import { LogOut, LayoutDashboard, Newspaper, FileText, Image as ImageIcon, Package, MessageSquare, ShoppingBag, Settings, ReceiptText, FolderOpen, Palette, CalendarRange, ChevronDown, PenLine, Gift, Video, GraduationCap, Users, PackageCheck } from "lucide-react";
+import { LogOut, LayoutDashboard, Newspaper, FileText, Image as ImageIcon, Package, MessageSquare, ShoppingBag, Settings, ReceiptText, Code2,
+    FolderOpen, Palette, CalendarRange, ChevronDown, PenLine, Gift, Video, GraduationCap, Users, PackageCheck } from "lucide-react";
 import { useClientAccount, type ClientAccountSnapshot } from "@/components/dashboard/ClientAccountProvider";
 import type { ClientModuleKey, ClientModuleVisibility } from "@/lib/client-modules";
 
@@ -51,6 +52,7 @@ const navigationSections: { name: string; items: NavigationItem[] }[] = [
             { name: "Chat", href: "/dashboard/messages", icon: MessageSquare, module: "messages" },
             { name: "cMeet", href: "/dashboard/cmeet", icon: Video, module: "cmeet" },
             { name: "cDrive", href: "/dashboard/cdrive", icon: FolderOpen, module: "documents" },
+            { name: "Developer", href: "/dashboard/developer", icon: Code2, module: "developer" },
         ],
     },
     {

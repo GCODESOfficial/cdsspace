@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle, ArrowDownWideNarrow, Ban, ArrowUpNarrowWide, Bookmark, Building2, CalendarPlus, ChevronDown, ChevronUp, Chrome, ClipboardCheck, Download, ExternalLink, EyeOff, FileText, Globe, Landmark, Library, Link2, Loader2,
-  AtSign, Hourglass, Mail, MapPin, MonitorSmartphone, Palette, Play, Plus, RefreshCw, Search, Send, Share2, SlidersHorizontal, Square, Target, Trash2, TrendingUp, Unplug, Users, X,
+  AtSign, Code2, Hourglass, Mail, MapPin, MonitorSmartphone, Palette, Play, Plus, RefreshCw, Search, Send, Share2, SlidersHorizontal, Square, Target, Trash2, TrendingUp, Unplug, Users, X,
 } from "lucide-react";
 import { appConfirm } from "@/lib/app-notify";
 import { DIRECTORY_TARGET, SIZE_BANDS, STOCK_EXCHANGES } from "@/lib/prospect-directory";
@@ -16,10 +16,23 @@ import { ProposalPreviewModal } from "@/components/deals/ProposalPreviewModal";
 import { FirstEmailComposer } from "@/components/deals/FirstEmailComposer";
 
 type Company = ProspectResearch;
-type Totals = { total: number; queued: number; running: number; enriched: number; failed: number; active_companies: number; needs_website: number; high_priority: number; promoted: number; multi_country: number; countries_covered: number; reachable_decision_makers: number; issue_outdated_website: number; issue_poor_branding: number; issue_non_responsive: number; issue_poor_social_design: number; issue_broken_website: number; added_last_day?: number; added_last_week?: number };
-type Registry = { key: string; label: string; country: string | null; description: string; needsBrowser: boolean; ready: boolean; keyEnv: string | null };
+type Totals = { total: number; queued: number; running: number; enriched: number; failed: number; active_companies: number; needs_website: number; high_priority: number; promoted: number; multi_country: number; countries_covered: number; reachable_decision_makers: number; issue_outdated_website: number; issue_poor_branding: number; issue_non_responsive: number; issue_poor_social_design: number; issue_broken_website: number; issue_php_website?: number; stack_unread?: number; added_last_day?: number; added_last_week?: number };
+type Registry = { key: string; kind: "register" | "directory"; label: string; country: string | null; description: string; needsBrowser: boolean; ready: boolean; keyEnv: string | null };
+/** The background inflow, when one is running. */
+type IntakeRun = { id: string; status: string; startedAt: string; endsAt: string; lastPassAt: string | null; lastSourceKey: string | null; lastNote: string | null; createdTotal: number; mergedTotal: number; lastError: string | null };
 type RegistryRun = { registry_key: string; id: string; cursor: any; exhausted: boolean; created_count: number; last_run_at: string | null };
 type Batch = { id: string; label: string; source_kind: string; source_url: string | null; discovered_count: number; created_count: number; duplicate_count: number; created_at: string };
+
+/**
+ * The two kinds of source, in the order they are worth reading.
+ *
+ * A directory says how a business trades in public, with the website and phone
+ * number research works from. A register says what legally exists behind it.
+ */
+const SOURCE_GROUPS = [
+  { kind: "directory" as const, title: "Business directories", blurb: "Where businesses list themselves, with the website, phone number and trading address they publish." },
+  { kind: "register" as const, title: "Official registers", blurb: "National company registers and filings, for official status, incorporation date and registered address." },
+];
 
 const EMPTY_FILTERS = {
   q: "", country: "", industry: "", size_band: "", status: "", review: "", priority: "",
@@ -126,8 +139,9 @@ export default function ProspectGenerationPage() {
 
   const [registries, setRegistries] = useState<Registry[]>([]);
   const [registryRuns, setRegistryRuns] = useState<RegistryRun[]>([]);
+  const [intake, setIntake] = useState<IntakeRun | null>(null);
   const [browser, setBrowser] = useState<{ connected: boolean; hint: string }>({ connected: false, hint: "" });
-  const [mode, setMode] = useState<"url" | "text" | "email" | "registry">("url");
+  const [mode, setMode] = useState<"url" | "text" | "email" | "website" | "registry">("url");
   const [useBrowser, setUseBrowser] = useState(false);
   const [scrolls, setScrolls] = useState("12");
   const [clickSelector, setClickSelector] = useState("");
@@ -182,7 +196,7 @@ export default function ProspectGenerationPage() {
 
   const loadRegistries = useCallback(async () => {
     const json = await getDirectoryJson("/api/admin/deals/prospect-generation?resource=registries");
-    setRegistries(json.registries || []); setRegistryRuns(json.runs || []); setBrowser(json.browser || { connected: false, hint: "" });
+    setRegistries(json.registries || []); setRegistryRuns(json.runs || []); setIntake(json.intake || null); setBrowser(json.browser || { connected: false, hint: "" });
     clearLoadError("registries");
   }, [clearLoadError]);
 
@@ -343,6 +357,14 @@ export default function ProspectGenerationPage() {
     void loadRegistries().catch((error) => recordLoadError("registries", error));
   }, [loadSummary, loadRegistries, recordLoadError]);
 
+  // While the inflow runs, the counts move on their own, so the panel keeps
+  // itself current rather than showing a figure from when it was opened.
+  useEffect(() => {
+    if (intake?.status !== "running") return;
+    const timer = window.setInterval(() => { void loadRegistries().catch(() => undefined); }, 20_000);
+    return () => window.clearInterval(timer);
+  }, [intake?.status, loadRegistries]);
+
   // A filter change paints in the same frame it is clicked. A view already
   // fetched comes straight back from memory; anything else keeps the previous
   // list on screen, marked as updating, rather than leaving the page looking
@@ -413,22 +435,67 @@ export default function ProspectGenerationPage() {
     if (typeof document !== "undefined") document.getElementById("prospect-directory")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  /**
+   * Adds the companies and researches them there and then.
+   *
+   * Anything added by hand here is wanted now: somebody has a list in front of
+   * them and a reason for it. Leaving those rows in the queue behind a million
+   * registry imports meant waiting hours for an answer about four companies,
+   * so the import is followed immediately by research on that batch alone,
+   * one short pass after another, with the count moving as it goes.
+   *
+   * It is still only the queue being jumped. If the page is closed midway the
+   * remainder stays queued and the ordinary runner picks it up, so nothing is
+   * lost and nothing is researched twice.
+   */
   const submitImport = async (event: React.FormEvent) => {
     event.preventDefault(); setBusy("import"); setNotice(null);
     try {
       const json = await post({
-        action: "import", source_kind: mode === "text" ? "text" : mode === "email" ? "email" : "url", source_url: sourceUrl, raw_input: rawInput,
+        action: "import",
+        source_kind: mode === "text" ? "text" : mode === "email" ? "email" : mode === "website" ? "website" : "url",
+        source_url: sourceUrl, raw_input: rawInput,
         label, country: importCountry, max_pages: Number(maxPages) || 5,
         render: mode === "url" && useBrowser, scrolls: Number(scrolls) || 12, click_selector: clickSelector,
       });
       setSourceUrl(""); setRawInput(""); setLabel("");
-      const parts = [
-        `${json.created.toLocaleString()} new companies queued for research.`,
-        json.merged ? `${json.merged.toLocaleString()} already in the directory were merged rather than duplicated.` : "",
-        json.countriesAdded ? `${json.countriesAdded.toLocaleString()} country presence records added.` : "",
+
+      const added = Number(json.created || 0);
+      const batchId = json.batch?.id as string | undefined;
+      const preamble = [
+        json.merged ? `${Number(json.merged).toLocaleString()} already in the directory were merged rather than duplicated.` : "",
+        json.countriesAdded ? `${Number(json.countriesAdded).toLocaleString()} country presence records added.` : "",
         ...(json.warnings || []),
-      ].filter(Boolean);
-      setNotice({ tone: "success", text: parts.join(" ") });
+      ].filter(Boolean).join(" ");
+
+      if (!added || !batchId) {
+        setNotice({ tone: "success", text: [added ? `${added.toLocaleString()} new companies added.` : "Nothing new to add.", preamble].filter(Boolean).join(" ") });
+        await refresh();
+        return;
+      }
+
+      setBusy("researching");
+      setNotice({ tone: "success", text: `${added.toLocaleString()} added. Researching them now...` });
+
+      let researched = 0;
+      for (;;) {
+        const pass = await post({ action: "enrich_batch", batch_id: batchId, limit: 5 });
+        const processed = Number(pass.processed || 0);
+        if (!processed) break;
+        researched += processed;
+        setNotice({ tone: "success", text: `${added.toLocaleString()} added. Researched ${Math.min(researched, added).toLocaleString()} of ${added.toLocaleString()}...` });
+        await refresh();
+      }
+
+      setNotice({
+        tone: "success",
+        text: [
+          researched >= added
+            ? `${added.toLocaleString()} ${added === 1 ? "company" : "companies"} added and researched.`
+            : `${added.toLocaleString()} added, ${researched.toLocaleString()} researched. The rest are in the queue.`,
+          preamble,
+        ].filter(Boolean).join(" "),
+      });
       await refresh();
     } catch (error) { setNotice({ tone: "error", text: error instanceof Error ? error.message : "Import failed." }); }
     finally { setBusy(""); }
@@ -482,6 +549,47 @@ export default function ProspectGenerationPage() {
     }
   };
 
+  /**
+   * Reads what each website is built with.
+   *
+   * This is our own checker rather than research: one homepage fetch per
+   * company, no model and no paid service, so it can be left to run over the
+   * whole directory. A PHP site is a rebuild we can quote for, so the pass
+   * tags it and the card above counts it.
+   */
+  const [readingStacks, setReadingStacks] = useState(false);
+  const stacksRef = useRef(false);
+  const readStacks = async () => {
+    if (stacksRef.current) { stacksRef.current = false; setReadingStacks(false); return; }
+    stacksRef.current = true;
+    setReadingStacks(true);
+    let php = 0;
+    let checked = 0;
+    try {
+      while (stacksRef.current) {
+        const json = await post({ action: "detect_stacks", limit: 25 });
+        checked += Number(json.checked || 0);
+        php += Number(json.php || 0);
+        const remaining = Number(json.remaining || 0);
+        setRunLog((lines) => [
+          `Read ${checked.toLocaleString()} ${checked === 1 ? "website" : "websites"}, ${php.toLocaleString()} built with PHP, ${remaining.toLocaleString()} left to read.`,
+          ...lines,
+        ].slice(0, 40));
+        if (!Number(json.checked || 0) || remaining === 0) break;
+      }
+      await refresh();
+      setNotice({
+        tone: "success",
+        text: `${checked.toLocaleString()} ${checked === 1 ? "website was" : "websites were"} read. ${php.toLocaleString()} ${php === 1 ? "is" : "are"} built with PHP and can be rebuilt on a typed framework.`,
+      });
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "The websites could not be read." });
+    } finally {
+      stacksRef.current = false;
+      setReadingStacks(false);
+    }
+  };
+
   const stopResearch = async () => {
     runningRef.current = false;
     setRunning(false);
@@ -520,6 +628,30 @@ export default function ProspectGenerationPage() {
       });
       await refresh();
     } catch (error) { setNotice({ tone: "error", text: error instanceof Error ? error.message : "Registry import failed." }); }
+    finally { setBusy(""); }
+  };
+
+  /**
+   * The inflow: one press, and the server keeps pulling companies from every
+   * ready directory and register in turn until it is stopped. Nothing here
+   * depends on the page staying open.
+   */
+  const intakeRunning = intake?.status === "running";
+
+  const toggleIntake = async () => {
+    setBusy("intake"); setNotice(null);
+    try {
+      const running = intake?.status === "running";
+      const json = await post({ action: running ? "stop_intake" : "start_intake" });
+      setIntake(json.intake || null);
+      setNotice({
+        tone: "success",
+        text: running
+          ? "The inflow has stopped. Everything already imported stays in the directory."
+          : "Companies are now flowing in from the business directories and registers. This keeps going with the page closed.",
+      });
+      await loadRegistries().catch(() => undefined);
+    } catch (error) { setNotice({ tone: "error", text: error instanceof Error ? error.message : "The inflow could not be changed." }); }
     finally { setBusy(""); }
   };
 
@@ -633,6 +765,36 @@ export default function ProspectGenerationPage() {
     } finally { setBusy(""); }
   };
 
+  /**
+   * A full re-check on one company, run now.
+   *
+   * It used to only put the row back in the queue, which left the company
+   * sitting at "Queued" until somebody happened to start the research run. A
+   * person clicking Re-check wants the answer, so the pass is claimed and run
+   * for this company alone and the row comes back researched.
+   */
+  const recheckCompany = async (company: Company) => {
+    setBusy(company.id);
+    setNotice({ tone: "success", text: `Researching ${company.company_name} again across its website and public sources. This takes a moment.` });
+    try {
+      await post({ action: "requeue", id: company.id });
+      // The stack badge is read from the homepage by our own checker, so it is
+      // refreshed alongside the research rather than left from the last pass.
+      if (company.website) await post({ action: "detect_stack", id: company.id }).catch(() => undefined);
+      const json = await post({ action: "enrich_batch", id: company.id, limit: 1 });
+      const result = json.processed?.find((entry: { id: string }) => entry.id === company.id);
+      if (!result) throw new Error(`${company.company_name} is already being researched by another pass. Its findings will update when that finishes.`);
+      if (result.status !== "enriched") {
+        throw new Error(`${company.company_name} could not be researched this time. Its website or public sources did not answer; the previous findings are unchanged.`);
+      }
+      setNotice({ tone: "success", text: `${company.company_name} was researched again. Its findings and score are up to date.` });
+      await refresh();
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "The re-check could not be completed." });
+      await refresh();
+    } finally { setBusy(""); }
+  };
+
   // Every address the research turned up, decision makers first, then published
   // mailboxes, then anything traced from the domain's DNS records.
   const recipientsFor = (company: Company) => {
@@ -714,13 +876,14 @@ export default function ProspectGenerationPage() {
           </div>
         </div>
         <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#0A4FE8] transition-all" style={{ width: `${Math.max(progress, totals?.total ? 0.4 : 0)}%` }} /></div>
-        <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-7">
           <Stat label="Awaiting research" value={totals?.queued} icon={RefreshCw} onClick={() => applyCardView({ status: "queued" })} />
           <Stat label="Outdated website" value={totals?.issue_outdated_website} icon={Globe} onClick={() => applyCardView({ issues_any: "outdated_website" })} />
           <Stat label="Poor branding" value={totals?.issue_poor_branding} icon={Palette} onClick={() => applyCardView({ issues_any: "poor_branding,inconsistent_communications" })} />
           <Stat label="Non-responsive website" value={totals?.issue_non_responsive} icon={MonitorSmartphone} onClick={() => applyCardView({ issues_any: "non_responsive_website" })} />
           <Stat label="Poor social media designs" value={totals?.issue_poor_social_design} icon={Share2} onClick={() => applyCardView({ issues_any: "poor_social_design" })} />
           <Stat label="Broken website" value={totals?.issue_broken_website} icon={Unplug} onClick={() => applyCardView({ issues_any: "broken_website" })} />
+          <Stat label="PHP-built website" value={totals?.issue_php_website} icon={Code2} onClick={() => applyCardView({ issues_any: "php_website" })} />
         </div>
       </section>
 
@@ -752,40 +915,78 @@ export default function ProspectGenerationPage() {
           <div className="mt-4 inline-flex rounded-xl border border-slate-200 p-1">
             <button type="button" onClick={() => setMode("url")} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${mode === "url" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Link2 className="h-4 w-4" /> Link to a list</button>
             <button type="button" onClick={() => setMode("text")} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${mode === "text" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Building2 className="h-4 w-4" /> Paste company data</button>
+            <button type="button" onClick={() => setMode("website")} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${mode === "website" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Globe className="h-4 w-4" /> Company websites</button>
             <button type="button" onClick={() => setMode("email")} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${mode === "email" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><AtSign className="h-4 w-4" /> From email addresses</button>
             <button type="button" onClick={() => setMode("registry")} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${mode === "registry" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Library className="h-4 w-4" /> Official registers</button>
           </div>
           {mode === "registry" ? <div className="mt-4">
+            {/* One control for the whole panel. Everything below it is a
+                source the inflow reads in turn, and can still be run on its
+                own when a single directory is wanted now. */}
+            <div className={`mb-4 rounded-2xl border p-4 ${intakeRunning ? "border-[#0A4FE8] bg-blue-50" : "border-slate-200 bg-slate-50"}`}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#07133B]">{intakeRunning ? "Companies are flowing in" : "Continuous inflow"}</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-600">
+                    {intakeRunning
+                      ? `${(intake?.createdTotal || 0).toLocaleString()} new companies and ${(intake?.mergedTotal || 0).toLocaleString()} merged duplicates so far. ${intake?.lastNote ? `Reading ${intake.lastNote.toLowerCase()}.` : "Reading the next source."} It keeps going with this page closed.`
+                      : "Read every business directory and register below in turn, a slice at a time, without anyone pressing continue. It runs on the server and stops by itself after twelve hours."}
+                  </p>
+                  {intake?.lastError && <p className="mt-1.5 text-xs font-semibold text-amber-700">Last source reported: {intake.lastError}</p>}
+                </div>
+                <button type="button" onClick={() => void toggleIntake()} disabled={busy === "intake"}
+                  className={`inline-flex min-h-9 shrink-0 items-center gap-2 rounded-xl px-4 text-xs font-semibold text-white disabled:opacity-50 ${intakeRunning ? "bg-slate-700" : "bg-[#0A4FE8]"}`}>
+                  {busy === "intake" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : intakeRunning ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                  {intakeRunning ? "Stop inflow" : "Start inflow"}
+                </button>
+              </div>
+            </div>
             <div className={`mb-4 flex items-start gap-2 rounded-2xl border p-3 text-xs ${browser.connected ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-50 text-slate-600"}`}>
               <Chrome className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{browser.connected ? "Your browser is connected. Registers that block automated clients can be read through it." : browser.hint}</span>
+              <span>{browser.connected ? "Your browser is connected. Sources that block automated clients can be read through it." : browser.hint}</span>
             </div>
-            <ul className="space-y-3">
-              {registries.map((registry) => {
-                const run = registryRuns.find((entry) => entry.registry_key === registry.key);
-                return <li key={registry.key} className="rounded-2xl border border-slate-200 p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[#07133B]">{registry.label}</p>
-                      <p className="mt-1 text-xs leading-5 text-slate-500">{registry.description}</p>
-                      {run && <p className="mt-1.5 text-xs font-semibold text-slate-600">{run.created_count.toLocaleString()} imported so far{run.exhausted ? ", read to the end" : run.cursor ? ", resumes from where it stopped" : ""}</p>}
-                      {!registry.ready && registry.keyEnv && <p className="mt-1.5 text-xs font-semibold text-amber-700">Set {registry.keyEnv} to enable this register.</p>}
-                    </div>
-                    <button type="button" onClick={() => runRegistry(registry)} disabled={busy === registry.key || !registry.ready || (registry.needsBrowser && !browser.connected)} className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 text-xs font-semibold text-white disabled:opacity-50">
-                      {busy === registry.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-                      {run?.exhausted ? "Complete" : run ? "Continue" : "Import"}
-                    </button>
-                  </div>
-                </li>;
-              })}
-            </ul>
-            <p className="mt-3 text-xs text-slate-400">Registers cap how deep one query can reach, so each run reads several slices and remembers where it stopped. Press continue to keep walking the register.</p>
+            {SOURCE_GROUPS.map((group) => {
+              const sources = registries.filter((registry) => registry.kind === group.kind);
+              if (!sources.length) return null;
+              return <div key={group.kind} className="mb-5">
+                <p className="mb-1 text-sm font-semibold text-[#07133B]">{group.title}</p>
+                <p className="mb-3 text-xs text-slate-500">{group.blurb}</p>
+                <ul className="space-y-3">
+                  {sources.map((registry) => {
+                    const run = registryRuns.find((entry) => entry.registry_key === registry.key);
+                    const inInflow = intakeRunning && registry.ready && !registry.needsBrowser && !run?.exhausted;
+                    return <li key={registry.key} className="rounded-2xl border border-slate-200 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#07133B]">{registry.label}</p>
+                          <p className="mt-1 text-xs leading-5 text-slate-500">{registry.description}</p>
+                          {run && <p className="mt-1.5 text-xs font-semibold text-slate-600">{run.created_count.toLocaleString()} imported so far{run.exhausted ? ", read to the end" : run.cursor ? ", resumes from where it stopped" : ""}</p>}
+                          {inInflow && <p className="mt-1.5 text-xs font-semibold text-[#0A4FE8]">{intake?.lastSourceKey === registry.key ? "Being read now" : "In the inflow"}</p>}
+                          {!registry.ready && registry.keyEnv && <p className="mt-1.5 text-xs font-semibold text-amber-700">Set {registry.keyEnv} to enable this source.</p>}
+                        </div>
+                        <button type="button" onClick={() => runRegistry(registry)} disabled={busy === registry.key || !registry.ready || (registry.needsBrowser && !browser.connected)} className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-xl border border-[#0A4FE8] px-4 text-xs font-semibold text-[#0A4FE8] disabled:opacity-50">
+                          {busy === registry.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+                          {run?.exhausted ? "Complete" : run ? "Read more now" : "Read now"}
+                        </button>
+                      </div>
+                    </li>;
+                  })}
+                </ul>
+              </div>;
+            })}
+            <p className="mt-3 text-xs text-slate-400">Every source caps how deep one query can reach, so each pass reads a few slices and remembers where it stopped. The inflow does that for all of them in turn; reading one now jumps a single source ahead.</p>
           </div> : <><div className="mt-4 grid gap-4 sm:grid-cols-2">
             {mode === "url"
               ? <>
                 <label className="sm:col-span-2"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Link to the company list</span><input type="url" required value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="https://directory.example.com/members or https://example.com/sitemap.xml" className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]" /></label>
                 <label><span className="mb-1.5 block text-xs font-semibold text-slate-600">Pages to follow</span><input type="number" min={1} max={40} value={maxPages} onChange={(event) => setMaxPages(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]" /></label>
               </>
+              : mode === "website"
+                ? <label className="sm:col-span-2">
+                  <span className="mb-1.5 block text-xs font-semibold text-slate-600">Website addresses</span>
+                  <textarea required rows={8} value={rawInput} onChange={(event) => setRawInput(event.target.value)} placeholder={"acmefoods.ng\nhttps://brightline.com\n3- thirdcompany.co"} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#0A4FE8]" />
+                  <span className="mt-1.5 block text-xs text-slate-400">One address per line, with or without https. Each site is opened and the company is added under the name its own page uses, not a word taken off the domain. A site that will not open still joins the list, named from its address, and research corrects it.</span>
+                </label>
               : mode === "email"
                 ? <label className="sm:col-span-2">
                   <span className="mb-1.5 block text-xs font-semibold text-slate-600">Email addresses</span>
@@ -809,8 +1010,8 @@ export default function ProspectGenerationPage() {
               <label><span className="mb-1.5 block text-xs font-semibold text-slate-600">Load more button (CSS selector, optional)</span><input value={clickSelector} onChange={(event) => setClickSelector(event.target.value)} placeholder=".load-more" className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#0A4FE8]" /></label>
             </div>}
           </div>}
-          <button disabled={busy === "import"} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white disabled:opacity-60">{busy === "import" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}Add and queue for research</button>
-          <p className="mt-3 text-xs text-slate-400">A page that builds its list in the browser is retried through your browser automatically when one is connected.</p></>}
+          <button disabled={busy === "import" || busy === "researching"} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white disabled:opacity-60">{busy === "import" || busy === "researching" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}{busy === "researching" ? "Researching..." : "Add and research now"}</button>
+          <p className="mt-3 text-xs text-slate-400">Companies added here are researched straight away rather than waiting behind the queue. A page that builds its list in the browser is retried through your browser automatically when one is connected.</p></>}
         </form>
 
         <div className="rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
@@ -828,6 +1029,7 @@ export default function ProspectGenerationPage() {
               ? <button onClick={stopResearch} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700"><Square className="h-4 w-4" /> Stop after this pass</button>
               : <button onClick={runResearch} disabled={!totals?.queued} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white disabled:opacity-60"><Play className="h-4 w-4" /> Research {(totals?.queued || 0).toLocaleString()} queued</button>}
             <button onClick={() => void retryFailed()} disabled={retrying} title="Put failed companies at the front of the queue. Works while research is running." className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8]">{retrying ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Retry failed{totals?.failed ? ` (${totals.failed.toLocaleString()})` : ""}</button>
+            <button onClick={() => void readStacks()} title="Read what each website is built with. Our own checker, so it costs nothing to run." className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8]">{readingStacks ? <Loader2 className="h-4 w-4 animate-spin" /> : <Code2 className="h-4 w-4" />}{readingStacks ? "Stop reading websites" : `Read website stacks${totals?.stack_unread ? ` (${totals.stack_unread.toLocaleString()})` : ""}`}</button>
           </div>
           {running && <p className="mt-3 inline-flex items-center gap-2 text-sm text-[#0A4FE8]"><Loader2 className="h-4 w-4 animate-spin" /> Researching, {(totals?.queued || 0).toLocaleString()} left in the queue</p>}
           {runLog.length > 0 && <ul className="mt-3 max-h-40 space-y-1.5 overflow-y-auto text-xs text-slate-500">{runLog.map((line, index) => <li key={index}>{line}</li>)}</ul>}
@@ -1048,6 +1250,16 @@ export default function ProspectGenerationPage() {
                         {!(company.website_status === "outdated" && (company.issues || []).includes("outdated_website")) && (
                           <span className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${WEBSITE_TONE[company.website_status]}`}>{company.website_status} website</span>
                         )}
+                        {/* What the site runs on. A confirmed PHP reading is
+                            the rebuild pitch in one chip, so it carries the
+                            platform and says when it is only likely. */}
+                        {company.website_stack === "php" && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">
+                            <Code2 className="h-3 w-3" />
+                            {company.website_stack_platform ? `${company.website_stack_platform} on PHP` : "Built with PHP"}
+                            {company.website_stack_confidence === "likely" ? ", likely" : ""}
+                          </span>
+                        )}
                         {company.country_count > 1 && <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-[#0A4FE8]"><MapPin className="h-3 w-3" /> Available in {company.country_count} countries</span>}
                         {company.is_public && <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600"><Landmark className="h-3 w-3" /> {company.stock_exchanges?.length ? `${company.stock_exchanges.join(", ")}${company.ticker ? `: ${company.ticker}` : ""}` : "Publicly traded"}</span>}
                         {company.is_startup && <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600">Startup</span>}
@@ -1082,18 +1294,14 @@ export default function ProspectGenerationPage() {
                         onClick={() => runAudit(company)}
                       />
                       {/* Findings go stale, and a site that refused the first
-                          check often answers a later one. This puts the company
-                          back at the front of the research queue. */}
+                          check often answers a later one. This runs the full
+                          research pass for this company there and then. */}
                       <RowAction
                         label="Re-check"
-                        title={`Research ${company.company_name} again and refresh its findings`}
+                        title={`Research ${company.company_name} again now and refresh its findings`}
                         icon={RefreshCw}
                         busy={busy === company.id}
-                        onClick={() => act(
-                          company.id,
-                          { action: "requeue", id: company.id },
-                          `${company.company_name} is queued for a fresh check. Run the research queue to pick it up.`,
-                        )}
+                        onClick={() => void recheckCompany(company)}
                       />
                       <RowAction
                         label="Proposal"
@@ -1175,7 +1383,13 @@ export default function ProspectGenerationPage() {
           source={proposalSource}
           label={proposalCompany.company_name}
           onClose={() => setProposalCompany(null)}
-          onGenerated={(proposalId) => router.push(`/admin/deals/proposals?proposal=${encodeURIComponent(proposalId)}`)}
+          onGenerated={(proposalId, notice) => {
+            // A site that refused our read is worth knowing about, but the
+            // proposal was still written, so it travels as a note rather than
+            // standing between the person and their proposal.
+            if (notice) setNotice({ tone: "success", text: notice });
+            router.push(`/admin/deals/proposals?proposal=${encodeURIComponent(proposalId)}`);
+          }}
         />
       )}
     </main>

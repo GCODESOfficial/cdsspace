@@ -1,0 +1,48 @@
+import { NextRequest, NextResponse } from "next/server";
+import { contentDisposition } from "@/lib/content-disposition";
+import { companyProfileBytes, sharedCompanyProfile } from "@/lib/deal-company-profile";
+import { rangeResponse } from "@/lib/http-range";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * The company profile behind its share link.
+ *
+ * The token is the permanent address and is checked on every read, so the file
+ * is reachable for exactly as long as sharing is on and never as a storage
+ * URL that would outlive it.
+ */
+export async function GET(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  const profile = await sharedCompanyProfile(token);
+  if (!profile) return NextResponse.json({ error: "Not found." }, { status: 404 });
+
+  const bytes = await companyProfileBytes(profile).catch(() => null);
+  if (!bytes) return NextResponse.json({ error: "The profile could not be read." }, { status: 502 });
+
+  // Served as a range-capable file so a reader can fetch the page it is
+  // showing rather than the whole document before showing anything.
+  const range = rangeResponse({
+    bytes,
+    rangeHeader: req.headers.get("range"),
+    contentType: "application/pdf",
+    disposition: contentDisposition(
+      profile.file_name,
+      req.nextUrl.searchParams.get("download") === "1" ? "attachment" : "inline",
+    ),
+    // Changes whenever the uploaded file changes, so a client cache keyed on
+    // it drops the old pages automatically.
+    etag: `"${profile.storage_path.split("/").pop()}-${bytes.byteLength}"`,
+    cacheControl: "private, max-age=3600",
+  });
+
+  if (req.headers.get("if-none-match") === range.headers.ETag) {
+    return new NextResponse(null, { status: 304, headers: range.headers });
+  }
+
+  return new NextResponse(range.status === 416 ? null : new Uint8Array(range.body), {
+    status: range.status,
+    headers: range.headers,
+  });
+}

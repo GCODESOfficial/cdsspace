@@ -2,6 +2,8 @@ import "server-only";
 
 import { CDS_SENDER, CDS_VOICE, FIRST_EMAIL_PRINCIPLES, MATERIALITY_RULE, cleanCopy } from "@/lib/ai/cds-voice";
 import { outreachGuidanceFor } from "@/lib/prospect-country-norms";
+import { clientSafeClaims } from "@/lib/prospect-claims";
+import { resolveSocialAccount } from "@/lib/prospect-social-accounts";
 import { composeFirstEmail, friendlyCompanyName } from "@/lib/prospect-outreach-writer";
 
 import { promises as dns } from "node:dns";
@@ -182,7 +184,6 @@ function assessWebsite(html: string, research: SiteResearch | null): { status: W
 
   score = Math.max(0, Math.min(100, score));
   const status: WebsiteStatus = score < 45 ? "outdated" : score < 70 ? "dated" : "modern";
-  if (!findings.length) findings.push("No dated markup signals were detected on the homepage; confirm design quality by eye before quoting this.");
   return { status, score, findings, signals };
 }
 
@@ -345,7 +346,9 @@ async function synthesise(input: {
     employee_count: input.facts.employee_count || 0,
     founded_year: input.facts.founded_year || 0,
     countries: [] as string[],
-    pain_points: [...input.websiteFindings, ...input.brandFindings, input.domainNotes, input.mailNotes].filter(Boolean).slice(0, 6),
+    // Domain and mail notes are contact intelligence: true, useful to us, and
+    // not a problem the company has. They stay out of what we put to them.
+    pain_points: clientSafeClaims([...input.websiteFindings, ...input.brandFindings]).slice(0, 6),
     how_we_help: ["Review the brand and digital experience against the findings above, then propose the smallest change that removes the biggest friction."],
     service_fit: [{ service: "UX/UI Design & Website Development", reason: "The public website is the clearest observable gap." }],
     competitors_local: competitorsFromSearch(input.localResults, { companyName: input.companyName, website: input.website }, 6),
@@ -457,6 +460,24 @@ const PROFILE_HOSTS: Array<{ host: string; platform: string }> = [
   { host: "youtube.com", platform: "youtube" },
   { host: "tiktok.com", platform: "tiktok" },
 ];
+
+/**
+ * Keeps only links that are really accounts, as the account's own address.
+ *
+ * One entry per platform, the first that resolves, so a page carrying six
+ * embedded videos does not produce six YouTube "accounts".
+ */
+async function normaliseSocialAccounts(links: Array<{ platform: string; url: string }>) {
+  const kept: Array<{ platform: string; url: string }> = [];
+  for (const link of links.slice(0, 12)) {
+    if (kept.some((entry) => entry.platform === link.platform)) continue;
+    const account = await resolveSocialAccount(link).catch(() => null);
+    if (!account) continue;
+    if (kept.some((entry) => entry.url === account)) continue;
+    kept.push({ platform: link.platform, url: account });
+  }
+  return kept.slice(0, 6);
+}
 
 const EMAIL_IN_TEXT = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
 
@@ -655,6 +676,40 @@ export async function enrichCompany(input: {
     }
   }
 
+  /**
+   * One failed request is not proof a site is down.
+   *
+   * A timeout, a dropped connection or a slow first byte used to be recorded
+   * as "broken website" and put in front of the client as a fault: kuka.com
+   * loads in two seconds and was listed as broken. Before that verdict, both
+   * the bare and the www address are checked, and the read is tried again on
+   * whichever one serves a page. A site that answers there but still cannot be
+   * read is "not assessed", never "broken": only a site that nothing answers
+   * for is called broken.
+   */
+  let unreadable = false;
+  let earlyVariants: DomainVariant[] | null = null;
+  if (website && !reachable && !blocked && domain && !searchResolved) {
+    earlyVariants = await checkDomainVariants(domain).catch(() => [] as DomainVariant[]);
+    const serving = earlyVariants.find((variant) => variant.status !== null && variant.status >= 200 && variant.status < 300);
+    const anyAnswer = earlyVariants.some((variant) => variant.status !== null);
+    for (const retryUrl of Array.from(new Set([serving?.url, website].filter((value): value is string => Boolean(value))))) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      try {
+        research = await researchPublicSite(retryUrl, true);
+        reachable = true;
+        sources.push(...research.sources);
+        html = await fetchPublicPage(retryUrl).then((page) => page.html).catch(() => "");
+        break;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        if (/\b(401|403|405|406|409|418|429|451|503)\b/.test(message)) blocked = true;
+      }
+    }
+    // It answered, so it is up; we just could not read it this time.
+    if (!reachable && (serving || anyAnswer)) unreadable = true;
+  }
+
   const searchName = `"${input.company_name}"`;
   const market = [input.country, input.industry].filter(Boolean).join(" ");
   const siteExclusion = domain ? `-site:${normalizeDomain(domain)}` : "";
@@ -676,20 +731,22 @@ export async function enrichCompany(input: {
         // A site that turned us away is recorded as unknown, not broken. We
         // learned nothing about it, which is different from finding it dead,
         // and only one of those is safe to tell a client.
-        status: (website ? (blocked ? "unknown" : "broken") : "missing") as WebsiteStatus,
-        score: website ? (blocked ? 0 : 15) : 0,
+        status: (website ? (blocked || unreadable ? "unknown" : "broken") : "missing") as WebsiteStatus,
+        score: website ? (blocked || unreadable ? 0 : 15) : 0,
         signals: { ...EMPTY_WEBSITE_SIGNALS },
         findings: [website
           ? (blocked
             ? "The website refused automated checks, which is normal for a protected site. It was not assessed, and nothing here should be read as a fault."
-            : "The website did not return a usable page when checked, so customers may be hitting the same failure.")
+            : unreadable
+              ? "The website answers, but our check could not read it this time. It was not assessed, and nothing here should be read as a fault."
+              : "The website did not return a usable page when checked twice, on both its bare and www address, so customers may be hitting the same failure.")
           : "No public website could be found for this company."],
       };
 
   // The bare host and the www host are checked separately, and the domain's own
   // DNS is read for contact routes, whether or not the site itself loaded.
   const [domainVariants, dnsContacts] = domain
-    ? await Promise.all([checkDomainVariants(domain), traceDomainContacts(domain)])
+    ? await Promise.all([earlyVariants ? Promise.resolve(earlyVariants) : checkDomainVariants(domain), traceDomainContacts(domain)])
     : [[] as DomainVariant[], [] as DnsContact[]];
 
   const activity = assessActivity({ reachable, blocked, html, mentions });
@@ -723,6 +780,13 @@ export async function enrichCompany(input: {
     }
   }
 
+  // A site embeds its own videos and posts, and those links look like social
+  // accounts to a scraper. Each one is turned into the account that published
+  // it where the platform will say so, and dropped where it will not, because
+  // an embedded video recorded as a company's YouTube account is what made the
+  // brand check report a channel with no picture when it plainly has one.
+  socialLinks = await normaliseSocialAccounts(socialLinks);
+
   let contacts: EnrichedContact[] = (research?.people || []).map((person) => {
     const emailMatch = publicEmails.find((entry) => {
       const local = entry.email.split("@")[0].toLowerCase().replace(/[^a-z]/g, "");
@@ -747,6 +811,7 @@ export async function enrichCompany(input: {
     siteHtml: html,
     siteUrl: website || "",
     socials: socialLinks,
+    searchedForAccounts: presenceSearched,
   }).catch(() => [] as BrandFinding[]);
 
   const variantFinding = domainVariantFinding(domainVariants);

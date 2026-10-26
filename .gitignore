@@ -63,3 +63,9 @@ artifacts/
 
 # scripts/dev.mjs route rescan nudge
 src/app/.dev-route-rescan
+
+# Local sweep logs, never committed
+stack-sweep*.log
+
+# Original hero footage (170 MB). The site serves the web encodes in public/videos/hero-*.
+public/hero video/

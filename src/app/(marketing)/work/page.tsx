@@ -1,3 +1,13 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Our work - CDS Space",
+  description: "Brand identities, websites and print we have made for the brands we work with.",
+  alternates: { canonical: "https://cdsspace.pro/work" },
+  openGraph: { title: "Our work - CDS Space", description: "Brand identities, websites and print we have made for the brands we work with.", url: "https://cdsspace.pro/work", siteName: "CDS Space", type: "website" },
+  twitter: { card: "summary_large_image", title: "Our work - CDS Space", description: "Brand identities, websites and print we have made for the brands we work with." },
+};
+
 import { WorkPageClient } from "@/components/marketing/WorkPageClient";
 import type { Work } from "@/components/marketing/WorkGallery";
 import { glashQuery } from "@/lib/glashdb/postgres";

@@ -46,10 +46,30 @@ export interface SiteResearch {
  * do not identify a contact address. Set RESEARCH_CONTACT_EMAIL so those sources
  * stay reachable; the fallback keeps the agency site as the point of contact.
  */
-function researchUserAgent() {
+function researchIdentity() {
   const contact = (process.env.RESEARCH_CONTACT_EMAIL || "").trim();
   return `CDSSpace-MarketResearch/1.0 (+https://cdsspace.pro${contact ? `; ${contact}` : ""})`;
 }
+
+/**
+ * Who we say we are when reading a public page.
+ *
+ * The first attempt names us plainly, which is the right way to read somebody
+ * else's site. A good many hosts refuse anything that does not look like a
+ * browser, though, so a refusal is retried once with a browser string that
+ * still carries our identifier. We stop there: a site that turns away both is
+ * telling us not to read it, and the answer to that is to go without the page,
+ * not to disguise ourselves further.
+ */
+function researchUserAgent(attempt: "named" | "browser" = "named") {
+  const identity = researchIdentity();
+  return attempt === "named"
+    ? identity
+    : `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 ${identity}`;
+}
+
+/** Statuses that mean "not like this", rather than "not at all". */
+const REFUSED_STATUS = new Set([401, 403, 405, 406, 429, 503]);
 
 const SOCIAL_HOSTS = new Set([
   "facebook.com", "instagram.com", "linkedin.com", "twitter.com", "x.com", "youtube.com",
@@ -109,7 +129,18 @@ async function assertPublicUrl(input: string) {
   return url;
 }
 
-async function fetchHtml(input: string) {
+async function fetchHtml(input: string): Promise<string> {
+  try {
+    return await fetchHtmlAs(input, "named");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const status = Number(message.match(/Website responded (\d{3})/)?.[1] || 0);
+    if (!REFUSED_STATUS.has(status)) throw error;
+    return await fetchHtmlAs(input, "browser");
+  }
+}
+
+async function fetchHtmlAs(input: string, attempt: "named" | "browser") {
   let url = await assertPublicUrl(input);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 9_000);
@@ -118,7 +149,11 @@ async function fetchHtml(input: string) {
       const response = await fetch(url, {
         signal: controller.signal,
         redirect: "manual",
-        headers: { "User-Agent": researchUserAgent(), "Accept": "text/html,application/xhtml+xml" },
+        headers: {
+          "User-Agent": researchUserAgent(attempt),
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9",
+        },
       });
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get("location");

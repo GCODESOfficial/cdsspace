@@ -11,6 +11,34 @@ import { Navigation, ExternalLink, X } from "lucide-react";
  * Modular data-driven Footer Section
  * Parent Node ID: 5909:29861
  */
+// Store links for the mobile app. The App Store opens the store itself until
+// the iOS listing is live; swap in the listing URL then.
+const appStores = [
+    {
+        name: "Google Play",
+        caption: "Get it on",
+        href: "https://play.google.com/store/apps/details?id=pro.cdsspace.app&pcampaignid=web_share",
+        icon: (
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6 shrink-0 fill-current">
+                <path d="M3.6 1.8c-.3.3-.5.8-.5 1.4v17.6c0 .6.2 1.1.5 1.4l.1.1 9.9-9.9v-.2L3.7 1.7l-.1.1Z" />
+                <path d="m16.9 15.7-3.3-3.3v-.2l3.3-3.3.1.1 3.9 2.2c1.1.6 1.1 1.7 0 2.3l-3.9 2.2h-.1Z" />
+                <path d="m17 15.6-3.4-3.4-10 10c.4.4 1 .4 1.7.1l11.7-6.7" />
+                <path d="M17 8.8 5.3 2.1c-.7-.4-1.3-.3-1.7.1l10 10L17 8.8Z" />
+            </svg>
+        ),
+    },
+    {
+        name: "App Store",
+        caption: "Download on the",
+        href: "https://apps.apple.com/",
+        icon: (
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6 shrink-0 fill-current">
+                <path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1ZM13.9 5c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3-1.5Z" />
+            </svg>
+        ),
+    },
+];
+
 interface FooterLink {
     label: string;
     href?: string;
@@ -55,6 +83,7 @@ export const Footer = () => {
                 { label: "Brand Marketers", href: "/marketer" },
                 { label: "Rollup Banners", href: "/banners" },
                 { label: "Merch", href: "/merch" },
+                { label: "Developer", href: "/Developer" },
                 { label: "Links", href: "/Links" },
             ]
         },
@@ -217,6 +246,24 @@ export const Footer = () => {
                                         CDS Space is<br />Dun &amp; Bradstreet<br />Registered
                                     </p>
                                 </div>
+                                <div className="flex flex-wrap gap-3">
+                                    {appStores.map((store) => (
+                                        <a
+                                            key={store.name}
+                                            href={store.href}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            aria-label={`Download the CDS Space app on ${store.name}`}
+                                            className="flex h-[52px] items-center gap-2.5 rounded-[8px] border border-white/85 px-3.5 text-white transition-colors hover:bg-white/10"
+                                        >
+                                            {store.icon}
+                                            <span className="flex flex-col leading-none">
+                                                <span className="text-[10px] font-medium text-white/75">{store.caption}</span>
+                                                <span className="mt-1 text-[15px] font-semibold">{store.name}</span>
+                                            </span>
+                                        </a>
+                                    ))}
+                                </div>
                             </div>
 
                             {/* Vertical Divider */}
@@ -279,6 +326,7 @@ export const Footer = () => {
                                 &copy; {year} CDS Space | Branding Agency. All rights reserved
                             </p>
                             <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-8 md:gap-12">
+                                <Link href="/company-profile/1cce9ad78b45410cb58d71337f1fab93b03f17c0ea5244cca2d5d55abced306f" className="text-brand-mute hover:text-white text-[14px] font-medium tracking-[-0.14px] transition-colors">Profile</Link>
                                 <Link href="/privacy" className="text-brand-mute hover:text-white text-[14px] font-medium tracking-[-0.14px] transition-colors">Privacy Policy</Link>
                                 <Link href="/terms" className="text-brand-mute hover:text-white text-[14px] font-medium tracking-[-0.14px] transition-colors">Terms of Service</Link>
                                 <Link href="/legal/aml-ctf-policy" className="text-brand-mute hover:text-white text-[14px] font-medium tracking-[-0.14px] transition-colors">AML/CTF policy</Link>

@@ -1,3 +1,4 @@
+import { contentDisposition } from "@/lib/content-disposition";
 import { NextRequest, NextResponse } from "next/server";
 import { glashMaybeOne } from "@/lib/glashdb/postgres";
 import { buildDealAuditPdf, dealAuditFileName, type DealAuditDocument } from "@/lib/deal-audit-pdf";
@@ -20,7 +21,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
   return new NextResponse(new Uint8Array(pdf), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${dealAuditFileName(audit)}"`,
+      "Content-Disposition": contentDisposition(dealAuditFileName(audit), "attachment"),
       "Cache-Control": "private, no-store",
     },
   });

@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   title: "Invest in CDS Space",
   description: "Learn about the CDS Space vision, growth model and investor interest process.",
   alternates: { canonical: "https://cdsspace.pro/investors" },
+  openGraph: { title: "Own a part of CDS Space", description: "The vision, the growth model, and how to invest early in the home of best brands.", url: "https://cdsspace.pro/investors", siteName: "CDS Space", type: "website" },
+  twitter: { card: "summary_large_image", title: "Own a part of CDS Space", description: "The vision, the growth model, and how to invest early in the home of best brands." },
 };
 
 const pillars = [

@@ -9,13 +9,17 @@ import { dedupeCandidates, harvestFromUrl, parseCompanyInput, type CompanyCandid
 import { mergeCandidates, runRegistryImport } from "@/lib/prospect-import";
 import { reverseEngineerFromEmails } from "@/lib/prospect-email-reverse";
 import { runEnrichmentPass } from "@/lib/prospect-research-pass";
+import { detectWebsiteStack, runStackDetectionPass } from "@/lib/prospect-stack-check";
 import { activeResearchRun, advanceResearchRun, startResearchRun, stopResearchRun } from "@/lib/prospect-research-runner";
 import { DIRECTORY_TARGET, SIZE_BANDS, companyNameKey, normalizeCountry, sizeBandFor } from "@/lib/prospect-directory";
+import { clientSafeClaims } from "@/lib/prospect-claims";
 import { PROSPECT_ISSUES, isProspectIssue } from "@/lib/prospect-issues";
+import { activeIntakeRun, advanceIntakeRun, startIntakeRun, stopIntakeRun } from "@/lib/prospect-intake-runner";
 import { registryCatalogue, registryFor } from "@/lib/prospect-registries";
 import { browserConfigured, browserSetupHint } from "@/lib/prospect-browser";
 import { logActivity } from "@/lib/activity-log";
 import { recordProspectEvent } from "@/lib/deal-pipeline";
+import { companiesFromWebsites } from "@/lib/prospect-websites";
 import { huntCompanyEmails } from "@/lib/prospect-email-hunt";
 import { auditForAiSearch } from "@/lib/prospect-ai-audit";
 import { writeFirstEmail } from "@/lib/prospect-outreach-writer";
@@ -59,6 +63,9 @@ const LIST_COLUMNS = [
   "country_count", "employee_count", "employee_range", "size_band", "founded_year",
   "is_public", "stock_exchanges", "ticker", "is_startup",
   "activity_status", "website_status", "website_score", "issues",
+  // What the site is built with. Two short text values, and the collapsed row
+  // shows them, because "WordPress, confirmed" is the whole rebuild pitch.
+  "website_stack", "website_stack_platform", "website_stack_confidence",
   // Needed even though the collapsed row never prints it: companyForOutput()
   // decides whether the "inconsistent communications" chip is honest by asking
   // whether any brand finding actually differs. Without it every row would
@@ -176,6 +183,10 @@ async function companyFilters(params: URLSearchParams) {
   const addedRecently = boolValue(params.get("added_recently"));
   const hideBroken = boolValue(params.get("hide_broken"));
   const excludeEstonia = boolValue(params.get("exclude_ee"));
+  const stack = list("stack", 120);
+  // Only a reading the server itself backed up. A lone .php link is recorded
+  // as "likely" and stays out of a filter a salesperson acts on.
+  const phpConfirmed = boolValue(params.get("php_confirmed"));
 
   // One checked value stays an equality test so the planner keeps using the
   // same index; several become "any of these".
@@ -190,6 +201,8 @@ async function companyFilters(params: URLSearchParams) {
   oneOf("website_status", websiteStatus);
   oneOf("activity_status", activity);
   oneOf("size_band", sizeBand);
+  oneOf("website_stack", stack);
+  if (phpConfirmed === true) conditions.push("website_stack = 'php' and website_stack_confidence = 'confirmed'");
   if (industry.length === 1) add((index) => `industry ilike $${index}`, `%${industry[0]}%`);
   else if (industry.length > 1) {
     add((index) => `exists (select 1 from unnest($${index}::text[]) as wanted(label) where prospect_companies.industry ilike '%' || wanted.label || '%')`, industry);
@@ -428,6 +441,12 @@ export async function GET(req: NextRequest) {
           where issues && array['poor_social_design']::text[]) issue_poor_social_design,
         (select count(*)::int from public.prospect_companies
           where issues && array['broken_website']::text[]) issue_broken_website,
+        -- Rebuild candidates: a site our own checker read as PHP.
+        (select count(*)::int from public.prospect_companies
+          where website_stack = 'php') issue_php_website,
+        (select count(*)::int from public.prospect_companies
+          where website is not null and coalesce(website_status, 'unknown') <> 'missing'
+            and website_stack_at is null) stack_unread,
         -- How fast the directory is growing. The created_at index keeps these
         -- to a short range read of the newest rows.
         (select count(*)::int from public.prospect_companies
@@ -455,6 +474,8 @@ export async function GET(req: NextRequest) {
           issue_non_responsive: Number(summary?.issue_non_responsive || 0),
           issue_poor_social_design: Number(summary?.issue_poor_social_design || 0),
           issue_broken_website: Number(summary?.issue_broken_website || 0),
+          issue_php_website: Number(summary?.issue_php_website || 0),
+          stack_unread: Number(summary?.stack_unread || 0),
           added_last_day: Number(summary?.added_last_day || 0),
           added_last_week: Number(summary?.added_last_week || 0),
         },
@@ -474,6 +495,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         registries: registryCatalogue(),
         runs,
+        intake: await activeIntakeRun(),
         browser: { connected: browserConfigured(), hint: browserSetupHint() },
       });
     }
@@ -637,7 +659,13 @@ export async function POST(req: NextRequest) {
       const rate = checkIntelligenceRateLimit(`prospect-import:${actor}`, 60, 60 * 60 * 1000);
       if (!rate.allowed) return NextResponse.json({ error: "Import limit reached for this hour. Try again shortly." }, { status: 429 });
 
-      const sourceKind = body.source_kind === "url" ? "url" : body.source_kind === "email" ? "email" : "text";
+      const sourceKind = body.source_kind === "url"
+        ? "url"
+        : body.source_kind === "email"
+          ? "email"
+          : body.source_kind === "website"
+            ? "website"
+            : "text";
       const rawInput = str(body.raw_input, 4_000_000);
       const sourceUrl = str(body.source_url, 1000);
       const country = normalizeCountry(str(body.country, 60));
@@ -648,6 +676,7 @@ export async function POST(req: NextRequest) {
       if (sourceKind === "url" && !sourceUrl) return NextResponse.json({ error: "Paste the link to the company list." }, { status: 400 });
       if (sourceKind === "text" && !rawInput) return NextResponse.json({ error: "Paste the company details to research." }, { status: 400 });
       if (sourceKind === "email" && !rawInput) return NextResponse.json({ error: "Paste the email addresses to work back from." }, { status: 400 });
+      if (sourceKind === "website" && !rawInput) return NextResponse.json({ error: "Paste the website addresses to add." }, { status: 400 });
 
       let candidates: CompanyCandidate[] = [];
       let warnings: string[] = [];
@@ -658,6 +687,16 @@ export async function POST(req: NextRequest) {
         candidates = harvest.candidates;
         warnings = harvest.warnings;
         label = label || harvest.title || harvest.sourceUrl;
+      } else if (sourceKind === "website") {
+        // Each address is opened so the company arrives under the name its own
+        // site uses, rather than a word taken off the domain.
+        const sites = await companiesFromWebsites(rawInput, { country });
+        candidates = parseCompanyInput(sites.text, { country, source_url: sourceUrl || null });
+        if (!sites.urls.length) warnings.push("No website addresses were found in what was pasted.");
+        if (sites.unreadable.length) {
+          warnings.push(`${sites.unreadable.length} ${sites.unreadable.length === 1 ? "site" : "sites"} could not be opened, so ${sites.unreadable.length === 1 ? "its name was" : "their names were"} taken from the address. Research will correct this.`);
+        }
+        label = label || `${sites.urls.length} ${sites.urls.length === 1 ? "website" : "websites"}`;
       } else if (sourceKind === "email") {
         // Each address is worked back to the company that owns its domain.
         const reversed = await reverseEngineerFromEmails({
@@ -735,6 +774,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, run });
     }
 
+    if (action === "start_intake") {
+      // The inflow belongs to the server from here: closing the page no longer
+      // stops it, and companies keep arriving from every ready source in turn.
+      const run = await startIntakeRun({ actorKey: actor, actorName: body.actor_name ? String(body.actor_name) : null });
+      void advanceIntakeRun({ sources: 1 }).catch(() => undefined);
+      return NextResponse.json({ ok: true, intake: run });
+    }
+
+    if (action === "stop_intake") {
+      const stopped = await stopIntakeRun({ reason: "an admin stopped it" });
+      return NextResponse.json({ ok: true, stopped, intake: await activeIntakeRun() });
+    }
+
+    if (action === "intake_status") {
+      return NextResponse.json({ ok: true, intake: await activeIntakeRun() });
+    }
+
     if (action === "stop_research") {
       const stopped = await stopResearchRun({ reason: "an admin stopped it" });
       return NextResponse.json({ ok: true, stopped, run: await activeResearchRun() });
@@ -765,6 +821,42 @@ export async function POST(req: NextRequest) {
       if (!rate.allowed) return NextResponse.json({ error: "Discovery limit reached for this hour. Try again shortly." }, { status: 429 });
       const result = await runDomainDiscoveryPass({ limit: intValue(body.limit, 25, 1, 50), actor });
       return NextResponse.json(result);
+    }
+
+    if (action === "detect_stacks") {
+      // Our own checker, one homepage fetch per company, no model and no paid
+      // service. Run in batches so a click always returns inside the request
+      // timeout and the caller can keep going.
+      const limit = intValue(body.limit, 25, 1, 200);
+      const result = await runStackDetectionPass({ limit, actor });
+      return NextResponse.json(result);
+    }
+
+    if (action === "detect_stack") {
+      const id = uuid(body.id);
+      if (!id) return NextResponse.json({ error: "A company is required." }, { status: 400 });
+      const company = await glashMaybeOne<any>(`select id, company_name, website from public.prospect_companies where id=$1`, [id]);
+      if (!company) return NextResponse.json({ error: "Company not found." }, { status: 404 });
+      if (!company.website) return NextResponse.json({ error: "This company has no website to read." }, { status: 400 });
+
+      const detection = await detectWebsiteStack(company.website);
+      const isPhp = detection.stack === "php";
+      await glashQuery(
+        `update public.prospect_companies
+            set website_stack = $2,
+                website_stack_platform = $3,
+                website_stack_confidence = $4,
+                website_stack_evidence = $5::jsonb,
+                website_stack_at = now(),
+                issues = case when $6::boolean
+                  then (select array_agg(distinct issue) from unnest(issues || array['php_website']) as issue)
+                  else array_remove(issues, 'php_website') end,
+                updated_by = $7,
+                updated_at = now()
+          where id = $1::uuid`,
+        [id, detection.stack, detection.platform, detection.confidence, JSON.stringify(detection.evidence), isPhp, actor],
+      );
+      return NextResponse.json({ detection });
     }
 
     if (action === "requeue") {
@@ -883,8 +975,14 @@ export async function POST(req: NextRequest) {
             brief: company.brief,
             employee_range: company.employee_range,
             is_public: company.is_public,
-            website_findings: Array.isArray(company.website_findings) ? company.website_findings : [],
-            pain_points: Array.isArray(company.pain_points) ? company.pain_points : [],
+            // Only what we observed and can point at. A sentence recording
+            // that our own check could not read something is not a fact about
+            // this company, and a prospect who checks will know it.
+            website_findings: clientSafeClaims(company.website_findings),
+            pain_points: clientSafeClaims(company.pain_points),
+            website_stack: company.website_stack,
+            website_stack_platform: company.website_stack_platform,
+            website_stack_confidence: company.website_stack_confidence,
           },
           findings: audit.findings,
           strengths: audit.strengths,
@@ -1040,7 +1138,8 @@ export async function POST(req: NextRequest) {
         await recordProspectEvent({
           prospectId: company.prospect_id, stage: "contacted", type: "Outreach email sent",
           detail: `${subject} (${sent} of ${recipients.length} delivered)`, source: "prospect-generation", actor,
-          metadata: { recipients, sent, failed: failed.length },
+          // The text is kept so the pipeline can show the conversation later.
+          metadata: { recipients, sent, failed: failed.length, subject, message: message.slice(0, 8000) },
         });
       }
 

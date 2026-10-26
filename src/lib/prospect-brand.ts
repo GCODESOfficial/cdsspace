@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { chatComplete, type ChatContentPart } from "@/lib/ai/openai";
+import { resolveSocialAccount, readYouTubeChannel } from "@/lib/prospect-social-accounts";
 import { visionCallBudget } from "@/lib/prospect-ai-mode";
 import sharp from "sharp";
 
@@ -287,18 +288,32 @@ export async function assessBrandConsistency(input: {
   siteHtml: string;
   siteUrl: string;
   socials: Array<{ platform: string; url: string }>;
+  /** True when an open web search for the company's accounts was actually run. */
+  searchedForAccounts?: boolean;
 }): Promise<BrandFinding[]> {
   const findings: BrandFinding[] = [];
   const siteAssets = input.siteHtml ? await brandAssetsFor(input.siteHtml, input.siteUrl) : [];
   const siteAsset = siteAssets[0] || null;
 
   if (!siteAsset) {
-    findings.push({
-      area: "Website brand image",
-      status: "missing",
-      detail: "The website publishes no logo or social preview image that could be read, so social previews and search results have no brand mark to show.",
-      evidence: input.siteUrl ? [input.siteUrl] : [],
-    });
+    // A site we could not read proves nothing. And even on a page we did
+    // read, "no logo" would be wrong: a logo is often an inline SVG or a CSS
+    // background, neither of which is an image file to find. What can be
+    // stated is the narrow, checkable fact: nothing is published for a link
+    // preview to show.
+    findings.push(input.siteHtml
+      ? {
+        area: "Website brand image",
+        status: "missing",
+        detail: "The homepage publishes no social preview image, so a link to this site shares with no brand mark on it.",
+        evidence: input.siteUrl ? [input.siteUrl] : [],
+      }
+      : {
+        area: "Website brand image",
+        status: "unchecked",
+        detail: "The website could not be read automatically, so its brand imagery was not assessed.",
+        evidence: input.siteUrl ? [input.siteUrl] : [],
+      });
   }
 
   // Comparing logos is the only part of research that pays for vision, and a
@@ -308,32 +323,95 @@ export async function assessBrandConsistency(input: {
   let visionBudget = visionCallBudget();
 
   for (const social of input.socials.slice(0, 6)) {
-    let html = "";
-    try {
-      const response = await fetch(social.url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(12_000) });
-      html = response.ok ? (await response.text()).slice(0, 400_000) : "";
-    } catch {
-      html = "";
-    }
-    if (!html) {
+    // A link to a video or a post belongs to an account but is not one, and
+    // reading it tells us nothing about the account's artwork. YouTube will
+    // name the channel behind one of its videos, so that case is rescued;
+    // anything else is left unchecked rather than judged.
+    const accountUrl = await resolveSocialAccount(social).catch(() => null);
+    if (!accountUrl) {
       findings.push({
         area: `${social.platform} profile`,
         status: "unchecked",
-        detail: `The ${social.platform} profile could not be read automatically, which is normal for that platform. Compare its picture with the website logo by eye.`,
+        detail: `The ${social.platform} link on the website points at a post or an embedded item rather than the account itself, so the account's artwork was not assessed.`,
         evidence: [social.url],
       });
       continue;
     }
 
-    const profileAsset = await brandAssetFor(html, social.url);
-    const handleMatches = new RegExp(input.companyName.split(/\s+/)[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(html.slice(0, 40_000));
+    // YouTube is read properly rather than scraped like a web page: the
+    // official API when a key is configured, the channel page otherwise. Both
+    // give the real avatar and channel art. A channel we could not read is
+    // recorded as unread, never as a channel without a picture.
+    let preloaded: Awaited<ReturnType<typeof fetchAsset>> = null;
+    let channelTitle: string | null = null;
+    if (social.platform === "youtube") {
+      const channel = await readYouTubeChannel(accountUrl).catch(() => null);
+      if (!channel) {
+        findings.push({
+          area: "youtube profile",
+          status: "unchecked",
+          detail: "The YouTube channel could not be read automatically, so its artwork was not assessed.",
+          evidence: [accountUrl],
+        });
+        continue;
+      }
+      channelTitle = channel.title;
+      if (!channel.profileImageUrl) {
+        findings.push({
+          area: "youtube profile",
+          status: "missing",
+          detail: `The YouTube channel${channel.title ? ` (${channel.title})` : ""} was read in full and carries no profile picture.`,
+          evidence: [accountUrl],
+        });
+        continue;
+      }
+      preloaded = await fetchAsset("youtube avatar", channel.profileImageUrl).catch(() => null);
+      if (!preloaded) {
+        findings.push({
+          area: "youtube profile",
+          status: "unchecked",
+          detail: `The YouTube channel${channel.title ? ` (${channel.title})` : ""} has a profile picture, but it could not be downloaded for comparison with the website logo.`,
+          evidence: [accountUrl, channel.profileImageUrl],
+        });
+        continue;
+      }
+    }
 
-    if (!profileAsset) {
+    let html = "";
+    if (!preloaded) {
+      try {
+        const response = await fetch(accountUrl, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(12_000) });
+        html = response.ok ? (await response.text()).slice(0, 400_000) : "";
+      } catch {
+        html = "";
+      }
+    }
+    if (!preloaded && !html) {
       findings.push({
         area: `${social.platform} profile`,
-        status: "missing",
-        detail: `No profile image could be read from the ${social.platform} account.`,
-        evidence: [social.url],
+        status: "unchecked",
+        detail: `The ${social.platform} profile could not be read automatically, which is normal for that platform. Compare its picture with the website logo by eye.`,
+        evidence: [accountUrl],
+      });
+      continue;
+    }
+
+    const profileAsset = preloaded || await brandAssetFor(html, accountUrl);
+    const handleMatches = preloaded
+      ? new RegExp(input.companyName.split(/\s+/)[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(channelTitle || "")
+      : new RegExp(input.companyName.split(/\s+/)[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(html.slice(0, 40_000));
+
+    if (!profileAsset) {
+      // Reaching here means the page answered but served no image we could
+      // read, which on these platforms almost always means a login wall or a
+      // page built by script rather than an account with no picture. Saying
+      // "missing" would put a claim in front of a prospect that they can
+      // disprove by opening their own profile, so it stays unchecked.
+      findings.push({
+        area: `${social.platform} profile`,
+        status: "unchecked",
+        detail: `The ${social.platform} account answered but served no readable profile image, which is usual for that platform's automated access. Compare its picture with the website logo by eye.`,
+        evidence: [accountUrl],
       });
       continue;
     }
@@ -380,7 +458,7 @@ export async function assessBrandConsistency(input: {
           : confirmedVariant
             ? `The ${social.platform} profile and official website use the same core brand identity in different valid executions. ${visualReview?.reason || "The change is a crop, lockup, colourway, or format variant rather than a different logo."}`
             : `The ${social.platform} profile image is a different file or format from the website artwork, but that alone is not a brand inconsistency. Treat it as a valid brand variant unless a visual review confirms a different core mark.`,
-      evidence: [social.url, profileAsset.url, comparable.url],
+      evidence: [accountUrl, profileAsset.url, comparable.url],
     });
 
     if (!handleMatches) {
@@ -388,18 +466,29 @@ export async function assessBrandConsistency(input: {
         area: `${social.platform} naming`,
         status: "unchecked",
         detail: `The ${social.platform} page copy available to the automated check did not expose the company name. Platform login walls and restricted metadata make this inconclusive, so it is not recorded as an inconsistency.`,
-        evidence: [social.url],
+        evidence: [accountUrl],
       });
     }
   }
 
   if (!input.socials.length) {
-    findings.push({
-      area: "Social presence",
-      status: "missing",
-      detail: "No social accounts were found, so there is no brand presence to keep consistent with the website.",
-      evidence: [],
-    });
+    // Not finding an account on a homepage is not the same as a company
+    // having none, and most companies link their accounts from a footer we
+    // may never have reached. Only a completed open-web search is grounds for
+    // saying so to them.
+    findings.push(input.searchedForAccounts
+      ? {
+        area: "Social presence",
+        status: "missing",
+        detail: "No social accounts were found for this company on its website or through an open web search.",
+        evidence: input.siteUrl ? [input.siteUrl] : [],
+      }
+      : {
+        area: "Social presence",
+        status: "unchecked",
+        detail: "No social accounts were linked from the pages that were read, and no wider search was run, so the company's social presence was not assessed.",
+        evidence: input.siteUrl ? [input.siteUrl] : [],
+      });
   }
   return findings;
 }

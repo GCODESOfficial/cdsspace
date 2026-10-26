@@ -50,3 +50,62 @@ export type PipelineProspect = {
   audit_id: string | null;
   events: PipelineEvent[];
 };
+
+/**
+ * Stages grouped into the levels a client moves through, for filtering the
+ * pipeline without reading eleven stage cards.
+ */
+export const PIPELINE_LEVELS = [
+  { key: "cold", label: "Cold leads", hint: "Shortlisted, not contacted", stages: ["shortlisted"] },
+  { key: "engaged", label: "Engaged", hint: "Emailed or sent an audit", stages: ["contacted", "audit_shared"] },
+  { key: "proposal", label: "Proposal stage", hint: "Proposal sent or opened", stages: ["proposal_sent", "proposal_viewed"] },
+  { key: "closing", label: "Closing", hint: "Meeting booked or invoiced", stages: ["meeting_scheduled", "invoice_sent"] },
+  { key: "won", label: "Won", hint: "Paid, running or delivered", stages: ["paid", "project_started", "project_completed"] },
+  { key: "lost", label: "Not going ahead", hint: "Closed out", stages: ["lost"] },
+] as const satisfies ReadonlyArray<{ key: string; label: string; hint: string; stages: readonly PipelineStage[] }>;
+
+export type PipelineLevel = typeof PIPELINE_LEVELS[number]["key"];
+
+export function levelOf(stage: PipelineStage): PipelineLevel {
+  return (PIPELINE_LEVELS.find((level) => (level.stages as readonly string[]).includes(stage))?.key || "cold") as PipelineLevel;
+}
+
+/** What the client panel shows beyond the pipeline row. */
+export type PipelineContactDetail = {
+  /** Where they operate, for the working-hours check. Null when unknown. */
+  clock: import("@/lib/business-hours").CompanyClock | null;
+  emails: Array<{ email: string; label: string }>;
+  phones: Array<{ phone: string; label: string }>;
+  socials: Array<{ platform: string; url: string }>;
+  people: Array<{ name: string; title: string | null; email: string | null; phone: string | null; linkedin: string | null }>;
+  /** Details the team added by hand, which only they can remove. */
+  addedContacts: Array<{ id: string; kind: "email" | "phone" | "social" | "note"; value: string; label: string | null; added_by: string | null }>;
+  location: string | null;
+  industry: string | null;
+  notes: string | null;
+  proposals: Array<{
+    id: string; title: string; stage: string; sent_at: string | null; first_viewed_at: string | null;
+    view_count: number; send_count: number; value: number | null; currency: string | null; created_at: string;
+  }>;
+  conversations: Array<{
+    id: string;
+    kind: "outreach" | "proposal" | "logged";
+    channel: string;
+    direction: "inbound" | "outbound";
+    title: string;
+    body: string;
+    people: string[];
+    actor: string | null;
+    at: string;
+  }>;
+};
+
+/** The ways a conversation can be logged by hand. */
+export const CONVERSATION_CHANNELS = [
+  { key: "call", label: "Call" },
+  { key: "whatsapp", label: "WhatsApp" },
+  { key: "email", label: "Email reply" },
+  { key: "meeting", label: "Meeting" },
+  { key: "linkedin", label: "LinkedIn" },
+  { key: "note", label: "Note" },
+] as const;

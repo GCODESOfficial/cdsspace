@@ -1,4 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  BOOKABLE_HOURS, BOOKING_WINDOW_DAYS, CONSULTATION_MINUTES, TEAM_TIMEZONE, TEAM_TIMEZONE_LABEL,
+  formatInZone, instantFromZonedTime, isUsableTimezone,
+} from "@/lib/consultation-slots";
 import { v4 as uuidv4 } from "uuid";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { assertSafeUpload, UploadSecurityError } from "@/lib/upload-security";
@@ -60,15 +64,26 @@ export async function POST(req: NextRequest) {
     if (topics.length === 0) {
       return NextResponse.json({ error: "Choose at least one thing to discuss" }, { status: 400 });
     }
-    // One meeting day at a time, and weekends run the evening session only.
-    if (preferred_days.length !== 1) {
-      return NextResponse.json({ error: "Choose one preferred meeting day" }, { status: 400 });
+    // The appointment itself. A date, an hour, and the zone the client read
+    // that hour in: the instant means nothing without the third.
+    const bookingDate = String(form.get("booking_date") || "").trim().slice(0, 10);
+    const bookingHour = Number(form.get("booking_hour"));
+    const bookingZone = String(form.get("timezone") || "").trim().slice(0, 64) || "UTC";
+    if (!isUsableTimezone(bookingZone)) {
+      return NextResponse.json({ error: "Choose the timezone you are booking from" }, { status: 400 });
     }
-    if (preferred_times.length === 0) {
-      return NextResponse.json({ error: "Choose at least one preferred meeting time" }, { status: 400 });
+    if (!BOOKABLE_HOURS.includes(bookingHour)) {
+      return NextResponse.json({ error: "Choose a time for the call" }, { status: 400 });
     }
-    if (/^(sat|sun)$/i.test(preferred_days[0]) && preferred_times.some((slot) => !/^evening/i.test(slot))) {
-      return NextResponse.json({ error: "Weekend sessions run in the evening only, 4 - 8pm UTC+1" }, { status: 400 });
+    const scheduledAt = instantFromZonedTime(bookingDate, bookingHour, bookingZone);
+    if (!scheduledAt) {
+      return NextResponse.json({ error: "Choose the date for the call" }, { status: 400 });
+    }
+    if (scheduledAt.getTime() <= Date.now()) {
+      return NextResponse.json({ error: "That time has already passed. Choose a later one." }, { status: 400 });
+    }
+    if (scheduledAt.getTime() > Date.now() + BOOKING_WINDOW_DAYS * 24 * 60 * 60 * 1000) {
+      return NextResponse.json({ error: `Bookings open ${BOOKING_WINDOW_DAYS} days ahead. Choose a nearer date.` }, { status: 400 });
     }
 
     const sb = getSupabaseAdmin();
@@ -118,9 +133,24 @@ export async function POST(req: NextRequest) {
     const { data: consultation, error } = await (sb as any).from("consultation_requests").insert({
       full_name, email, company, message, how_heard, file_urls,
       whatsapp, location, topics, preferred_days, preferred_times,
+      scheduled_at: scheduledAt.toISOString(),
+      duration_minutes: CONSULTATION_MINUTES,
+      timezone: bookingZone,
+      status: "scheduled",
       proposal_id: proposal?.id ?? null,
     }).select("id, created_at").single();
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) {
+      // The database refuses a second booking that overlaps one already made,
+      // which is the one error here a client can actually act on.
+      const clash = /consultation_requests_no_overlap|exclusion constraint/i.test(error.message || "");
+      if (clash) {
+        return NextResponse.json({
+          error: "Another client has already booked that time. Please choose another slot.",
+          slotTaken: true,
+        }, { status: 409 });
+      }
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
 
     // Put the booking on the proposal's funnel timeline. Decorative for the
     // client, so a failure here must never fail the booking itself.
@@ -148,6 +178,9 @@ export async function POST(req: NextRequest) {
         Email: email,
         Company: company,
         Topics: topics.join(", "),
+        // Our clock first, since that is the one the team works to.
+        When: `${formatInZone(scheduledAt, TEAM_TIMEZONE)} ${TEAM_TIMEZONE_LABEL}`,
+        "Client's time": `${formatInZone(scheduledAt, bookingZone)} (${bookingZone})`,
         Proposal: proposal ? (proposal.title || proposal.brand_name) : null,
         Reference: consultation?.id,
       },
@@ -164,8 +197,8 @@ export async function POST(req: NextRequest) {
         ["Company", company],
         ["Location", location],
         ["To discuss", topics.join(", ")],
-        ["Preferred days", preferred_days.join(", ")],
-        ["Preferred times", preferred_times.join(", ")],
+        ["When, our time", `${formatInZone(scheduledAt, TEAM_TIMEZONE)} ${TEAM_TIMEZONE_LABEL}`],
+        ["When, their time", `${formatInZone(scheduledAt, bookingZone)} (${bookingZone})`],
         ["How they heard", how_heard],
         ["Against proposal", proposal ? (proposal.title || proposal.brand_name) : null],
         ["Reference", consultation?.id],

@@ -108,6 +108,8 @@ function canUseAi() {
 export async function buildDealProposalContent(input: {
   brandName: string;
   focusArea: string;
+  /** What our team wants to recommend, written by the person raising this proposal. */
+  recommendations?: string;
   targetUrl: string;
   socialUrl: string;
   research: SiteResearch | null;
@@ -138,13 +140,36 @@ export async function buildDealProposalContent(input: {
     "Use only the supplied public evidence. Never invent market size, growth rates, customers, results, awards, budgets, or relationships.",
     "Expected impact must be framed as a reasonable outcome, not a guarantee. State uncertainty where evidence is incomplete.",
     "Write a detailed but editable professional proposal with clear commercial reasoning and no hype.",
+    input.recommendations?.trim()
+      ? [
+          "our_recommendations carries what the CDS Space team wants to recommend to this client, written by the person raising the proposal. They have usually spoken to the client; treat it as evidence of equal standing with the research, not as a suggestion to consider.",
+          "Every recommendation must be argued somewhere in the proposal: in the approach, in the deliverables, or in the opportunity it opens.",
+          "Where a recommendation says the same thing as something the research found, merge the two into one item that makes the point once, in the clearest language of the two. Never state the same recommendation twice in different words.",
+          "Where a recommendation goes beyond the research, include it as ours and keep it modest: describe what it is and what it achieves, and never invent a result, a figure or a timeline for it.",
+          "Where a recommendation contradicts the evidence, follow the evidence and leave the recommendation out rather than arguing both.",
+        ].join(" ")
+      : "",
+
     "The focus_area is the primary source of truth for what the engagement actually is. Describe that project, its audience, deliverables, adoption, and business purpose.",
     "Do not default to a website overhaul, redesign, SEO, navigation, site performance, or digital transformation unless the focus_area or evidence makes that work central to the requested engagement.",
     "Prefer precise project language such as programme, campaign, identity system, product, communications initiative, operational system, or research engagement when that is what the evidence supports.",
-  ].join("\n");
+    // When research confirmed the site runs on PHP, the rebuild is a real,
+    // separately priced piece of work. It is the one item a client can verify
+    // for themselves, so it has to appear as its own deliverable rather than
+    // being folded into a general redesign.
+    /\bPHP\b/.test(input.focusArea)
+      ? [
+          "The focus_area records that the client's website runs on PHP. Carry that through: say so in current_state, and give it its own deliverable covering the immediate update and, as an option rather than a requirement, a rebuild on NestJS, a modern strongly typed server framework.",
+          "Be careful with the tone. PHP is a capable, widely used language and the client chose it or paid someone who did, so never call it insecure, outdated or a mistake, and never criticise whoever built or maintains the site. The recent advisory affected every version of PHP including current ones, so there is nothing for the client to feel caught out by.",
+          "Put the free, immediate recommendation first: apply the published fix. Present the rebuild second, as a way to carry less of this upkeep, not as the remedy for a danger they are in.",
+          "Say that the existing design, content and web addresses carry over, because this is the engine underneath rather than the brand on top.",
+        ].join(" ")
+      : "",
+  ].filter(Boolean).join("\n");
   const evidence = {
     brand_name: input.brandName,
     focus_area: input.focusArea,
+    our_recommendations: input.recommendations?.trim() || undefined,
     target_url: input.targetUrl,
     social_url: input.socialUrl,
     website: input.research ? {
@@ -524,6 +549,8 @@ function withScreenshots(text: string, visuals: SiteVisuals | null) {
 export async function buildProposalDeck(input: {
   brandName: string;
   focusArea: string;
+  /** What our team wants to recommend, written by the person raising this proposal. */
+  recommendations?: string;
   targetUrl: string;
   socialUrl: string;
   title: string;
@@ -537,13 +564,15 @@ export async function buildProposalDeck(input: {
     "You are the senior proposal strategist for CDS Space Branding Agency.",
     PROPOSAL_VOICE,
     "Write the client-specific narrative for a nine-slide landscape proposal deck.",
-    "Return strict JSON with these keys only, in this order: client_essence, cover, who_we_are, big_picture, rewind, opportunities, payoff, kickoff, cta.",
+    "Return strict JSON with these keys only, in this order: client_essence, cover, who_we_are, big_picture, rewind, opportunities, process, payoff, kickoff, cta.",
     "client_essence comes first: two or three sentences on what this client stands for, who it serves, and what this engagement must protect or advance. Every other section must follow from it. It is never shown to the client.",
     "cover: {title, subtitle, prepared_for}. subtitle is a single line of positioning for this client.",
     "who_we_are: {heading, body[]} - two short paragraphs. Keep CDS Space's identity as a full-service branding agency, but tilt the second paragraph toward the solution this client wants.",
     "big_picture: {heading, intro, outcomes[{title, detail}]} - the client's desired outcome, three outcomes.",
     "rewind: {heading, intro, problems[]} - the problem, stated plainly, three to five points, no blame.",
     "opportunities: {heading, intro, items[{title, detail, value}]} - money and ground currently being left on the table. If the evidence shows no obvious gap, articulate an opportunity the client could create. value is a short qualitative outcome label, never an invented figure.",
+    "process: {problems[], payoff[]} - the two client columns of the process table. problems: four to seven labels naming what is actually wrong for THIS company, drawn from the evidence. payoff: six to eight labels naming what THIS company gains. Each label is two to five words, title case off, no full stop.",
+    "The process columns must read as this company's situation and no one else's. Name their sector, their market, their channel or their operation where the evidence supports it. Never write generic agency lines such as 'inconsistent brand experience', 'fragmented systems', 'stronger brand recognition' or 'greater customer trust', which could sit in any proposal ever written.",
     "payoff: {heading, intro, items[]} - what the client gets for the investment, up to eight short items.",
     "kickoff: {heading, intro, steps[{title, detail}]} - exactly five steps, concluded in one to two meetings.",
     "cta: {heading, body} - invite them to schedule a meeting.",
@@ -554,11 +583,21 @@ export async function buildProposalDeck(input: {
     "When public website evidence is only background about the company, use it to understand the organisation; do not turn website observations into the proposal scope.",
     "Use only the supplied public evidence. Never invent market size, growth rates, revenue, customers, results, awards, or relationships. Never state a currency figure.",
     "Frame outcomes as reasonable expectations, not guarantees. No hype, no em dashes.",
-  ].join("\n");
+    input.recommendations?.trim()
+      ? [
+          "our_recommendations carries what the CDS Space team wants to recommend to this client, written by the person raising the proposal. They have usually spoken to the client; treat it as evidence of equal standing with the research, not as a suggestion to consider.",
+          "Every recommendation must be argued somewhere in the proposal: in the approach, in the deliverables, or in the opportunity it opens.",
+          "Where a recommendation says the same thing as something the research found, merge the two into one item that makes the point once, in the clearest language of the two. Never state the same recommendation twice in different words.",
+          "Where a recommendation goes beyond the research, include it as ours and keep it modest: describe what it is and what it achieves, and never invent a result, a figure or a timeline for it.",
+          "Where a recommendation contradicts the evidence, follow the evidence and leave the recommendation out rather than arguing both.",
+        ].join(" ")
+      : "",
+  ].filter(Boolean).join("\n");
 
   const evidence = {
     brand_name: input.brandName,
     focus_area: input.focusArea,
+    our_recommendations: input.recommendations?.trim() || undefined,
     target_url: input.targetUrl,
     social_url: input.socialUrl,
     website: input.research ? {
@@ -646,6 +685,8 @@ export function proposalRewriteSpec(path: string): ProposalRewriteSpec | null {
 export async function rewriteProposalField(input: {
   brandName: string;
   focusArea: string;
+  /** What our team recommended when this proposal was raised; a rewrite must not lose it. */
+  recommendations?: string;
   title: string;
   fieldPath: string;
   currentValue: string;
@@ -673,11 +714,15 @@ export async function rewriteProposalField(input: {
     "Do not call the work an overhaul unless the brief explicitly calls for an overhaul. Use the accurate project noun supported by the context.",
     "Do not invent facts, figures, deliverables, timelines, relationships, or guaranteed outcomes. Do not use hype or em dashes.",
     "Change this field only. Do not return commentary, alternatives, markdown, or any other proposal field.",
-  ].join("\n");
+    input.recommendations?.trim()
+      ? "our_recommendations is what our team put to this client when the proposal was raised. If this field already carries one of them, keep it: a rewrite may sharpen how it is said but may not drop it or contradict it."
+      : "",
+  ].filter(Boolean).join("\n");
   const context = {
     brand_name: input.brandName,
     proposal_title: input.title,
     project_focus: input.focusArea,
+    our_recommendations: input.recommendations?.trim() || undefined,
     field_path: input.fieldPath,
     current_value: input.currentValue,
     proposal_context: input.deck,
@@ -702,25 +747,50 @@ export async function rewriteProposalField(input: {
 /**
  * Writes the opening line for the proposal email, drawn from the deck the
  * client is about to read so the note and the proposal say the same thing.
- * Falls back to the big picture intro, which is what the sender already
- * gets when the field is left empty.
+ * It leads with reverse psychology (a polite takeaway: "this may not be for
+ * you") because a senior reader who is told they can ignore something is the
+ * one most likely to read on. Every claim still comes from the deck.
  */
-export async function buildProposalEmailOpening(input: {
+/**
+ * The opening lines and the subject, written together.
+ *
+ * They are one piece of work: a subject that promises something the first
+ * sentence does not deliver reads as bait, and an inbox learns that fast. One
+ * call writes both so they carry the same idea.
+ */
+export async function buildProposalEmail(input: {
   brandName: string;
   focusArea: string;
   deck: ProposalDeck;
-}): Promise<string> {
-  const fallback = input.deck.big_picture.intro;
+}): Promise<{ message: string; subject: string }> {
+  const fallback = {
+    message: reverseOpeningFallback(input.brandName, input.focusArea),
+    subject: subjectFallback(input.brandName),
+  };
   if (!canUseAi()) return fallback;
 
   const system = [
-    "You write the opening line of an email that delivers a branding proposal to a prospective client.",
+    "You write the opening lines of an email that delivers a branding proposal to a prospective client.",
+    "The reader may be a founder, CEO, director or board member who ignores almost every pitch. Your only job is to make them want to keep reading.",
     PROPOSAL_VOICE,
     "Return strict JSON: {\"message\": string}.",
-    "Two to three sentences, at most 60 words. Warm, direct, and specific to this client.",
-    "Ground every claim in the supplied deck. Never invent figures, results, timelines, or relationships.",
-    "Do not greet the reader, do not sign off, and do not repeat the proposal title - the email template already carries those.",
-    "Name the outcome the client cares about and point at the proposal. No hype, no em dashes.",
+    "Use reverse psychology. Open with a calm takeaway that gives the reader permission to say no, for example suggesting this may not be a priority for them, that most companies in their position leave it alone, or that it is fine to set this email aside.",
+    "Then turn it: name one specific, concrete thing from the deck (an observation, gap or opportunity about their brand) that makes ignoring it costly, and leave a curiosity gap that only the proposal closes.",
+    "The first sentence is the takeaway and must be short, under 14 words, so it reads as a pattern interrupt in an inbox preview.",
+    "Two to three sentences, at most 50 words in all. Confident and respectful, never needy, never flattering, never insulting, never pushy.",
+    "Refer to the proposal as the proposal below, never as attached.",
+    "Ground every claim in the supplied deck. Never invent figures, results, timelines, competitors or relationships.",
+    "Do not greet the reader, do not sign off, do not ask for a call, and do not repeat the proposal title. The email template already carries those.",
+    "No hype words, no exclamation marks, no em dashes, no questions that can be answered with no.",
+    "Vary the wording every time; do not reuse a stock opening.",
+    // The subject is the only part most recipients ever read.
+    "Also return a subject line. It decides whether any of this is read at all.",
+    "The subject names something specific about THIS company that the reader did not expect anyone outside the business to have noticed. Concrete over clever: a detail from the deck, the thing it costs them, or the opening it creates.",
+    "Between four and nine words. No colons stacked with a label, no company name alone, no title case, no exclamation marks, no emoji, no all caps, no question that can be answered with no.",
+    "Never write a subject that could sit on any other company's email: not \"Proposal for X\", not \"A few observations\", not \"Partnership opportunity\", not \"Unlock your potential\", not \"Quick question\".",
+    "It must be true to the proposal. A subject the first sentence does not make good on is bait, and the reader will remember.",
+    "Write it as a person who has looked at their business would say it out loud, and make it the kind of line a founder would want said about their brand.",
+    'Return strict JSON: {"message": string, "subject": string}.',
   ].join("\n");
 
   const evidence = {
@@ -737,11 +807,55 @@ export async function buildProposalEmailOpening(input: {
   try {
     const { text } = await chatComplete(
       [{ role: "system", content: system }, { role: "user", content: JSON.stringify(evidence).slice(0, 12_000) }],
-      { response_format: { type: "json_object" }, model: WRITING_MODEL, temperature: 0.4, max_tokens: 400 },
+      { response_format: { type: "json_object" }, model: WRITING_MODEL, temperature: 0.8, max_tokens: 400 },
     );
-    const message = cleanCopy(String(objectFrom(text).message || "")).trim();
-    return message.slice(0, 1200) || fallback;
+    const parsed = objectFrom(text);
+    const message = cleanCopy(String(parsed.message || "")).trim();
+    const subject = cleanCopy(String(parsed.subject || ""))
+      .replace(/^["'\u201c\u2018]+|["'\u201d\u2019]+$/g, "")
+      .replace(/\s+/g, " ")
+      .replace(/[.!]+$/, "")
+      .trim();
+    // A subject that came back as a label, or as the stock phrasing the brief
+    // bans, is worth less than the fallback.
+    // Sentence case, not the all-lowercase the model drifts to: the line has
+    // to read as written by a person at work, not as a chat message.
+    const cased = subject ? subject.charAt(0).toUpperCase() + subject.slice(1) : subject;
+    const usableSubject = cased.length >= 12 && cased.split(" ").length <= 12 && !/^proposal\b|^a proposal\b/i.test(cased)
+      ? cased.slice(0, 120)
+      : fallback.subject;
+    return {
+      message: message.slice(0, 1200) || fallback.message,
+      subject: usableSubject,
+    };
   } catch {
     return fallback;
   }
+}
+
+/** Kept for callers that only need the opening. */
+export async function buildProposalEmailOpening(input: {
+  brandName: string;
+  focusArea: string;
+  deck: ProposalDeck;
+}): Promise<string> {
+  return (await buildProposalEmail(input)).message;
+}
+
+/**
+ * The subject when AI is unavailable.
+ *
+ * Still about them rather than about us, because "A proposal for X" tells the
+ * reader only that someone wants something.
+ */
+function subjectFallback(brandName: string) {
+  const brand = String(brandName || "").trim() || "your brand";
+  return `What we noticed about ${brand}`;
+}
+
+/** The opening used when AI is unavailable, in the same reverse-psychology shape. */
+function reverseOpeningFallback(brandName: string, focusArea: string): string {
+  const brand = String(brandName || "").trim() || "your company";
+  const area = String(focusArea || "").trim().toLowerCase();
+  return `This may not be a priority for ${brand} right now, and if so, feel free to set it aside. We looked closely${area ? ` at your ${area}` : ""} and found a few things most teams only notice once a competitor does. The details are in the proposal below.`;
 }

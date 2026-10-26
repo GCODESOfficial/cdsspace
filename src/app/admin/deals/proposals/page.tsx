@@ -4,11 +4,15 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ChevronRight, Download, ExternalLink, Eye, FileImage, FileText, Loader2, Mail, PenLine, Plus, Send, Trash2, Users, X,
+  ArrowDown, ArrowUp, CalendarClock, ChevronRight, ChevronsUpDown, Download, ExternalLink, Eye, FileImage, FileText, Loader2, Mail,
+  Paperclip, PenLine, Plus, RotateCw, Search, Send, Trash2, Upload, Users, X,
 } from "lucide-react";
 import ProposalDeckView, { ProposalEditProvider } from "@/components/proposal/ProposalDeck";
 import { useSelectedLanguage } from "@/lib/use-selected-language";
 import { appConfirm } from "@/lib/app-notify";
+import { BusinessHoursBadge, outsideHours } from "@/components/deals/BusinessHoursBadge";
+import { ProposalVisitsPanel } from "@/components/deals/ProposalVisitsPanel";
+import { clockStatus, waitLabel, type CompanyClock } from "@/lib/business-hours";
 import {
   insertDeckItem, normalizeDeck, PROPOSAL_STAGES, removeDeckItem, setDeckValue, type ProposalDeck, type ProposalStage,
 } from "@/lib/proposal-deck";
@@ -16,11 +20,15 @@ import {
 type Proposal = {
   id: string; public_token: string; brand_name: string; title: string; focus_area: string;
   recipient_email: string | null; status: string; stage: ProposalStage | "archived";
+  /** The subject last sent, or the one written when the proposal was raised. */
+  email_subject?: string | null;
   deck: ProposalDeck; content: any; sources: Array<{ title?: string; url: string; kind?: string }>;
   cover_preview_url?: string | null; deal_value: string | null; expected_close_on: string | null;
   client_note: string | null; view_count: number; send_count: number; last_viewed_at: string | null;
   last_sent_at: string | null; created_at: string; updated_at: string;
 };
+/** A proposal waiting to be emailed at a chosen moment. */
+type ScheduledSend = { id: string; proposal_id: string; send_at: string; reason: string | null; status: string; recipients: string[] };
 type ProposalEvent = { id: string; proposal_id: string; event_type: string; actor: string | null; detail: string | null; created_at: string };
 type Editor = {
   title: string; recipient_email: string; focus_area: string; deal_value: string;
@@ -60,12 +68,18 @@ function when(value: string | null) {
   return value ? new Date(value).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 }
 
+/** Columns the proposal table can be ordered by. */
+type SortColumn = "brand" | "title" | "stage" | "recipient" | "value" | "engagement" | "activity";
+
 export default function DealProposalsPage() {
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [prospects, setProspects] = useState<ChecklistProspect[]>([]);
   const [events, setEvents] = useState<ProposalEvent[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [stageFilter, setStageFilter] = useState<"all" | ProposalStage>("all");
+  const [search, setSearch] = useState("");
+  // Newest activity first is what a list of live proposals is usually read for.
+  const [sort, setSort] = useState<{ column: SortColumn; direction: "asc" | "desc" }>({ column: "activity", direction: "desc" });
   const [tab, setTab] = useState<"edit" | "preview" | "activity">("edit");
   // A proposal is shown and downloaded in the language the reader chose. The
   // stored proposal stays in English, so editing always edits the source.
@@ -76,9 +90,60 @@ export default function DealProposalsPage() {
   const [cover, setCover] = useState<File | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [sendMessage, setSendMessage] = useState("");
+  const [sendSubject, setSendSubject] = useState("");
   // Optional for the proposal email: who it greets, and a picture above it.
   const [sendRecipientName, setSendRecipientName] = useState("");
   const [emailCover, setEmailCover] = useState<{ path: string; previewUrl: string } | null>(null);
+  // The company profile: one PDF, uploaded once, attached when ticked.
+  const [companyProfile, setCompanyProfile] = useState<{ file_name: string; size_bytes: number; uploaded_at: string; uploaded_by: string | null } | null>(null);
+  const [profileBusy, setProfileBusy] = useState<"" | "upload" | "remove">("");
+  const [attachProfile, setAttachProfile] = useState(false);
+  // The send window: To (every address on file, editable), CC and BCC.
+  const [sendOpen, setSendOpen] = useState(false);
+  const [sendTo, setSendTo] = useState<string[]>([]);
+  const [sendCc, setSendCc] = useState<string[]>([]);
+  const [sendBcc, setSendBcc] = useState<string[]>([]);
+  const [knownRecipients, setKnownRecipients] = useState<Array<{ email: string; label: string }>>([]);
+  // Where the company is, so the window can show whether it is their working day.
+  const [recipientClock, setRecipientClock] = useState<CompanyClock | null>(null);
+  /** Proposals already waiting to go out at a chosen moment. */
+  const [scheduled, setScheduled] = useState<ScheduledSend[]>([]);
+  const [clockLoaded, setClockLoaded] = useState(false);
+  const [loadingRecipients, setLoadingRecipients] = useState(false);
+  const profileInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    void fetch("/api/admin/deals/company-profile", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((payload) => { if (payload?.ok) setCompanyProfile(payload.profile || null); })
+      .catch(() => undefined);
+  }, []);
+  const uploadCompanyProfile = async (file: File) => {
+    if (!/\.pdf$/i.test(file.name)) { setNotice({ tone: "error", text: "The company profile must be a PDF." }); return; }
+    setProfileBusy("upload"); setNotice(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/admin/deals/company-profile", { method: "POST", body: form });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.error || (response.status === 413 ? "That PDF is too large." : "The company profile could not be uploaded."));
+      setCompanyProfile(payload.profile || null);
+      setNotice({ tone: "success", text: `Company profile ${companyProfile ? "replaced" : "uploaded"}. Tick it when sending a proposal to attach it.` });
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "The company profile could not be uploaded." });
+    } finally { setProfileBusy(""); }
+  };
+  const removeCompanyProfile = async () => {
+    if (!(await appConfirm({ title: "Remove the company profile?", message: "Proposals can no longer attach it until a new one is uploaded.", confirmLabel: "Remove" }))) return;
+    setProfileBusy("remove");
+    try {
+      const response = await fetch("/api/admin/deals/company-profile", { method: "DELETE" });
+      if (!response.ok) throw new Error("The company profile could not be removed.");
+      setCompanyProfile(null);
+      setAttachProfile(false);
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "The company profile could not be removed." });
+    } finally { setProfileBusy(""); }
+  };
   const [uploadingEmailCover, setUploadingEmailCover] = useState(false);
   const emailCoverInput = useRef<HTMLInputElement | null>(null);
   const [note, setNote] = useState("");
@@ -95,10 +160,48 @@ export default function DealProposalsPage() {
   const chatContextApplied = useRef(false);
 
   const selected = useMemo(() => proposals.find((item) => item.id === selectedId) || null, [proposals, selectedId]);
-  const visible = useMemo(
-    () => proposals.filter((item) => (stageFilter === "all" ? item.stage !== "archived" : item.stage === stageFilter)),
-    [proposals, stageFilter],
-  );
+  const visible = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    const rows = proposals.filter((item) => {
+      if (stageFilter === "all" ? item.stage === "archived" : item.stage !== stageFilter) return false;
+      if (!term) return true;
+      // Searched across what is actually on screen, so a result always explains
+      // itself: the brand, the proposal, who it went to and the stage.
+      return [item.brand_name, item.title, item.recipient_email, item.stage]
+        .some((field) => String(field || "").toLowerCase().includes(term));
+    });
+
+    const direction = sort.direction === "asc" ? 1 : -1;
+    const text = (value: unknown) => String(value || "").trim().toLowerCase();
+    const activityOf = (item: Proposal) => item.last_viewed_at || item.last_sent_at || item.updated_at || "";
+
+    return [...rows].sort((a, b) => {
+      switch (sort.column) {
+        case "brand": return direction * text(a.brand_name).localeCompare(text(b.brand_name));
+        case "title": return direction * text(a.title).localeCompare(text(b.title));
+        case "stage": return direction * text(a.stage).localeCompare(text(b.stage));
+        // An unset recipient sorts to the end either way, because it is an
+        // absence rather than a name that happens to begin with a space.
+        case "recipient": {
+          const left = text(a.recipient_email);
+          const right = text(b.recipient_email);
+          if (!left !== !right) return left ? -1 : 1;
+          return direction * left.localeCompare(right);
+        }
+        case "value": return direction * (Number(a.deal_value || 0) - Number(b.deal_value || 0));
+        case "engagement": return direction * ((Number(a.send_count || 0) + Number(a.view_count || 0)) - (Number(b.send_count || 0) + Number(b.view_count || 0)));
+        default: return direction * activityOf(a).localeCompare(activityOf(b));
+      }
+    });
+  }, [proposals, stageFilter, search, sort]);
+
+  const toggleSort = (column: SortColumn) => {
+    setSort((current) => current.column === column
+      ? { column, direction: current.direction === "asc" ? "desc" : "asc" }
+      // A fresh column starts descending for the numeric and date ones, where
+      // the biggest or newest is what anyone looks for first.
+      : { column, direction: ["value", "engagement", "activity"].includes(column) ? "desc" : "asc" });
+  };
   const funnel = useMemo(() => {
     const counts: Record<string, { total: number; value: number }> = {};
     OPEN_STAGES.forEach((stage) => { counts[stage] = { total: 0, value: 0 }; });
@@ -120,6 +223,7 @@ export default function DealProposalsPage() {
     setProposals(json.proposals || []);
     setProspects(json.prospects || []);
     setEvents(json.events || []);
+    setScheduled(json.scheduled || []);
     // ?proposal=<id> lets other surfaces (a kickoff booking on the consultation
     // list, for one) link straight to the proposal they are talking about.
     const requested = new URLSearchParams(window.location.search).get("proposal") || "";
@@ -355,15 +459,146 @@ export default function DealProposalsPage() {
     } finally { setBusy(""); }
   };
 
+  /** Opens the send window with every address on file for this company in To. */
+  const openSend = async () => {
+    if (!selected || !editor) return;
+    setSendOpen(true);
+    setSendCc([]); setSendBcc([]);
+    setRecipientClock(null); setClockLoaded(false);
+    const fallback = String(editor.recipient_email || "").split(/[\s,;]+/).map((entry) => entry.trim().toLowerCase()).filter(Boolean);
+    setSendTo(fallback);
+    // The opening line and the subject are always drafted for the sender; both
+    // stay editable. A subject already saved on the proposal is kept.
+    setSendSubject(String(selected.email_subject || "").trim());
+    if (!sendMessage.trim()) void draftSendMessage();
+    setLoadingRecipients(true);
+    try {
+      const response = await fetch("/api/admin/deals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "proposal_recipients", id: selected.id }) });
+      const json = await response.json().catch(() => ({}));
+      const found: Array<{ email: string; label: string }> = Array.isArray(json.recipients) ? json.recipients : [];
+      setKnownRecipients(found);
+      setRecipientClock(json.clock || null);
+      setClockLoaded(true);
+      if (found.length) setSendTo(Array.from(new Set([...fallback, ...found.map((entry) => entry.email)])));
+    } catch { /* the window still works with what was typed */ } finally { setLoadingRecipients(false); }
+  };
+
+  /** Sends the last proposal email again: same people, words and attachments. */
+  const resendProposal = async () => {
+    if (!selected) return;
+    const last = (selected as Proposal & { last_send?: { to?: string[]; cc?: string[]; bcc?: string[] } | null }).last_send;
+    const to = last?.to?.length ? last.to : String(selected.recipient_email || "").split(/[\s,;]+/).filter(Boolean);
+    const copies = [last?.cc?.length ? `CC ${last.cc.join(", ")}` : "", last?.bcc?.length ? `BCC ${last.bcc.length}` : ""].filter(Boolean).join(" · ");
+    let timing = "";
+    try {
+      const response = await fetch("/api/admin/deals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "proposal_recipients", id: selected.id }) });
+      const json = await response.json().catch(() => ({}));
+      const clock = json.clock as CompanyClock | null;
+      if (clock && outsideHours(clock)) {
+        const status = clockStatus(clock);
+        timing = ` Note: it is ${status.local.map((entry) => `${entry.weekday} ${entry.time}${status.local.length > 1 ? ` ${entry.label}` : ""}`).join(", ")} in ${clock.place}, outside their working hours${status.nextOpen ? `; they open in ${waitLabel(new Date(), status.nextOpen)}` : ""}.`;
+      }
+    } catch { /* the resend still works without the clock */ }
+    const go = await appConfirm({
+      title: "Resend the last proposal email?",
+      message: `It goes again to ${to.join(", ") || "the last recipient"}${copies ? ` (${copies})` : ""}, with the same opening line and attachments.${last ? "" : " This proposal was sent before sends were remembered, so a fresh opening line is written."}${timing}`,
+      confirmLabel: "Resend",
+    });
+    if (!go) return;
+    try {
+      await post({ action: "resend_proposal", id: selected.id }, "resend");
+      await load();
+      setNotice({ tone: "success", text: `Proposal email sent again to ${to.join(", ")}.` });
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "The proposal could not be resent." });
+    }
+  };
+
+  /** Everything the send panel would email, exactly as it stands now. */
+  const sendPayload = () => ({
+    recipient_emails: sendTo, cc: sendCc, bcc: sendBcc,
+    message: sendMessage, subject: sendSubject,
+    recipient_name: sendRecipientName, cover_storage_path: emailCover?.path || "",
+    attach_profile: Boolean(attachProfile && companyProfile),
+  });
+
+  /** The send waiting on the proposal that is open, if there is one. */
+  const pendingSend = selected ? scheduled.find((entry) => entry.proposal_id === selected.id) || null : null;
+
+  /** When the recipient company next opens, when that is not now. */
+  const openingMoment = recipientClock && outsideHours(recipientClock) ? clockStatus(recipientClock).nextOpen : null;
+
+  /**
+   * Holding the proposal until the company opens.
+   *
+   * The moment comes from the same clock the badge shows, so what is scheduled
+   * is exactly the hour the panel said they start work. The message is stored
+   * as it stands now, which is what makes the wait safe: editing the proposal
+   * afterwards cannot change what was approved to go out.
+   */
+  const scheduleProposal = async () => {
+    if (!selected || !recipientClock) return;
+    if (!sendTo.length) { setNotice({ tone: "error", text: "Add at least one recipient." }); return; }
+    const status = clockStatus(recipientClock);
+    if (!status.nextOpen) return;
+    try {
+      const json = await post({
+        action: "schedule_proposal", id: selected.id,
+        send_at: status.nextOpen.toISOString(),
+        reason: `The start of their working day in ${recipientClock.place}`,
+        ...sendPayload(),
+      }, "schedule");
+      setScheduled((items) => [...items.filter((entry) => entry.proposal_id !== selected.id), json.scheduled]);
+      setSendOpen(false);
+      setNotice({
+        tone: "success",
+        text: `The proposal will be sent to ${sendTo.join(", ")} at ${status.nextOpen.toLocaleString(undefined, { weekday: "long", hour: "numeric", minute: "2-digit" })} your time, when ${recipientClock.place} opens. It goes out whether or not anyone is here.`,
+      });
+      await load();
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "The proposal could not be scheduled." });
+    }
+  };
+
+  const cancelScheduled = async (entry: ScheduledSend) => {
+    try {
+      await post({ action: "cancel_scheduled_proposal", id: entry.id }, "schedule");
+      setScheduled((items) => items.filter((item) => item.id !== entry.id));
+      setNotice({ tone: "success", text: "The scheduled send was cancelled. Nothing has been emailed." });
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "The scheduled send could not be cancelled." });
+    }
+  };
+
   const sendProposal = async () => {
     if (!selected || !editor) return;
+    if (!sendTo.length) { setNotice({ tone: "error", text: "Add at least one recipient." }); return; }
+    if (recipientClock && outsideHours(recipientClock)) {
+      const status = clockStatus(recipientClock);
+      const local = status.local.map((entry) => `${entry.weekday} ${entry.time}${status.local.length > 1 ? ` ${entry.label}` : ""}`).join(", ");
+      const go = await appConfirm({
+        title: "They are not at work right now",
+        message: `It is ${local} in ${recipientClock.place}.${status.nextOpen ? ` Their working day starts in ${waitLabel(new Date(), status.nextOpen)}.` : ""} An email now waits under their overnight mail and may only get an out-of-office reply. Send anyway?`,
+        confirmLabel: "Send anyway",
+      });
+      if (!go) return;
+    }
     try {
-      await post({
-        action: "send_proposal", id: selected.id, recipient_email: editor.recipient_email, message: sendMessage,
+      const sendResult = await post({
+        action: "send_proposal", id: selected.id, recipient_emails: sendTo, cc: sendCc, bcc: sendBcc,
+        message: sendMessage, subject: sendSubject,
         recipient_name: sendRecipientName, cover_storage_path: emailCover?.path || "",
+        attach_profile: Boolean(attachProfile && companyProfile),
       }, "send");
+      setEditor({ ...editor, recipient_email: sendTo[0] });
+      setSendOpen(false);
       await load();
-      setNotice({ tone: "success", text: `Proposal sent to ${editor.recipient_email}.` });
+      const extra = [sendCc.length ? `CC ${sendCc.length}` : "", sendBcc.length ? `BCC ${sendBcc.length}` : ""].filter(Boolean).join(", ");
+      const sentText = `Proposal sent to ${sendTo.join(", ")}${extra ? ` (${extra})` : ""}${attachProfile && companyProfile ? ", with the proposal PDF and the company profile attached" : ""}.`;
+      // Accepted by the mail server is not the same as landing in an inbox.
+      setNotice(sendResult?.deliverability
+        ? { tone: "error", text: `${sentText} Delivery warning: ${sendResult.deliverability}` }
+        : { tone: "success", text: sentText });
     } catch (error) {
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "Proposal could not be sent." });
     }
@@ -391,6 +626,8 @@ export default function DealProposalsPage() {
     try {
       const json = await post({ action: "draft_proposal_message", id: selected.id }, "draft-message");
       if (json.message) setSendMessage(String(json.message));
+      // The subject is written with the opening so the two carry one idea.
+      if (json.subject) setSendSubject(String(json.subject));
     } catch (error) {
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "Opening line could not be drafted." });
     }
@@ -444,6 +681,37 @@ export default function DealProposalsPage() {
       </header>
 
       {notice && <div className={`mb-5 rounded-2xl border p-4 text-sm ${notice.tone === "error" ? "border-rose-200 bg-rose-50 text-rose-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>{notice.text}</div>}
+
+      {/* The company profile that can travel with any proposal. */}
+      <section className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0A4FE8]"><FileText className="h-5 w-5" /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-[#07133B]">Company profile</p>
+          <p className="truncate text-xs text-slate-500">
+            {companyProfile
+              ? `${companyProfile.file_name} · ${(companyProfile.size_bytes / (1024 * 1024)).toFixed(1)} MB · uploaded ${new Date(companyProfile.uploaded_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`
+              : "Upload the CDS Space company profile (PDF) once. You can then attach it to any proposal you send."}
+          </p>
+        </div>
+        <input ref={profileInput} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadCompanyProfile(file); }} />
+        <div className="flex flex-wrap gap-2">
+          {/* Its own page, with the document in a reader and a way to download
+              or share it, rather than a file dropped into a tab. */}
+          {companyProfile && (
+            <Link href="/admin/deals/company-profile" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:border-[#0A4FE8] hover:text-[#0A4FE8]">
+              <Eye className="h-4 w-4" /> View
+            </Link>
+          )}
+          <button type="button" onClick={() => profileInput.current?.click()} disabled={Boolean(profileBusy)} className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-60 ${companyProfile ? "border border-slate-200 text-slate-600 hover:border-[#0A4FE8] hover:text-[#0A4FE8]" : "bg-[#0A4FE8] text-white"}`}>
+            {profileBusy === "upload" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {companyProfile ? "Replace" : "Upload PDF"}
+          </button>
+          {companyProfile && (
+            <button type="button" onClick={() => void removeCompanyProfile()} disabled={Boolean(profileBusy)} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-rose-600 hover:border-rose-300 disabled:opacity-60" aria-label="Remove the company profile">
+              {profileBusy === "remove" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+            </button>
+          )}
+        </div>
+      </section>
 
       <section className="mb-6 grid gap-2 sm:grid-cols-4 xl:grid-cols-8">
         <StageCard label="All open" total={proposals.filter((item) => item.stage !== "archived").length} value={0} active={stageFilter === "all"} onClick={() => setStageFilter("all")} />
@@ -542,23 +810,65 @@ export default function DealProposalsPage() {
             {stageFilter === "all" ? "All proposals" : `${PROPOSAL_STAGES.find((entry) => entry.key === stageFilter)?.label} proposals`}
             <span className="ms-2 font-semibold text-slate-400">({visible.length})</span>
           </h2>
+          <label className="relative block w-full sm:w-72">
+            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search brand, proposal or recipient"
+              aria-label="Search proposals"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white ps-9 pe-8 text-sm text-[#07133B] outline-none transition focus:border-[#0A4FE8]"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Clear the search"
+                className="absolute end-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </label>
         </div>
         {loading ? (
           <div className="grid place-items-center py-16"><Loader2 className="h-5 w-5 animate-spin text-[#0A4FE8]" /></div>
         ) : visible.length === 0 ? (
-          <p className="px-5 py-14 text-center text-sm text-slate-400">Nothing in this stage yet.</p>
+          <p className="px-5 py-14 text-center text-sm text-slate-400">
+            {search.trim() ? `No proposal matches "${search.trim()}" in this view.` : "Nothing in this stage yet."}
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[880px] text-left text-sm">
               <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Brand</th>
-                  <th className="px-4 py-3">Proposal</th>
-                  <th className="px-4 py-3">Stage</th>
-                  <th className="px-4 py-3">Recipient</th>
-                  <th className="px-4 py-3 text-right">Value</th>
-                  <th className="px-4 py-3 text-right">Sent / opened</th>
-                  <th className="px-4 py-3">Last activity</th>
+                  {([
+                    ["brand", "Brand", "px-5 py-3", "start"],
+                    ["title", "Proposal", "px-4 py-3", "start"],
+                    ["stage", "Stage", "px-4 py-3", "start"],
+                    ["recipient", "Recipient", "px-4 py-3", "start"],
+                    ["value", "Value", "px-4 py-3", "end"],
+                    ["engagement", "Sent / opened", "px-4 py-3", "end"],
+                    ["activity", "Last activity", "px-4 py-3", "start"],
+                  ] as Array<[SortColumn, string, string, "start" | "end"]>).map(([column, label, padding, align]) => {
+                    const active = sort.column === column;
+                    return (
+                      <th key={column} scope="col" className={`${padding} ${align === "end" ? "text-right" : ""}`}
+                        aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}>
+                        <button
+                          type="button"
+                          onClick={() => toggleSort(column)}
+                          title={`Sort by ${label.toLowerCase()}`}
+                          className={`inline-flex items-center gap-1 rounded uppercase tracking-wide transition hover:text-[#0A4FE8] ${align === "end" ? "flex-row-reverse" : ""} ${active ? "text-[#0A4FE8]" : ""}`}
+                        >
+                          {label}
+                          {active
+                            ? (sort.direction === "asc" ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)
+                            : <ChevronsUpDown className="h-3 w-3 text-slate-300" />}
+                        </button>
+                      </th>
+                    );
+                  })}
                   <th className="px-5 py-3" />
                 </tr>
               </thead>
@@ -628,10 +938,21 @@ export default function DealProposalsPage() {
               </div>
             </div>
 
-            <div className="mb-5 flex gap-2">
+            <div className="mb-5 flex flex-wrap items-center gap-2">
               {(["edit", "preview", "activity"] as const).map((key) => (
                 <button key={key} onClick={() => setTab(key)} className={`h-9 rounded-xl px-4 text-sm font-semibold capitalize ${tab === key ? "bg-[#0A4FE8] text-white" : "bg-slate-100 text-slate-600"}`}>{key}</button>
               ))}
+              {/* Sending works from any tab: the preview is often where the
+                  decision to send is made. */}
+              {selected.last_sent_at && (
+                <button type="button" onClick={() => void resendProposal()} disabled={busy === "resend"} title="Send the last proposal email again, to the same people"
+                  className="ms-auto inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-60">
+                  {busy === "resend" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />} Resend last email
+                </button>
+              )}
+              <button type="button" onClick={() => void openSend()} className={`${selected.last_sent_at ? "" : "ms-auto "}inline-flex h-9 items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 text-sm font-semibold text-white hover:bg-[#083EC0]`}>
+                <Send className="h-4 w-4" /> Send to client
+              </button>
             </div>
 
             {tab === "edit" && (
@@ -711,52 +1032,6 @@ export default function DealProposalsPage() {
                   <Area label="Only your team sees this" value={editor.client_note} onChange={(value) => setEditor({ ...editor, client_note: value })} />
                 </Panel>
 
-                <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-5">
-                  <h3 className="flex items-center gap-2 text-sm font-bold text-[#07133B]"><Mail className="h-4 w-4 text-[#0A4FE8]" /> Send to the client</h3>
-                  <p className="mt-1 text-xs text-slate-500">Sent in the CEO&apos;s name with the branded link and the PDF download. Sending moves the proposal to Sent.</p>
-                  <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-                    <input type="email" value={editor.recipient_email} onChange={(event) => setEditor({ ...editor, recipient_email: event.target.value })} placeholder="client@company.com" className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]" />
-                    <button type="button" onClick={sendProposal} disabled={busy === "send" || !editor.recipient_email} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white disabled:opacity-60">
-                      {busy === "send" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send proposal
-                    </button>
-                  </div>
-                  <div className="mt-3 flex items-center justify-between gap-3">
-                    <span className="text-xs text-slate-500">Opening line for the email</span>
-                    <button
-                      type="button"
-                      onClick={draftSendMessage}
-                      disabled={busy === "draft-message"}
-                      title="Draft an opening line from this proposal"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0A4FE8] hover:bg-blue-50 disabled:opacity-60"
-                    >
-                      {busy === "draft-message" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PenLine className="h-3.5 w-3.5" />}
-                      {sendMessage ? "Rewrite with AI" : "Write with AI"}
-                    </button>
-                  </div>
-                  <textarea value={sendMessage} onChange={(event) => setSendMessage(event.target.value)} rows={3} placeholder="Optional opening line for the email. Leave empty to use the big picture intro." className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#0A4FE8]" />
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    <label className="block">
-                      <span className="mb-1.5 block text-xs text-slate-500">Recipient&apos;s name <span className="text-slate-400">(optional)</span></span>
-                      <input value={sendRecipientName} onChange={(event) => setSendRecipientName(event.target.value)} placeholder={`Greets "${selected?.brand_name || "the brand"} team" if left empty`} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#0A4FE8]" />
-                    </label>
-                    <div>
-                      <span className="mb-1.5 block text-xs text-slate-500">Picture above the email <span className="text-slate-400">(optional)</span></span>
-                      <input ref={emailCoverInput} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadEmailCover(file); }} />
-                      {emailCover ? (
-                        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-1.5">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={emailCover.previewUrl} alt="Email cover" className="h-8 w-14 rounded-md object-cover" />
-                          <button type="button" onClick={() => emailCoverInput.current?.click()} className="text-xs font-semibold text-slate-600 hover:text-[#0A4FE8]">Replace</button>
-                          <button type="button" onClick={() => setEmailCover(null)} className="text-xs font-semibold text-rose-600">Remove</button>
-                        </div>
-                      ) : (
-                        <button type="button" onClick={() => emailCoverInput.current?.click()} disabled={uploadingEmailCover} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white text-xs font-semibold text-slate-500 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-50">
-                          {uploadingEmailCover ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileImage className="h-4 w-4" />} {uploadingEmailCover ? "Uploading..." : "Add a picture"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
               </div>
               </ProposalFieldRewriteContext.Provider>
             )}
@@ -792,12 +1067,7 @@ export default function DealProposalsPage() {
 
             {tab === "activity" && (
               <div className="space-y-5">
-                <div className="grid gap-3 sm:grid-cols-4">
-                  <Metric label="Sends" value={selected.send_count || 0} />
-                  <Metric label="Views" value={selected.view_count || 0} />
-                  <Metric label="Last sent" value={when(selected.last_sent_at) || "Not sent"} small />
-                  <Metric label="Last opened" value={when(selected.last_viewed_at) || "Not opened"} small />
-                </div>
+                <ProposalVisitsPanel proposalId={selected.id} sends={selected.send_count || 0} lastSent={selected.last_sent_at || null} />
                 <div className="rounded-2xl border border-slate-200 p-4">
                   <h3 className="text-sm font-bold text-[#07133B]">Add a note</h3>
                   <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#0A4FE8]" placeholder="Call summary, objection, next step…" />
@@ -807,13 +1077,13 @@ export default function DealProposalsPage() {
                   <h3 className="text-sm font-bold text-[#07133B]">Timeline</h3>
                   {selectedEvents.length === 0 ? <p className="mt-3 text-sm text-slate-400">No activity recorded yet.</p> : (
                     <ol className="mt-3 space-y-3">
-                      {selectedEvents.map((event) => (
+                      {collapseViews(selectedEvents).map((event) => (
                         <li key={event.id} className="flex gap-3 text-sm">
                           <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#0A4FE8]" />
                           <span className="min-w-0">
-                            <strong className="capitalize text-[#07133B]">{event.event_type.replace("_", " ")}</strong>
-                            {event.detail ? <span className="text-slate-600"> · {event.detail}</span> : null}
-                            <span className="block text-xs text-slate-400">{when(event.created_at)}{event.actor ? ` · ${event.actor}` : ""}</span>
+                            <strong className="text-[#07133B]">{event.event_type === "viewed" ? (event.count > 1 ? `Opened ${event.count} times` : "Opened") : event.event_type === "sent" && String(event.detail || "").startsWith("Resent") ? "Resent" : sentenceCase(event.event_type.replace(/_/g, " "))}</strong>
+                            {event.event_type !== "viewed" && event.detail ? <span className="text-slate-600"> · {String(event.detail).replace(/^Resent · /, "")}</span> : null}
+                            <span className="block text-xs text-slate-400">{event.count > 1 ? `${when(event.first_at)} to ${when(event.created_at)}` : when(event.created_at)}{event.actor ? ` · ${event.actor}` : ""}</span>
                           </span>
                         </li>
                       ))}
@@ -839,6 +1109,137 @@ export default function DealProposalsPage() {
           </div>
         </div>
       )}
+
+      {sendOpen && selected && editor && (
+        // Above the proposal drawer (layer-modal-top), which it opens from.
+        <div className="layer-popover fixed inset-0 flex items-center justify-center overflow-y-auto bg-slate-950/45 p-3 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget && busy !== "send") setSendOpen(false); }}>
+          <div role="dialog" aria-modal="true" aria-label="Send to the client" className="my-auto flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
+            <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0A4FE8]"><Mail className="h-5 w-5" /></span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-[17px] font-semibold text-[#07133B]">Send to the client</h2>
+                <p className="truncate text-xs text-slate-500">{selected.brand_name} · {editor.title || selected.title}</p>
+              </div>
+              <button type="button" onClick={() => setSendOpen(false)} disabled={busy === "send"} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+                <div className="p-5">
+                <p className="mt-1 text-xs text-slate-500">Sent in the CEO&apos;s name with the branded link and the PDF download. Sending moves the proposal to Sent.</p>
+                <label className={`mt-3 flex items-start gap-2.5 rounded-xl border bg-white px-3 py-2.5 ${companyProfile ? "cursor-pointer border-slate-200" : "border-dashed border-slate-200 opacity-80"}`}>
+                  <input
+                    type="checkbox"
+                    checked={attachProfile && Boolean(companyProfile)}
+                    disabled={!companyProfile}
+                    onChange={(event) => setAttachProfile(event.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-[#0A4FE8]"
+                  />
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 text-sm font-semibold text-[#07133B]"><Paperclip className="h-3.5 w-3.5 text-[#0A4FE8]" /> Attach our company profile</span>
+                    <span className="block text-xs text-slate-500">
+                      {companyProfile
+                        ? `The email carries two PDFs: this proposal and ${companyProfile.file_name}.`
+                        : "Upload the company profile at the top of this page to attach it."}
+                    </span>
+                  </span>
+                </label>
+                <div className="mt-3 space-y-3">
+                  <EmailChips label="To" values={sendTo} onChange={setSendTo} placeholder="client@company.com" busy={loadingRecipients} hint={loadingRecipients ? "Finding every address on file for this company..." : knownRecipients.length > 1 ? `${knownRecipients.length} addresses on file for this company are filled in. Remove any you do not want.` : "Add as many addresses as the company uses."} labels={Object.fromEntries(knownRecipients.map((entry) => [entry.email, entry.label]))} />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <EmailChips label="CC" values={sendCc} onChange={setSendCc} placeholder="Copy someone in" />
+                    <EmailChips label="BCC" values={sendBcc} onChange={setSendBcc} placeholder="Hidden copy" />
+                  </div>
+                </div>
+                {/* The subject decides whether any of the rest is read. It is
+                    written with the opening and stays editable. */}
+                <div className="mt-3">
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs text-slate-500">Subject line</span>
+                    <input
+                      value={sendSubject}
+                      onChange={(event) => setSendSubject(event.target.value)}
+                      maxLength={160}
+                      placeholder={busy === "draft-message" ? "Writing a subject from this proposal..." : "Written for you when you draft the opening. Edit it freely."}
+                      className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]"
+                    />
+                  </label>
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    {sendSubject.trim()
+                      ? `${sendSubject.trim().length} characters. Most inboxes show about 45 on a phone.`
+                      : "Left blank, the proposal's own subject is used."}
+                  </p>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between gap-3">
+                  <span className="text-xs text-slate-500">Opening line for the email</span>
+                  <button
+                    type="button"
+                    onClick={draftSendMessage}
+                    disabled={busy === "draft-message"}
+                    title="Draft an opening line from this proposal"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0A4FE8] hover:bg-blue-50 disabled:opacity-60"
+                  >
+                    {busy === "draft-message" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PenLine className="h-3.5 w-3.5" />}
+                    {sendMessage ? "Rewrite with AI" : "Write with AI"}
+                  </button>
+                </div>
+                <textarea value={sendMessage} onChange={(event) => setSendMessage(event.target.value)} rows={3} placeholder={busy === "draft-message" ? "Writing an opening line from this proposal..." : "An opening line is written for you from this proposal. Edit it or rewrite it with AI."} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#0A4FE8]" />
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs text-slate-500">Recipient&apos;s name <span className="text-slate-400">(optional)</span></span>
+                    <input value={sendRecipientName} onChange={(event) => setSendRecipientName(event.target.value)} placeholder={`Greets "${selected?.brand_name || "the brand"} team" if left empty`} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#0A4FE8]" />
+                  </label>
+                  <div>
+                    <span className="mb-1.5 block text-xs text-slate-500">Picture above the email <span className="text-slate-400">(optional)</span></span>
+                    <input ref={emailCoverInput} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadEmailCover(file); }} />
+                    {emailCover ? (
+                      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-1.5">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={emailCover.previewUrl} alt="Email cover" className="h-8 w-14 rounded-md object-cover" />
+                        <button type="button" onClick={() => emailCoverInput.current?.click()} className="text-xs font-semibold text-slate-600 hover:text-[#0A4FE8]">Replace</button>
+                        <button type="button" onClick={() => setEmailCover(null)} className="text-xs font-semibold text-rose-600">Remove</button>
+                      </div>
+                    ) : (
+                      <button type="button" onClick={() => emailCoverInput.current?.click()} disabled={uploadingEmailCover} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white text-xs font-semibold text-slate-500 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-50">
+                        {uploadingEmailCover ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileImage className="h-4 w-4" />} {uploadingEmailCover ? "Uploading..." : "Add a picture"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="border-t border-slate-100 bg-slate-50/70 px-5 pt-4">
+              {clockLoaded ? <BusinessHoursBadge clock={recipientClock} /> : <p className="inline-flex items-center gap-1.5 text-xs text-slate-400"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Checking their local time</p>}
+            </div>
+            {pendingSend && (
+              <div className="mx-5 mb-1 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#0A4FE8] bg-blue-50 px-3 py-2 text-xs">
+                <span className="text-[#07133B]">
+                  Waiting to go to {pendingSend.recipients.join(", ")} at {new Date(pendingSend.send_at).toLocaleString(undefined, { weekday: "long", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} your time{pendingSend.reason ? `, ${pendingSend.reason.toLowerCase()}` : ""}.
+                </span>
+                <button type="button" onClick={() => void cancelScheduled(pendingSend)} disabled={busy === "schedule"} className="font-semibold text-rose-600 hover:underline disabled:opacity-50">Cancel</button>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50/70 px-5 py-4">
+              <p className="text-xs text-slate-500">{sendTo.length} {sendTo.length === 1 ? "recipient" : "recipients"}{sendCc.length ? ` · ${sendCc.length} CC` : ""}{sendBcc.length ? ` · ${sendBcc.length} BCC` : ""}{attachProfile && companyProfile ? " · 2 PDFs attached" : ""}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Offered only when there is a moment to wait for: the clock
+                    already knows when they open, so the sender picks that hour
+                    rather than working one out. */}
+                {openingMoment && (
+                  <button type="button" onClick={() => void scheduleProposal()} disabled={busy === "schedule" || !sendTo.length}
+                    title={`Hold this proposal and send it at ${openingMoment.toLocaleString(undefined, { weekday: "long", hour: "numeric", minute: "2-digit" })} your time, when ${recipientClock?.place} opens`}
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#0A4FE8] px-4 text-sm font-semibold text-[#0A4FE8] disabled:opacity-60">
+                    {busy === "schedule" ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />}
+                    Send when they open, {openingMoment.toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}
+                  </button>
+                )}
+                <button type="button" onClick={() => void sendProposal()} disabled={busy === "send" || !sendTo.length} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white disabled:opacity-60">
+                  {busy === "send" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} {openingMoment ? "Send now" : "Send proposal"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
@@ -850,15 +1251,6 @@ function StageCard({ label, total, value, active, onClick }: { label: string; to
       <span className="mt-1 block text-2xl font-bold text-[#07133B]">{total}</span>
       {value ? <span className="block text-[11px] text-slate-400">{money(String(value))}</span> : null}
     </button>
-  );
-}
-
-function Metric({ label, value, small }: { label: string; value: string | number; small?: boolean }) {
-  return (
-    <div className="rounded-2xl border border-slate-200 p-4">
-      <span className="block text-xs font-semibold text-slate-500">{label}</span>
-      <span className={`mt-1 block font-bold text-[#07133B] ${small ? "text-sm" : "text-2xl"}`}>{value}</span>
-    </div>
   );
 }
 
@@ -948,4 +1340,80 @@ function Points({ label, items, onChange, max, withValue, rewriteBase }: { label
       )}
     </div>
   );
+}
+
+/**
+ * Several email addresses in one field: type and press Enter, comma or space
+ * (or paste a list), and each becomes a removable chip.
+ */
+function EmailChips({ label, values, onChange, placeholder, hint, busy = false, labels = {} }: {
+  label: string;
+  values: string[];
+  onChange: (next: string[]) => void;
+  placeholder?: string;
+  hint?: string;
+  busy?: boolean;
+  labels?: Record<string, string>;
+}) {
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const commit = (text: string) => {
+    const parts = text.split(/[\s,;]+/).map((entry) => entry.trim().toLowerCase()).filter(Boolean);
+    if (!parts.length) return;
+    const bad = parts.find((entry) => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(entry));
+    if (bad) { setError(`"${bad}" is not an email address.`); return; }
+    setError("");
+    onChange(Array.from(new Set([...values, ...parts])));
+    setDraft("");
+  };
+  return (
+    <div>
+      <span className="mb-1.5 flex items-center gap-2 text-xs text-slate-500">{label}{busy && <Loader2 className="h-3 w-3 animate-spin" />}</span>
+      <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 py-1.5 focus-within:border-[#0A4FE8]">
+        {values.map((email) => (
+          <span key={email} title={labels[email] || email} className="inline-flex max-w-full items-center gap-1 rounded-lg bg-blue-50 py-1 pe-1 ps-2 text-xs font-medium text-[#07133B]">
+            <span className="truncate">{email}</span>
+            <button type="button" onClick={() => onChange(values.filter((entry) => entry !== email))} aria-label={`Remove ${email}`} className="grid h-5 w-5 place-items-center rounded-md text-slate-400 hover:bg-white hover:text-rose-600"><X className="h-3 w-3" /></button>
+          </span>
+        ))}
+        <input
+          type="email"
+          value={draft}
+          onChange={(event) => { setDraft(event.target.value); setError(""); }}
+          onKeyDown={(event) => {
+            if (["Enter", ",", " ", ";"].includes(event.key)) { event.preventDefault(); commit(draft); }
+            if (event.key === "Backspace" && !draft && values.length) onChange(values.slice(0, -1));
+          }}
+          onBlur={() => commit(draft)}
+          onPaste={(event) => { const text = event.clipboardData.getData("text"); if (/[\s,;]/.test(text.trim())) { event.preventDefault(); commit(text); } }}
+          placeholder={values.length ? "" : placeholder}
+          aria-label={label}
+          data-bare-field
+          className="h-8 min-w-[10rem] flex-1 border-0 bg-transparent px-1 text-sm shadow-none outline-none"
+        />
+      </div>
+      {error ? <p className="mt-1 text-[11px] text-rose-600">{error}</p> : hint ? <p className="mt-1 text-[11px] text-slate-400">{hint}</p> : null}
+    </div>
+  );
+}
+
+type TimelineEntry = ProposalEvent & { count: number; first_at: string };
+
+/** Back-to-back openings read as one line: "Opened 6 times, 23 Oct 01:11 to 09:12". */
+function collapseViews(events: ProposalEvent[]): TimelineEntry[] {
+  const out: TimelineEntry[] = [];
+  for (const event of events) {
+    const previous = out[out.length - 1];
+    if (event.event_type === "viewed" && previous?.event_type === "viewed") {
+      previous.count += 1;
+      previous.first_at = event.created_at;
+      continue;
+    }
+    out.push({ ...event, count: 1, first_at: event.created_at });
+  }
+  return out;
+}
+
+function sentenceCase(value: string) {
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }
