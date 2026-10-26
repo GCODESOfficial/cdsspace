@@ -84,7 +84,9 @@ const nextConfig: NextConfig = {
     },
     // Product video gateways accept videos up to 150MB. The proxy buffers
     // multipart overhead too, so leave a little headroom above the per-file cap.
-    proxyClientMaxBodySize: "165mb",
+    // The portfolio accepts film up to 500MB, and multipart adds overhead on
+    // top, so the proxy is given headroom above the largest per-file cap.
+    proxyClientMaxBodySize: "520mb",
   },
   // Generated database types are out of date with the live schema.
   // Don't fail the production build on stale-type errors.

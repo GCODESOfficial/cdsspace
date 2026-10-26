@@ -690,7 +690,10 @@ export function TeamChatPanel({
   // same rule; this just hides the affordance.
   const attachmentsAllowed =
     !!currentThread &&
-    !(currentThread.kind === "direct" && !currentThread.includes_admin);
+    // An admin is never restricted: the rule keeps team members' documents in
+    // managed spaces, and the server now agrees.
+    (!!viewer?.isSuperAdmin
+      || !(currentThread.kind === "direct" && !currentThread.includes_admin));
   const currentTheme = CHAT_BACKGROUNDS[chatBackground];
   // Announcement channels are read-only for everyone except management.
   const composerLocked =
@@ -1573,9 +1576,20 @@ export function TeamChatPanel({
       /\.(docx?|pptx?|xlsx?|txt|csv)$/i.test(file.name) ||
       file.type.includes("officedocument") ||
       file.type.includes("msword");
-    if (!isImage && !isVideo && !isPdf && !isDoc) {
+    // An archive is how a set of files travels: a brand pack, a batch of
+    // exports, source artwork with its links. The server has always accepted
+    // them, verified by signature like anything else; only this list did not.
+    const isArchive =
+      /\.(zip|rar|7z|gz|tar)$/i.test(file.name) ||
+      file.type === "application/zip" ||
+      file.type === "application/x-zip-compressed" ||
+      file.type === "application/x-7z-compressed" ||
+      file.type === "application/vnd.rar" ||
+      file.type === "application/gzip" ||
+      file.type === "application/x-tar";
+    if (!isImage && !isVideo && !isPdf && !isDoc && !isArchive) {
       appAlert(
-        "Unsupported file type. You can share images, videos, PDFs and documents.",
+        `${file.name} is not a file type this chat accepts. You can share images, videos, PDFs, documents and archives such as .zip.`,
       );
       return;
     }
@@ -1639,7 +1653,12 @@ export function TeamChatPanel({
       await fetchThreads();
     } catch (error) {
       console.error("Upload error:", error);
-      appAlert("Failed to upload file.");
+      // The server says exactly why it refused, whether that is a size cap, a
+      // thread that takes photos only, or a file whose contents do not match
+      // its name. Replacing all of that with "Failed to upload file" left
+      // nobody able to act on it.
+      const reason = error instanceof Error && error.message ? error.message : "";
+      appAlert(reason ? `${file.name}: ${reason}` : `${file.name} could not be uploaded.`);
     } finally {
       setUploading(false);
     }
@@ -1681,9 +1700,14 @@ export function TeamChatPanel({
     // so nobody answers the same question ten times.
     const files = Array.from(event.target.files || []);
     if (fileInputRef.current) fileInputRef.current.value = "";
+    const batch = files.length > 1;
     for (const file of files) {
+      // Only a picture can be shown inline. A batch used to force every file
+      // into inline mode, which sent a PDF as an image message and rendered
+      // it in the thread as a broken picture.
+      const isPicture = file.type.startsWith("image/");
       // eslint-disable-next-line no-await-in-loop
-      await uploadChatFile(file, files.length > 1 ? "inline" : undefined);
+      await uploadChatFile(file, batch ? (isPicture ? "inline" : "file") : undefined);
     }
   }
 
@@ -4010,7 +4034,7 @@ export function TeamChatPanel({
                   ref={fileInputRef}
                   onChange={handleFileChange}
                   className="hidden"
-                  accept="image/*,video/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv"
+                  accept="image/*,video/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.zip,.rar,.7z,.gz,.tar"
                 />
 
                 <div

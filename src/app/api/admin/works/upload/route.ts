@@ -10,8 +10,16 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const ALLOWED_FOLDERS = new Set(["covers", "works"]);
-const MAX_BYTES = 50 * 1024 * 1024;
-const MAX_VIDEO_BYTES = 150 * 1024 * 1024;
+/**
+ * The portfolio holds the work itself, at the size it was made.
+ *
+ * These limits are deliberately far above the rest of the product: a case
+ * study carries print-resolution artwork, film, three dimensional scenes and
+ * full press-ready PDFs, and shrinking any of that to fit a general purpose
+ * cap would defeat the point of showing the work at all.
+ */
+const MAX_BYTES = 300 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
 
 /**
  * Single-file upload for the portfolio "Works" feature.
@@ -50,20 +58,37 @@ export async function POST(req: NextRequest) {
   }
   const declaredVideo = file.type.startsWith("video/");
   const maxBytes = declaredVideo ? MAX_VIDEO_BYTES : MAX_BYTES;
-  if (file.size > maxBytes) return NextResponse.json({ ok: false, error: declaredVideo ? "Videos must be 150MB or smaller." : "Files must be 50MB or smaller." }, { status: 413 });
+  if (file.size > maxBytes) {
+    const limit = Math.floor(maxBytes / 1024 / 1024);
+    const actual = (file.size / 1048576).toFixed(1);
+    return NextResponse.json(
+      { ok: false, error: `${file.name} is ${actual}MB. ${declaredVideo ? "Videos" : "Files"} must be ${limit}MB or smaller.` },
+      { status: 413 },
+    );
+  }
 
   let safe: Awaited<ReturnType<typeof assertSafeUpload>>;
   try {
     safe = await assertSafeUpload(file, {
-      // A work's cover can be a video, played on loop in the gallery, so the
-      // gate verifies the container the same way it verifies an image.
-      allow: ["image", "pdf", "design", "video"],
+      // A cover can be a video played on loop in the gallery, and a case study
+      // can carry three dimensional work, so the gate verifies each container
+      // the same way it verifies an image.
+      allow: ["image", "pdf", "design", "video", "audio"],
       maxBytes,
-      imageMaxDimension: 16_000,
-      imageMaxInputPixels: 160_000_000,
+      // No dimension cap: a portfolio piece is whatever size it was made at.
+      imageMaxDimension: null,
+      // Metadata only is read at this size, never a full decode, because the
+      // bytes are kept as they are (below). Reading a header costs nothing
+      // whatever the picture measures.
+      imageMaxInputPixels: 900_000_000,
+      // The original pixels are kept. Re-encoding would quietly resample a
+      // designer's artwork, and decoding a print-resolution image to do it is
+      // what exhausted the server and made uploads fail outright. The magic
+      // byte check and the malware scan still run on every file.
+      preserveImageBytes: true,
     });
     if (!safe.contentType.startsWith("video/") && safe.buffer.byteLength > MAX_BYTES) {
-      throw new UploadSecurityError("Non-video portfolio files must be 50MB or smaller.", 413);
+      throw new UploadSecurityError(`Portfolio files other than video must be ${Math.floor(MAX_BYTES / 1024 / 1024)}MB or smaller.`, 413);
     }
   } catch (error) {
     return NextResponse.json(

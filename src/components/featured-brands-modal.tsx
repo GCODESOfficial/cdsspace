@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/hooks/use-toast";
-import { MoveUp, MoveDown, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 
 interface FeaturedWorksModalProps {
 	isOpen: boolean;
@@ -217,35 +217,47 @@ export function FeaturedWorksModal({
 							<span>{work.title}</span>
 						</div>
 						{isSelected && (
-							<div className="flex items-center gap-2">
-								<Button
-									size="sm"
-									variant="ghost"
+							<div className="flex items-center gap-1.5">
+								{/* Explicit colours and borders rather than a variant: these
+								    used to ask for a "destructive" variant this Button does
+								    not define, so the lookup returned nothing and the
+								    controls rendered with no fill, no border and inherited
+								    colour, invisible on the grey row. */}
+								<button
+									type="button"
 									onClick={() => handleMoveUp(index)}
 									disabled={isLoading || index === 0}
-									className="h-8 w-8 p-0"
+									aria-label={`Move ${work.title} up`}
+									title="Move up"
+									className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-300 bg-white text-[#07133B] shadow-sm transition hover:border-[#0A4FE8] hover:bg-blue-50 hover:text-[#0A4FE8] disabled:cursor-not-allowed disabled:opacity-40"
 								>
-									<MoveUp className="h-4 w-4" />
-								</Button>
-								<Button
-									size="sm"
-									variant="ghost"
+									<ArrowUp className="h-4 w-4" strokeWidth={2.4} />
+								</button>
+								<button
+									type="button"
 									onClick={() => handleMoveDown(index)}
-									disabled={
-										isLoading || index === selectedWorks.length - 1
-									}
-									className="h-8 w-8 p-0"
+									disabled={isLoading || index === selectedWorks.length - 1}
+									aria-label={`Move ${work.title} down`}
+									title="Move down"
+									className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-300 bg-white text-[#07133B] shadow-sm transition hover:border-[#0A4FE8] hover:bg-blue-50 hover:text-[#0A4FE8] disabled:cursor-not-allowed disabled:opacity-40"
 								>
-									<MoveDown className="h-4 w-4" />
-								</Button>
-								<Button
-									size="sm"
-									variant="destructive"
+									<ArrowDown className="h-4 w-4" strokeWidth={2.4} />
+								</button>
+								<button
+									type="button"
 									onClick={() => handleSelectionChange(work, false)}
-									className="h-8 w-8 p-0"
+									disabled={isLoading}
+									aria-label={`Remove ${work.title} from featured works`}
+									title="Remove from featured"
+									className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-300 bg-white text-slate-500 shadow-sm transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
 								>
-									<Trash2 className="h-4 w-4 text-[#08129C]" />
-								</Button>
+									<Trash2 className="h-4 w-4" strokeWidth={2.2} />
+								</button>
+								{/* Where it sits in the running order, so the buttons have
+								    something to move against. */}
+								<span className="ml-0.5 w-6 shrink-0 text-right text-xs font-semibold tabular-nums text-slate-500">
+									{index + 1}
+								</span>
 							</div>
 						)}
 					</div>

@@ -189,7 +189,10 @@ export async function POST(req: Request) {
       messageType === "sticker" ||
       /^\[\[image:[^\]]+\]\]$/.test(String(body || "")));
   const isVoiceNote = !!attachmentUrl && messageType === "audio" && /^audio\//.test(String(mimeType || ""));
-  if (carriesAttachment && !isInlinePhoto && !isVoiceNote && (await isAttachmentRestrictedThread(threadId))) {
+  // Admins are exempt, as they are at the upload step: the rule keeps team
+  // members' documents in managed spaces, not the people who manage them.
+  if (carriesAttachment && !isInlinePhoto && !isVoiceNote && !viewerIsSuperAdmin(viewer)
+    && (await isAttachmentRestrictedThread(threadId))) {
     return NextResponse.json(
       { ok: false, error: "Documents and videos belong in a department or project group chat. Photos and voice notes can be sent directly in this chat." },
       { status: 403 },

@@ -3,13 +3,14 @@
 /* eslint-disable @next/next/no-img-element */
 "use client"
 
+import { buildWorkDraft, downloadWorkDraft, readWorkDraft, workDraftFileName } from "@/lib/work-draft-file"
 import type React from "react"
-import { useState, useEffect, useMemo, type FormEvent } from "react"
+import { useState, useEffect, useMemo, useRef, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { EnhancedEditor, type ImageType } from "@/components/enhanced-editor"
 import { toast } from "sonner"
 import { CATEGORIES } from "@/lib/constants"
-import { Upload, ImagePlus, Loader2, X, Maximize2, Share2 } from "lucide-react"
+import { FolderOpen, Upload, ImagePlus, Loader2, Save, X, Maximize2, Share2 } from "lucide-react"
 import {
   WorkDetailPreview,
   useHeroUrl,
@@ -19,6 +20,7 @@ import {
 export default function UploadWorkPage() {
   const router = useRouter()
   const [coverImage, setCoverImage] = useState<File | null>(null)
+  const [uploadStep, setUploadStep] = useState("")
   const [coverImagePreview, setCoverImagePreview] = useState("")
   const [title, setTitle] = useState("")
   const [description, setDescription] = useState("")
@@ -29,6 +31,67 @@ export default function UploadWorkPage() {
   const [timeline, setTimeline] = useState("")
   const [projectImages, setProjectImages] = useState<ImageType[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [draftBusy, setDraftBusy] = useState("")
+  const draftInputRef = useRef<HTMLInputElement>(null)
+
+  /**
+   * Writes the whole work to a file on this computer.
+   *
+   * Putting a work together is half an hour of choosing and ordering images.
+   * Saving it means a closed tab, a failed publish or a change of machine no
+   * longer costs that time.
+   */
+  const saveDraftToComputer = async () => {
+    setDraftBusy("save")
+    try {
+      const draft = await buildWorkDraft({
+        title, description, category, industry, projectScope, deliverables, timeline,
+        cover: coverImage,
+        images: projectImages,
+      })
+      downloadWorkDraft(draft)
+      toast.success(`Draft saved as ${workDraftFileName(title)}`)
+    } catch (error: any) {
+      toast.error(error?.message || "The draft could not be saved.")
+    } finally {
+      setDraftBusy("")
+    }
+  }
+
+  /** Opens a saved draft and puts everything back where it was. */
+  const openDraftFromComputer = async (file: File) => {
+    setDraftBusy("open")
+    try {
+      const draft = await readWorkDraft(file)
+      setTitle(draft.title)
+      setDescription(draft.description)
+      setCategory(draft.category)
+      setIndustry(draft.industry)
+      setProjectScope(draft.projectScope)
+      setDeliverables(draft.deliverables)
+      setTimeline(draft.timeline)
+      if (draft.cover) {
+        setCoverImage(draft.cover)
+        setCoverImagePreview(URL.createObjectURL(draft.cover))
+      }
+      // `id` is numeric on this type, and the editor keys rows by position.
+      setProjectImages(draft.images.map((image, index) => ({
+        file: image.file,
+        preview: URL.createObjectURL(image.file),
+        position: image.position ?? index,
+        size: image.size ?? { width: 100, height: 100 },
+        isFullWidth: image.isFullWidth ?? false,
+        spanRows: image.spanRows ?? 1,
+        transformations: image.transformations,
+      })))
+      const saved = draft.savedAt ? new Date(draft.savedAt) : null
+      toast.success(saved ? `Draft from ${saved.toLocaleString()} opened.` : "Draft opened.")
+    } catch (error: any) {
+      toast.error(error?.message || "That draft could not be opened.")
+    } finally {
+      setDraftBusy("")
+    }
+  }
 
   const handleCoverImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -48,12 +111,25 @@ export default function UploadWorkPage() {
   // Upload a single file through the server route (service-role storage, so it
   // is not blocked by browser RLS). Returns the public URL.
   const uploadViaServer = async (file: File, folder: "covers" | "works"): Promise<string> => {
+    // The portfolio keeps the work at the size it was made. Nothing is
+    // resampled here: the server stores the original bytes, and uploading one
+    // file at a time is what keeps that affordable.
+    const prepared = file
     const fd = new FormData()
-    fd.append("file", file)
+    fd.append("file", prepared)
     fd.append("folder", folder)
-    const res = await fetch("/api/admin/works/upload", { method: "POST", body: fd })
+
+    let res: Response
+    try {
+      res = await fetch("/api/admin/works/upload", { method: "POST", body: fd })
+    } catch {
+      // fetch itself rejected, so no response came back at all. Saying
+      // "Failed to fetch" tells nobody anything; this says what to do.
+      const size = (prepared.size / 1048576).toFixed(1)
+      throw new Error(`${file.name} (${size}MB) did not reach the server. Check your connection and try again, or use a smaller file.`)
+    }
     const data = await res.json().catch(() => ({}))
-    if (!res.ok || !data?.ok) throw new Error(data?.error || `Failed to upload ${file.name}`)
+    if (!res.ok || !data?.ok) throw new Error(data?.error || `${file.name} could not be uploaded.`)
     return data.url as string
   }
 
@@ -68,22 +144,25 @@ export default function UploadWorkPage() {
       setIsSubmitting(true)
 
       // 1. Upload cover + every project image (each as its own small request).
+      setUploadStep(`Preparing ${imagesToAdd.length + 1} files`)
       const coverImagePath = await uploadViaServer(coverImage, "covers")
-      const uploadedImages = await Promise.all(
-        imagesToAdd.map(async (image, index) => {
-          const imagePath = await uploadViaServer(image.file as File, "works")
-          return {
-            image_url: imagePath,
-            position: image.position ?? index,
-            transformations: {
-              size: image.size ?? { width: 100, height: 100 },
-              isFullWidth: image.isFullWidth ?? false,
-              spanRows: image.spanRows ?? 1,
-              ...image.transformations,
-            },
-          }
+
+      const uploadedImages: Array<{ image_url: string; position: number; transformations: Record<string, unknown> }> = []
+      for (const [index, image] of imagesToAdd.entries()) {
+        setUploadStep(`Uploading image ${index + 1} of ${imagesToAdd.length}`)
+        const imagePath = await uploadViaServer(image.file as File, "works")
+        uploadedImages.push({
+          image_url: imagePath,
+          position: image.position ?? index,
+          transformations: {
+            size: image.size ?? { width: 100, height: 100 },
+            isFullWidth: image.isFullWidth ?? false,
+            spanRows: image.spanRows ?? 1,
+            ...image.transformations,
+          },
         })
-      )
+      }
+      setUploadStep("Saving the work")
 
       // 2. Persist the work + images server-side (glashQuery, bypasses RLS).
       const res = await fetch("/api/admin/works", {
@@ -111,6 +190,7 @@ export default function UploadWorkPage() {
       toast.error(`Error: ${error.message || "Please try again."}`)
     } finally {
       setIsSubmitting(false)
+      setUploadStep("")
     }
   }
 
@@ -149,13 +229,44 @@ export default function UploadWorkPage() {
           <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">Upload new work</h1>
           <p className="text-xs text-gray-500">The preview on the right is the project page as a visitor will see it.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* The draft lives on this computer, not on a server, so it survives
+              a closed tab and can be carried to another machine. */}
+          <input
+            ref={draftInputRef}
+            type="file"
+            accept=".cdswork,application/json"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ""
+              if (file) void openDraftFromComputer(file)
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => draftInputRef.current?.click()}
+            disabled={Boolean(draftBusy) || isSubmitting}
+            title="Open a draft saved earlier on this computer"
+            className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm text-gray-600 transition hover:bg-gray-50 hover:text-gray-800 disabled:opacity-50"
+          >
+            {draftBusy === "open" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderOpen className="h-4 w-4" />} Open draft
+          </button>
+          <button
+            type="button"
+            onClick={() => void saveDraftToComputer()}
+            disabled={Boolean(draftBusy) || isSubmitting}
+            title="Save this work to your computer so you can continue later"
+            className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm text-gray-600 transition hover:bg-gray-50 hover:text-gray-800 disabled:opacity-50"
+          >
+            {draftBusy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save draft
+          </button>
           <button onClick={() => router.push("/admin")} className="px-4 py-2 text-sm text-gray-500 hover:text-gray-700 border border-gray-200 rounded-xl hover:bg-gray-50 transition">
             Cancel
           </button>
           <button type="button" onClick={handleFinalSubmit} disabled={isSubmitting}
             className="flex items-center gap-2 px-5 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition disabled:opacity-50">
-            {isSubmitting ? <><Loader2 className="w-4 h-4 animate-spin" /> Uploading</> : <><Upload className="w-4 h-4" /> Publish work</>}
+            {isSubmitting ? <><Loader2 className="w-4 h-4 animate-spin" /> {uploadStep || "Uploading"}</> : <><Upload className="w-4 h-4" /> Publish work</>}
           </button>
         </div>
       </div>

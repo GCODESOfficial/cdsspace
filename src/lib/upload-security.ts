@@ -91,6 +91,18 @@ const OFFICE_ZIP_EXTENSIONS = new Set(["docx", "docm", "xlsx", "xlsm", "pptx", "
 const DESIGN_ZIP_EXTENSIONS = new Set(["idml", "sketch", "xd"]);
 const DESIGN_ARCHIVE_EXTENSIONS = new Set(["7z", "rar", "gz", "tar"]);
 const DESIGN_TEXT_EXTENSIONS = new Set(["txt", "md", "markdown", "csv", "json"]);
+/**
+ * Three dimensional work: product renders, packaging mock-ups, scenes.
+ *
+ * Verified the same way as any other binary asset, by its own signature where
+ * it has one. The text formats (obj, mtl, gltf, dae, ply, ascii stl) are
+ * checked for active content instead, because they are plain text that some
+ * viewers will happily execute parts of.
+ */
+const MODEL_TEXT_EXTENSIONS = new Set(["obj", "mtl", "gltf", "dae", "ply"]);
+const MODEL_BINARY_EXTENSIONS = new Set(["glb", "fbx", "stl", "3ds", "blend", "usd", "usdc", "usda", "abc"]);
+/** Model formats that are archives underneath, so the zip inspector sees them first. */
+const MODEL_ZIP_EXTENSIONS = new Set(["usdz"]);
 const DESIGN_OPAQUE_EXTENSIONS = new Set(["fig", "afdesign", "afphoto", "afpub"]);
 const DESIGN_BINARY_EXTENSIONS = new Set([
   "ai", "psd", "psb", "eps", "ps", "indd", "cdr",
@@ -99,6 +111,15 @@ const DESIGN_BINARY_EXTENSIONS = new Set([
   "mp4", "mov", "m4v", "webm", "mkv", "avi",
   "mp3", "wav", "m4a", "aac",
 ]);
+
+const MODEL_CONTENT_TYPES: Record<string, string> = {
+  glb: "model/gltf-binary", gltf: "model/gltf+json", usdz: "model/vnd.usdz+zip",
+  obj: "text/plain; charset=utf-8", mtl: "text/plain; charset=utf-8",
+  dae: "model/vnd.collada+xml", ply: "application/octet-stream", stl: "model/stl",
+  fbx: "application/octet-stream", "3ds": "application/octet-stream",
+  blend: "application/octet-stream", usd: "model/vnd.usd", usdc: "model/vnd.usd", usda: "model/vnd.usd",
+  abc: "application/octet-stream",
+};
 
 const VERIFIED_BINARY_CONTENT_TYPES: Record<string, string> = {
   tif: "image/tiff", tiff: "image/tiff", bmp: "image/bmp", heic: "image/heic", heif: "image/heif",
@@ -145,6 +166,30 @@ function validateSafeSvg(buffer: Buffer) {
   }
   if (/<script\b|<foreignObject\b|<iframe\b|<object\b|<embed\b|<!ENTITY\b|\son[a-z]+\s*=|javascript\s*:|@import\b|(?:href|xlink:href)\s*=\s*["'](?:https?:|\/\/|data:text\/html)/i.test(markup)) {
     throw new UploadSecurityError("Blocked: the SVG contains active or externally executable content.");
+  }
+}
+
+/**
+ * A model's own signature, where the format has one.
+ *
+ * Formats without a reliable magic number (fbx ascii, stl binary, 3ds) are
+ * accepted on the strength of the malware and active-content scans that have
+ * already run, rather than being refused for lacking a header they never had.
+ */
+function hasModelSignature(buffer: Buffer, ext: string) {
+  switch (ext) {
+    case "glb":
+      return startsWithAscii(buffer, "glTF");
+    case "usdz":
+      // A usdz is a zip archive holding the stage and its textures.
+      return buffer.length >= 2 && buffer[0] === 0x50 && buffer[1] === 0x4b;
+    case "fbx":
+      // Binary fbx announces itself; the ascii form is plain text.
+      return startsWithAscii(buffer, "Kaydara FBX Binary") || !buffer.includes(0);
+    case "blend":
+      return startsWithAscii(buffer, "BLENDER");
+    default:
+      return true;
   }
 }
 
@@ -227,6 +272,15 @@ function safeDesignAsset(buffer: Buffer, ext: string): SafeUpload {
   if (DESIGN_BINARY_EXTENSIONS.has(ext)) {
     if (!hasDesignSignature(buffer, ext)) throw new UploadSecurityError(`The .${ext} delivery asset could not be verified.`);
     return { buffer, contentType: VERIFIED_BINARY_CONTENT_TYPES[ext] || "application/octet-stream", ext, kind: "document" };
+  }
+  if (MODEL_TEXT_EXTENSIONS.has(ext)) {
+    const active = scanForActiveContent(buffer);
+    if (active) throw new UploadSecurityError(`Blocked: the model contains ${active}.`);
+    return { buffer, contentType: MODEL_CONTENT_TYPES[ext] || "text/plain; charset=utf-8", ext, kind: "document" };
+  }
+  if (MODEL_BINARY_EXTENSIONS.has(ext)) {
+    if (!hasModelSignature(buffer, ext)) throw new UploadSecurityError(`The .${ext} model could not be verified.`);
+    return { buffer, contentType: MODEL_CONTENT_TYPES[ext] || "application/octet-stream", ext, kind: "document" };
   }
   if (DESIGN_OPAQUE_EXTENSIONS.has(ext)) {
     return { buffer, contentType: "application/octet-stream", ext, kind: "document" };
@@ -488,7 +542,14 @@ export async function assertSafeImage(
   if (!meta.width || !meta.height) throw new UploadSecurityError("The file is not a valid image.");
   const maxDimension = opts.maxDimension === undefined ? MAX_DIMENSION : opts.maxDimension;
   if (maxDimension !== null && (meta.width > maxDimension || meta.height > maxDimension)) {
-    throw new UploadSecurityError(`Image dimensions exceed ${maxDimension}px.`);
+    // Say which image, how big it is, and what the limit is. "Image
+    // dimensions exceed 5000px" on a page holding eight images tells the
+    // person neither which file to fix nor by how much.
+    const name = uploadName(file) || "This image";
+    const megabytes = buffer.length ? `${(buffer.length / 1048576).toFixed(1)}MB, ` : "";
+    throw new UploadSecurityError(
+      `${name} is ${meta.width} by ${meta.height} pixels (${megabytes}limit ${maxDimension}px on the longest edge). Resize it and try again.`,
+    );
   }
   const swapOrientation = Boolean(meta.orientation && meta.orientation >= 5 && meta.orientation <= 8);
   const width = swapOrientation ? meta.height : meta.width;
@@ -632,6 +693,12 @@ export async function assertSafeUpload(
     const zip = inspectZip(buffer, Math.min(Math.max(maxBytes * 40, 100 * 1024 * 1024), 1024 * 1024 * 1024));
     if (doc.kind === "zip" && wantsDesign && DESIGN_ZIP_EXTENSIONS.has(originalExt)) {
       return { buffer, contentType: "application/octet-stream", ext: originalExt, kind: "document" };
+    }
+    // A usdz is a zip holding a stage and its textures, which is why it
+    // reaches the archive branch rather than the model one. Its contents are
+    // inspected like any other archive; only the extension is recognised here.
+    if (doc.kind === "zip" && wantsDesign && MODEL_ZIP_EXTENSIONS.has(originalExt)) {
+      return { buffer, contentType: MODEL_CONTENT_TYPES[originalExt] || "application/octet-stream", ext: originalExt, kind: "document" };
     }
     if (doc.kind === "zip" && wantsZip && originalExt === "zip") {
       return { buffer, contentType: "application/zip", ext: "zip", kind: "zip" };

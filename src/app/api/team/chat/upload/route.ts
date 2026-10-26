@@ -4,6 +4,7 @@ import { getGlashDbAdmin } from "@/lib/glashdb";
 import { getChatViewer } from "@/lib/team-chat-auth";
 import { validateChatUpload } from "@/lib/chat-upload-limits";
 import { canViewTeamThread, isAttachmentRestrictedThread } from "@/lib/team-chat-server";
+import { viewerIsSuperAdmin } from "@/lib/team-chat-auth";
 import { assertSafeUpload, UploadSecurityError } from "@/lib/upload-security";
 
 export const runtime = "nodejs";
@@ -29,7 +30,13 @@ export async function POST(req: Request) {
       if (!(await canViewTeamThread(viewer, threadId))) {
         return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
       }
-      if (await isAttachmentRestrictedThread(threadId) && !file.type.startsWith("image/") && !file.type.startsWith("audio/")) {
+      // Admins are exempt. "Keep documents in managed group spaces" is a rule
+      // for team members; applying it to the person who manages those spaces
+      // meant a super admin could not send a PDF in any of the direct threads
+      // that predate the includes_admin flag being set.
+      const restricted = !viewerIsSuperAdmin(viewer)
+        && await isAttachmentRestrictedThread(threadId);
+      if (restricted && !file.type.startsWith("image/") && !file.type.startsWith("audio/")) {
         return NextResponse.json(
           { ok: false, error: "Documents and videos belong in a department or project group chat. Photos and voice notes can be sent directly in this chat." },
           { status: 403 },
