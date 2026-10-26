@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Download } from "lucide-react";
+import { CompanyProfileDownload } from "@/components/deals/CompanyProfileDownload";
 import { CompanyProfileReader } from "@/components/deals/CompanyProfileReader";
 import { sharedCompanyProfile } from "@/lib/deal-company-profile";
 import { publicSiteOrigin } from "@/lib/public-site";
@@ -73,15 +73,10 @@ export default async function SharedCompanyProfilePage({ params }: { params: Pro
           <h1 className="truncate text-lg font-bold text-[#07133B]">CDS Space company profile</h1>
           <p className="mt-0.5 text-sm text-slate-500">Who we are, what we do, and the work behind it.</p>
         </div>
-        {/* A download endpoint, not a page: a Link would route to it client
-            side and hand back JSON instead of a file. */}
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        <a
-          href={`${file}?download=1`}
-          className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white shadow-lg shadow-blue-600/30 hover:bg-[#083EC0]"
-        >
-          <Download className="h-4 w-4" /> Download
-        </a>
+        {/* Download endpoints, not pages: a Link would route to them client
+            side and hand back JSON instead of a file. The copy offered follows
+            the language the visitor is reading in. */}
+        <CompanyProfileDownload file={file} />
       </div>
 
       {/* The pages themselves, on the same pale ground an invoice uses, rather
@@ -90,6 +85,7 @@ export default async function SharedCompanyProfilePage({ params }: { params: Pro
         fileUrl={file}
         pageCount={profile.page_count}
         pageBaseUrl={`/api/company-profile/${encodeURIComponent(token)}/page`}
+        textUrl={`/api/company-profile/${encodeURIComponent(token)}/text`}
       />
 
       <p className="mt-8 text-center text-xs text-slate-400">

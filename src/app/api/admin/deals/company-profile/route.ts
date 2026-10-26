@@ -8,6 +8,7 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { glashQuery } from "@/lib/glashdb/postgres";
 import { assertTrustedMutationOrigin } from "@/lib/intelligence/security";
 import { assertSafeUpload, UploadSecurityError } from "@/lib/upload-security";
+import { companyProfilePageText } from "@/lib/company-profile-text";
 import { logActivity } from "@/lib/activity-log";
 import {
   COMPANY_PROFILE_MAX_BYTES,
@@ -87,6 +88,14 @@ export async function POST(req: NextRequest) {
          size_bytes = excluded.size_bytes, uploaded_by = excluded.uploaded_by, uploaded_at = now()`,
       [storagePath, safeName(file.name), safe.buffer.byteLength, session.name || session.email],
     );
+    // Reading twenty pages out of a ten megabyte document takes half a minute,
+    // and the first visitor reading in another language should not be the one
+    // who waits for it. Started here and not waited on: a failure costs
+    // nothing, because the text endpoint reads it on demand anyway.
+    void currentCompanyProfile()
+      .then((saved) => (saved ? companyProfilePageText(saved) : null))
+      .catch(() => undefined);
+
     // The replaced file is no longer reachable from anywhere, so it goes.
     if (previous?.storage_path && previous.storage_path !== storagePath) {
       await storage.storage.from(DEALS_ASSETS_BUCKET).remove([previous.storage_path]).catch(() => undefined);

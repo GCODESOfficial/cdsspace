@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { useSelectedLanguage } from "@/lib/use-selected-language";
 
 /**
  * The company profile, read a page at a time.
@@ -112,12 +113,64 @@ async function openProfileDocument(fileUrl: string, onProgress: (value: number) 
   return work;
 }
 
+/**
+ * The profile's words in the visitor's language.
+ *
+ * The pages are artwork and stay exactly as they were designed. This fetches
+ * what those pages say, translated, so a reader who does not read English can
+ * follow the document rather than look at it. English asks for nothing, and a
+ * translation that fails leaves the pages alone instead of putting an error
+ * over a document that is working perfectly well.
+ */
+function useProfileTranslation(textUrl?: string) {
+  const lang = useSelectedLanguage();
+  const [pages, setPages] = useState<Record<number, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setPages({});
+    setFailed(false);
+    if (!textUrl || lang === "en") return;
+    let cancelled = false;
+    setBusy(true);
+    fetch(`${textUrl}?lang=${encodeURIComponent(lang)}`, { cache: "no-store" })
+      .then(async (response) => {
+        const json = await response.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!response.ok || !json.ok) { setFailed(true); return; }
+        const next: Record<number, string> = {};
+        for (const entry of json.pages || []) {
+          if (entry && typeof entry.text === "string" && entry.text.trim()) next[Number(entry.page)] = entry.text.trim();
+        }
+        setPages(next);
+        setFailed(Object.keys(next).length === 0);
+      })
+      .catch(() => { if (!cancelled) setFailed(true); })
+      .finally(() => { if (!cancelled) setBusy(false); });
+    return () => { cancelled = true; };
+  }, [textUrl, lang]);
+
+  const notice = lang === "en" || !textUrl
+    ? ""
+    : busy
+      ? "Reading the profile in your language"
+      : failed
+        ? "This profile could not be translated, so it is shown as it was written."
+        : "The pages are the designed document in English. Under each one is what it says, in your language.";
+
+  return { lang, pages, busy, notice };
+}
+
 export function CompanyProfileReader({
   fileUrl,
   pageCount: storedPageCount = 0,
   pageBaseUrl,
+  textUrl,
 }: {
   fileUrl: string;
+  /** Where this profile's words can be read in the visitor's language. */
+  textUrl?: string;
   /** Pages rendered when the profile was uploaded, if there are any. */
   pageCount?: number;
   /**
@@ -130,32 +183,44 @@ export function CompanyProfileReader({
    */
   pageBaseUrl?: string;
 }) {
+  const translation = useProfileTranslation(textUrl);
   // The fast path: the pages already exist as images, so there is no document
   // to download and nothing to render. The browser lazy loads them itself.
   if (storedPageCount > 0 && pageBaseUrl) {
     return (
       <div className="mx-auto flex max-w-[820px] flex-col gap-5">
+        {translation.notice && (
+          <p className="rounded-[14px] border border-blue-100 bg-white px-4 py-3 text-xs text-slate-600 shadow-[0_12px_34px_rgba(15,40,90,0.07)]">
+            {translation.busy && <Loader2 className="mr-1.5 inline h-3.5 w-3.5 animate-spin text-[#0A4FE8]" />}
+            {translation.notice}
+          </p>
+        )}
         {Array.from({ length: storedPageCount }, (_, index) => index + 1).map((number) => (
-          <figure
-            key={number}
-            className="overflow-hidden rounded-[16px] border border-blue-100 bg-white shadow-[0_12px_34px_rgba(15,40,90,0.07)]"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={`${pageBaseUrl}/${number}`}
-              alt={`Page ${number}`}
-              className="block w-full"
-              loading={number <= 2 ? "eager" : "lazy"}
-              decoding="async"
-              fetchPriority={number === 1 ? "high" : "auto"}
-            />
+          <figure key={number} className="m-0">
+            <div className="overflow-hidden rounded-[16px] border border-blue-100 bg-white shadow-[0_12px_34px_rgba(15,40,90,0.07)]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`${pageBaseUrl}/${number}`}
+                alt={`Page ${number}`}
+                className="block w-full"
+                loading={number <= 2 ? "eager" : "lazy"}
+                decoding="async"
+                fetchPriority={number === 1 ? "high" : "auto"}
+              />
+            </div>
+            {/* What the designed page says, in the visitor's language. */}
+            {translation.pages[number] ? (
+              <figcaption className="mt-2 rounded-[14px] border border-blue-100 bg-white px-4 py-3 text-sm leading-6 text-slate-700 shadow-[0_12px_34px_rgba(15,40,90,0.05)]">
+                {translation.pages[number]}
+              </figcaption>
+            ) : null}
           </figure>
         ))}
       </div>
     );
   }
 
-  return <DocumentReader fileUrl={fileUrl} />;
+  return <DocumentReader fileUrl={fileUrl} textUrl={textUrl} />;
 }
 
 /**
@@ -165,7 +230,8 @@ export function CompanyProfileReader({
  * page rendering failed. Correct, just slower, because the whole file has to
  * arrive before anything can be drawn.
  */
-function DocumentReader({ fileUrl }: { fileUrl: string }) {
+function DocumentReader({ fileUrl, textUrl }: { fileUrl: string; textUrl?: string }) {
+  const translation = useProfileTranslation(textUrl);
   const [pages, setPages] = useState<Rendered[]>([]);
   const [pageCount, setPageCount] = useState(0);
   const [shape, setShape] = useState<{ width: number; height: number } | null>(null);
@@ -315,6 +381,12 @@ function DocumentReader({ fileUrl }: { fileUrl: string }) {
 
   return (
     <div className="mx-auto flex max-w-[820px] flex-col gap-5">
+      {translation.notice && (
+        <p className="rounded-[14px] border border-blue-100 bg-white px-4 py-3 text-xs text-slate-600 shadow-[0_12px_34px_rgba(15,40,90,0.07)]">
+          {translation.busy && <Loader2 className="mr-1.5 inline h-3.5 w-3.5 animate-spin text-[#0A4FE8]" />}
+          {translation.notice}
+        </p>
+      )}
       {slots.map((number) => {
         const rendered = pages.find((entry) => entry.page === number);
         return (
@@ -324,6 +396,7 @@ function DocumentReader({ fileUrl }: { fileUrl: string }) {
             rendered={rendered}
             aspect={aspect}
             onNear={() => request(number)}
+            translation={translation.pages[number] || ""}
           />
         );
       })}
@@ -358,11 +431,14 @@ function PageSlot({
   rendered,
   aspect,
   onNear,
+  translation,
 }: {
   number: number;
   rendered?: Rendered;
   aspect: string;
   onNear: () => void;
+  /** What this page says in the visitor's language, when it is not English. */
+  translation?: string;
 }) {
   const holder = useRef<HTMLElement | null>(null);
   const asked = useRef(false);
@@ -384,19 +460,29 @@ function PageSlot({
   }, [rendered, onNear]);
 
   return (
-    <figure
-      ref={holder}
-      className="overflow-hidden rounded-[16px] border border-blue-100 bg-white shadow-[0_12px_34px_rgba(15,40,90,0.07)]"
-      style={{ aspectRatio: rendered ? `${rendered.width} / ${rendered.height}` : aspect }}
-    >
-      {rendered ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={rendered.url} alt={`Page ${number}`} className="block w-full" decoding="async" />
-      ) : (
-        <div className="grid h-full place-items-center">
-          <span className="text-xs font-semibold text-slate-300">{number}</span>
-        </div>
-      )}
+    <figure className="m-0">
+      {/* The page keeps its own shape, so the document does not jump about as
+          pages arrive. The translation sits under it rather than over it: the
+          designed page is still the thing being read. */}
+      <div
+        ref={holder as React.RefObject<HTMLDivElement>}
+        className="overflow-hidden rounded-[16px] border border-blue-100 bg-white shadow-[0_12px_34px_rgba(15,40,90,0.07)]"
+        style={{ aspectRatio: rendered ? `${rendered.width} / ${rendered.height}` : aspect }}
+      >
+        {rendered ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={rendered.url} alt={`Page ${number}`} className="block w-full" decoding="async" />
+        ) : (
+          <div className="grid h-full place-items-center">
+            <span className="text-xs font-semibold text-slate-300">{number}</span>
+          </div>
+        )}
+      </div>
+      {translation ? (
+        <figcaption className="mt-2 rounded-[14px] border border-blue-100 bg-white px-4 py-3 text-sm leading-6 text-slate-700 shadow-[0_12px_34px_rgba(15,40,90,0.05)]">
+          {translation}
+        </figcaption>
+      ) : null}
     </figure>
   );
 }
