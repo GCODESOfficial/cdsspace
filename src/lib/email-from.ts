@@ -213,13 +213,23 @@ async function withSendSlot<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-function withSendTimeout<T>(pending: Promise<T>): Promise<T> {
+/**
+ * A proposal carries its own PDF and often the company profile too, and those
+ * megabytes have to travel before the provider answers. The ceiling therefore
+ * grows with the message: a bare notification still fails fast, while a heavy
+ * attachment is given roughly ten seconds per megabyte to finish uploading.
+ */
+function sendTimeoutFor(bytes: number): number {
+  return Math.min(120_000, EMAIL_SEND_TIMEOUT_MS + Math.ceil(bytes / 1_000_000) * 10_000);
+}
+
+function withSendTimeout<T>(pending: Promise<T>, timeoutMs = EMAIL_SEND_TIMEOUT_MS): Promise<T> {
   return Promise.race([
     pending,
     new Promise<T>((_resolve, reject) => {
       const timer = setTimeout(
-        () => reject(new Error(`Email send timed out after ${EMAIL_SEND_TIMEOUT_MS}ms`)),
-        EMAIL_SEND_TIMEOUT_MS,
+        () => reject(new Error(`Email send timed out after ${timeoutMs}ms`)),
+        timeoutMs,
       );
       // Never keep the process alive just for this timer.
       if (typeof timer.unref === "function") timer.unref();
@@ -274,6 +284,12 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
     ...(input.html?.includes(`cid:${EMAIL_LOGO_CID}`) ? [emailLogoAttachment()] : []),
     ...(input.attachments || []),
   ];
+  const attachmentBytes = attachments.reduce((total, attachment) => {
+    const content = (attachment as { content?: Buffer | string }).content;
+    if (!content) return total;
+    return total + (Buffer.isBuffer(content) ? content.length : Buffer.byteLength(String(content)));
+  }, 0);
+  const sendTimeoutMs = sendTimeoutFor(attachmentBytes);
   const daily = input.dailyThread ? dailyThreadHeaders(input.to) : null;
   const mail = {
     from,
@@ -294,7 +310,7 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
   // Batch callers explicitly own their transport and its lifecycle. Preserve
   // that behaviour rather than retrying through an unrelated provider.
   if (input.transporter) {
-    await withSendSlot(() => withSendTimeout(input.transporter!.sendMail(mail)));
+    await withSendSlot(() => withSendTimeout(input.transporter!.sendMail(mail), sendTimeoutMs));
     return;
   }
 
@@ -320,7 +336,7 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
       ? globalThis.cdsImmediateEmailTransport!
       : createTransportForMode(mode);
     try {
-      await withSendSlot(() => withSendTimeout(transporter.sendMail(mail)));
+      await withSendSlot(() => withSendTimeout(transporter.sendMail(mail), sendTimeoutMs));
       globalThis.cdsImmediateEmailTransport = transporter;
       globalThis.cdsImmediateEmailTransportMode = mode;
       return;
@@ -391,6 +407,47 @@ export function emailSenderAlignmentWarning(): string | null {
   const mode = String(process.env.EMAIL_MODE || "smtp").toLowerCase();
   if (mode === "resend" || mode === "gmail_api") return null;
   return `Mail is sent from a ${accountDomain} account but addressed as ${fromDomain}. Unless ${fromDomain}'s SPF record authorises that provider and DKIM signs for it, gateways such as Proofpoint, Microsoft and Google will filter these messages without bouncing them, so a send can look successful and still never arrive.`;
+}
+
+/**
+ * Is any configured route able to deliver right now?
+ *
+ * A send tries every configured transport in turn, so a pre-flight that only
+ * tests the primary one is stricter than the send it guards: on a host that
+ * blocks outbound SMTP, the SMTP check times out and the send is refused even
+ * though the Gmail HTTPS route would have delivered it. Use this before a
+ * send; use verifyEmailReady() to report on the selected route.
+ *
+ * Returns null when at least one route is usable, otherwise what each failed.
+ */
+export async function verifyEmailDeliveryReady(): Promise<string | null> {
+  const modes = configuredEmailModes();
+  if (!modes.length) return "Email is not configured.";
+  const failures: string[] = [];
+  for (const mode of modes) {
+    if (mode === "gmail_api") {
+      const credentials = gmailApiCredsFromEnv();
+      const error = credentials ? await verifyGmailApi(credentials) : "Gmail API email is not configured.";
+      if (!error) return null;
+      failures.push(error);
+      continue;
+    }
+    if (mode === "resend") {
+      if (process.env.RESEND_API_KEY) return null;
+      failures.push("Resend email is selected but not configured.");
+      continue;
+    }
+    const transport = createTransportForMode("smtp");
+    try {
+      await transport.verify();
+      return null;
+    } catch (e) {
+      failures.push(`SMTP connection failed: ${e instanceof Error ? e.message : "unknown error"}`);
+    } finally {
+      transport.close();
+    }
+  }
+  return `Email could not be sent through any configured route. ${failures.join(" ")}`;
 }
 
 export async function verifyEmailReady(

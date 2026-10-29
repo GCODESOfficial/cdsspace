@@ -97,11 +97,15 @@ export function createGmailApiTransport(creds: GmailApiCreds) {
         if (err) return callback(err);
         try {
           const token = await getGmailAccessToken(creds);
+          // A proposal with its PDF and the company profile attached is a
+          // multi-megabyte upload, so the ceiling grows with the message
+          // instead of cutting a large but healthy send off at 15 seconds.
+          const uploadTimeoutMs = Math.min(120_000, 15_000 + Math.ceil(raw.length / 1_000_000) * 10_000);
           const res = await fetch(
             "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
             {
               method: "POST",
-              signal: AbortSignal.timeout(15_000),
+              signal: AbortSignal.timeout(uploadTimeoutMs),
               headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
               body: JSON.stringify({ raw: raw.toString("base64url") }),
             },

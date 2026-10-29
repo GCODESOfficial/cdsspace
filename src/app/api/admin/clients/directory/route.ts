@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-api-auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { sendEmail, verifyEmailReady } from "@/lib/email-from";
+import { sendEmail, verifyEmailDeliveryReady } from "@/lib/email-from";
 import { brandedEmailHtml } from "@/lib/email-template";
 import { logActivity } from "@/lib/activity-log";
 import {
@@ -143,7 +143,7 @@ export async function PATCH(req: NextRequest) {
     if (action === "invite") {
       const manualClientId = text(body.manual_client_id, 80);
       if (!manualClientId) return NextResponse.json({ error: "Client ID is required." }, { status: 400 });
-      const emailReadinessError = await verifyEmailReady();
+      const emailReadinessError = await verifyEmailDeliveryReady();
       if (emailReadinessError) {
         console.error("[client-invite] email transport is unavailable:", emailReadinessError);
         return NextResponse.json({ error: "Client invitations are temporarily unavailable because email delivery is offline. Please try again shortly." }, { status: 503 });

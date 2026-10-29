@@ -6,7 +6,7 @@ import { companyProfileBytes, currentCompanyProfile, proposalPdf } from "@/lib/d
 import { buildProposalEmailOpening } from "@/lib/deals-ai";
 import { normalizeDeck } from "@/lib/proposal-deck";
 import { brandedEmailHtml } from "@/lib/email-template";
-import { emailSenderAlignmentWarning, sendEmail, verifyEmailReady } from "@/lib/email-from";
+import { emailSenderAlignmentWarning, sendEmail, verifyEmailDeliveryReady } from "@/lib/email-from";
 import { CDS_SENDER, cleanCopy } from "@/lib/ai/cds-voice";
 import { friendlyCompanyName } from "@/lib/prospect-outreach-writer";
 import { emailCoverHtml, isEmailCoverPath, loadEmailCover } from "@/lib/email-cover";
@@ -130,7 +130,7 @@ export async function sendProposalNow(options: {
   const { toList, ccList, bccList } = addresses;
   const recipient = toList[0];
 
-  const readyError = await verifyEmailReady();
+  const readyError = await verifyEmailDeliveryReady();
   if (readyError) return { ok: false, status: 503, error: readyError };
 
   const link = `${siteUrl()}/proposal/${proposal.public_token}`;

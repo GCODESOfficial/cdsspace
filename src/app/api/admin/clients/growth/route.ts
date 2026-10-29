@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-api-auth";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { logActivity } from "@/lib/activity-log";
-import { sendEmail, verifyEmailReady } from "@/lib/email-from";
+import { sendEmail, verifyEmailDeliveryReady } from "@/lib/email-from";
 import { brandedEmailHtml } from "@/lib/email-template";
 import { buildCampaignPlans, buildCompanyIntelligence, buildOutreachPack } from "@/lib/sales-growth-ai";
 import { CDS_SERVICE_LINES } from "@/lib/sales-growth-shared";
@@ -395,7 +395,7 @@ export async function POST(req: NextRequest) {
         [outbound.recipient_email, normalizeDomain(outbound.domain || outbound.recipient_email.split("@")[1])],
       );
       if (suppressed) return NextResponse.json({ ok: false, error: "This recipient or domain is on the suppression list." }, { status: 409 });
-      const readyError = await verifyEmailReady();
+      const readyError = await verifyEmailDeliveryReady();
       if (readyError) return NextResponse.json({ ok: false, error: readyError }, { status: 503 });
       const claimed = await glashMaybeOne<any>(`update public.sales_growth_emails set status='sending', updated_at=now() where id=$1 and workspace_id=$2 and status='approved' returning id`, [emailId, workspaceId]);
       if (!claimed) return NextResponse.json({ ok: false, error: "This message is already being processed." }, { status: 409 });
