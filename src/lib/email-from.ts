@@ -399,27 +399,25 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
  * mailbox, rather than being discovered weeks later through silence.
  */
 export function emailSenderAlignmentWarning(): string | null {
-  const from = String(process.env.EMAIL_FROM || "").trim().toLowerCase();
+  const from = String(EMAIL_FROM).trim().toLowerCase();
   const account = String(process.env.EMAIL_USER || "").trim().toLowerCase();
   const fromDomain = from.includes("@") ? from.split("@").pop() || "" : from;
   const accountDomain = account.includes("@") ? account.split("@").pop() || "" : "";
-  if (!fromDomain || !accountDomain || fromDomain === accountDomain) return null;
-  const mode = String(process.env.EMAIL_MODE || "smtp").toLowerCase();
-  if (mode === "resend" || mode === "gmail_api") return null;
-  return `Mail is sent from a ${accountDomain} account but addressed as ${fromDomain}. Unless ${fromDomain}'s SPF record authorises that provider and DKIM signs for it, gateways such as Proofpoint, Microsoft and Google will filter these messages without bouncing them, so a send can look successful and still never arrive.`;
+  if (!fromDomain) return null;
+  // Resend refuses to send for a domain until it is verified there, so a
+  // Resend route is aligned by construction.
+  if (EMAIL_MODE === "resend") return null;
+  // The Gmail API is no more aligned than Gmail's SMTP: both leave the
+  // message with the account's own envelope sender and DKIM signature, so an
+  // address on another domain still fails DMARC alignment. Only a mailbox on
+  // the sending domain fixes it.
+  if (!accountDomain) {
+    return `No sending mailbox is configured, so mail addressed as ${fromDomain} cannot be authenticated for that domain.`;
+  }
+  if (accountDomain === fromDomain) return null;
+  return `Mail is sent through a ${accountDomain} mailbox but addressed as ${fromDomain}. ${fromDomain}'s own mail host signs for that domain; a ${accountDomain} account does not, so these messages fail DMARC alignment and gateways such as Proofpoint, Microsoft and Google filter them without bouncing, which makes a send look successful when it never arrived. Point EMAIL_USER, EMAIL_PASS and EMAIL_HOST at the ${fromDomain} mailbox to resolve it.`;
 }
 
-/**
- * Is any configured route able to deliver right now?
- *
- * A send tries every configured transport in turn, so a pre-flight that only
- * tests the primary one is stricter than the send it guards: on a host that
- * blocks outbound SMTP, the SMTP check times out and the send is refused even
- * though the Gmail HTTPS route would have delivered it. Use this before a
- * send; use verifyEmailReady() to report on the selected route.
- *
- * Returns null when at least one route is usable, otherwise what each failed.
- */
 export async function verifyEmailDeliveryReady(): Promise<string | null> {
   const modes = configuredEmailModes();
   if (!modes.length) return "Email is not configured.";
