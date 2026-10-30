@@ -833,6 +833,66 @@ export async function buildProposalEmail(input: {
   }
 }
 
+/**
+ * The same proposal, written for a WhatsApp or DM thread.
+ *
+ * A message in a chat window is read in a different posture than an email: it
+ * is short, it is from a person, and it arrives without a subject line to
+ * earn the open. So this is not the email trimmed down. It greets, names one
+ * concrete thing we noticed, and leaves the link to do the rest. The link is
+ * added by the caller, never written here, so it is always the real one.
+ */
+export async function buildProposalDirectMessage(input: {
+  brandName: string;
+  focusArea: string;
+  deck: ProposalDeck;
+  senderName: string;
+}): Promise<string> {
+  const brand = String(input.brandName || "").trim() || "your team";
+  const fallback = `Hello ${brand} team, this is ${input.senderName} at CDS Space. We looked at your brand${input.focusArea ? ` and your ${String(input.focusArea).toLowerCase()}` : ""} and put together a short proposal on what we would change first. It is here if it is useful.`;
+  if (!canUseAi()) return fallback;
+
+  const system = [
+    "You write a first message sent to a company on WhatsApp or a social media DM, delivering a branding proposal.",
+    "It is read on a phone, in a chat window, from someone they have never met. It must read like a person typing, not like marketing.",
+    PROPOSAL_VOICE,
+    `Open by greeting the company by name and saying who is writing: ${input.senderName} at CDS Space.`,
+    "Then name one specific, concrete thing from the deck about their brand that a stranger would not have bothered to notice, and say in plain words what it is costing them or opening up for them.",
+    "Close by pointing at the proposal as something they can look at in their own time. Never ask for a call, never ask them to reply, never create urgency.",
+    "Three or four short sentences, at most 65 words in all. No bullet points, no headings, no bold, no emoji, no hashtags, no exclamation marks, no em dashes.",
+    "Do not write a link or a URL of any kind, and do not say attached. The link is added after you.",
+    "Do not sign off and do not add a name at the end. The greeting already says who is writing.",
+    "Ground every claim in the supplied deck. Never invent figures, results, timelines, competitors or relationships.",
+    "Vary the wording every time; do not reuse a stock opening.",
+    'Return strict JSON: {"message": string}.',
+  ].join("\n");
+
+  const evidence = {
+    brand_name: input.brandName,
+    focus_area: input.focusArea,
+    cover: input.deck.cover,
+    big_picture: input.deck.big_picture,
+    opportunities: input.deck.opportunities,
+    payoff: input.deck.payoff,
+  };
+
+  try {
+    const { text } = await chatComplete(
+      [{ role: "system", content: system }, { role: "user", content: JSON.stringify(evidence).slice(0, 12_000) }],
+      { response_format: { type: "json_object" }, model: WRITING_MODEL, temperature: 0.8, max_tokens: 300 },
+    );
+    const parsed = objectFrom(text);
+    // A model that slipped a link in anyway loses it: the caller owns the link.
+    const message = cleanCopy(String(parsed.message || ""))
+      .replace(/https?:\/\/\S+/gi, "")
+      .replace(/[ \t]{2,}/g, " ")
+      .trim();
+    return message.slice(0, 700) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 /** Kept for callers that only need the opening. */
 export async function buildProposalEmailOpening(input: {
   brandName: string;

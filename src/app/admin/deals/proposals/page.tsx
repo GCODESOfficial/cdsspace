@@ -4,8 +4,8 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowDown, ArrowUp, CalendarClock, ChevronRight, ChevronsUpDown, Download, ExternalLink, Eye, FileImage, FileText, Loader2, Mail,
-  Paperclip, PenLine, Plus, RotateCw, Search, Send, Trash2, Upload, Users, X,
+  ArrowDown, ArrowUp, CalendarClock, Check, ChevronRight, ChevronsUpDown, Copy, Download, ExternalLink, Eye, FileImage, FileText, Instagram,
+  Facebook, Linkedin, Loader2, Mail, MessageCircle, Paperclip, PenLine, Plus, RotateCw, Search, Send, Trash2, Upload, Users, X, Youtube,
 } from "lucide-react";
 import ProposalDeckView, { ProposalEditProvider } from "@/components/proposal/ProposalDeck";
 import { useSelectedLanguage } from "@/lib/use-selected-language";
@@ -16,6 +16,8 @@ import { clockStatus, waitLabel, type CompanyClock } from "@/lib/business-hours"
 import {
   insertDeckItem, normalizeDeck, PROPOSAL_STAGES, removeDeckItem, setDeckValue, type ProposalDeck, type ProposalStage,
 } from "@/lib/proposal-deck";
+import { PageNotice } from "@/components/ui/PageNotice";
+import { whatsAppChannel, type OutreachChannel } from "@/lib/proposal-outreach";
 
 type Proposal = {
   id: string; public_token: string; brand_name: string; title: string; focus_area: string;
@@ -100,6 +102,18 @@ export default function DealProposalsPage() {
   const [attachProfile, setAttachProfile] = useState(false);
   // The send window: To (every address on file, editable), CC and BCC.
   const [sendOpen, setSendOpen] = useState(false);
+  // Email is one way in. The other is their WhatsApp or a social inbox, which
+  // for a lot of these companies is read faster.
+  const [sendTab, setSendTab] = useState<"email" | "direct">("email");
+  const [outreachChannels, setOutreachChannels] = useState<OutreachChannel[]>([]);
+  const [outreachMessage, setOutreachMessage] = useState("");
+  const [outreachLink, setOutreachLink] = useState("");
+  const [outreachLoaded, setOutreachLoaded] = useState(false);
+  const [outreachCountry, setOutreachCountry] = useState("");
+  // Research rarely holds a number, and their WhatsApp is often on the very
+  // page the sender is looking at, so one can be typed straight in.
+  const [waNumber, setWaNumber] = useState("");
+  const [copiedKey, setCopiedKey] = useState("");
   const [sendTo, setSendTo] = useState<string[]>([]);
   const [sendCc, setSendCc] = useState<string[]>([]);
   const [sendBcc, setSendBcc] = useState<string[]>([]);
@@ -459,10 +473,73 @@ export default function DealProposalsPage() {
     } finally { setBusy(""); }
   };
 
+  /**
+   * Their number and their accounts, each as a link that opens the
+   * conversation. Opened once per send window; "write" asks for fresh copy.
+   */
+  const loadOutreach = async (write: boolean) => {
+    if (!selected) return;
+    setBusy(write ? "write-dm" : "outreach"); setNotice(null);
+    try {
+      const response = await fetch("/api/admin/deals", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "proposal_outreach", id: selected.id, write, message: write ? "" : outreachMessage }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(json.error || "The outreach links could not be prepared.");
+      setOutreachChannels(Array.isArray(json.channels) ? json.channels : []);
+      setOutreachMessage(String(json.message || ""));
+      setOutreachLink(String(json.link || ""));
+      setOutreachCountry(String(json.countryIso || ""));
+      setOutreachLoaded(true);
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "The outreach links could not be prepared." });
+    } finally { setBusy(""); }
+  };
+
+  /** The message as it stands, with the proposal link on its own line. */
+  const outreachText = useMemo(() => {
+    const body = outreachMessage.trim().replace(/\s*https?:\/\/\S+\s*$/i, "").trim();
+    return outreachLink ? `${body}\n\n${outreachLink}` : body;
+  }, [outreachMessage, outreachLink]);
+
+  /** The number typed in the window, once it is a number that can be dialled. */
+  const typedWhatsApp = useMemo(
+    () => (waNumber.trim() ? whatsAppChannel({ phone: waNumber, countryIso: outreachCountry, source: "Typed here", message: outreachText }) : null),
+    [waNumber, outreachCountry, outreachText],
+  );
+
+  const copyOutreach = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey((current) => (current === key ? "" : current)), 2000);
+    } catch {
+      setNotice({ tone: "error", text: "The message could not be copied. Select it and copy manually." });
+    }
+  };
+
+  /**
+   * Opens their inbox and records it. A proposal that went out on WhatsApp is
+   * still a proposal that went out, and the timeline is where that is read.
+   */
+  const openChannel = (channel: OutreachChannel) => {
+    const target = channel.messageUrl || channel.profileUrl;
+    window.open(target, "_blank", "noopener,noreferrer");
+    void copyOutreach(channel.key, outreachText);
+    if (!selected) return;
+    void fetch("/api/admin/deals", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "add_proposal_note", id: selected.id, note: `Opened ${channel.label} (${channel.handle}) to send the proposal. The message is on the clipboard.` }),
+    }).then(() => load()).catch(() => { /* the message still went */ });
+  };
+
   /** Opens the send window with every address on file for this company in To. */
   const openSend = async () => {
     if (!selected || !editor) return;
     setSendOpen(true);
+    setSendTab("email");
+    setOutreachChannels([]); setOutreachMessage(""); setOutreachLink(""); setOutreachLoaded(false); setCopiedKey(""); setWaNumber(""); setOutreachCountry("");
     setSendCc([]); setSendBcc([]);
     setRecipientClock(null); setClockLoaded(false);
     const fallback = String(editor.recipient_email || "").split(/[\s,;]+/).map((entry) => entry.trim().toLowerCase()).filter(Boolean);
@@ -680,7 +757,7 @@ export default function DealProposalsPage() {
         </button>
       </header>
 
-      {notice && <div className={`mb-5 rounded-2xl border p-4 text-sm ${notice.tone === "error" ? "border-rose-200 bg-rose-50 text-rose-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>{notice.text}</div>}
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
 
       {/* The company profile that can travel with any proposal. */}
       <section className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
@@ -1122,7 +1199,21 @@ export default function DealProposalsPage() {
               </div>
               <button type="button" onClick={() => setSendOpen(false)} disabled={busy === "send"} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
             </div>
+            {/* Email, or their own inbox. The same proposal either way. */}
+            <div className="flex gap-1 border-b border-slate-100 px-5 pt-1">
+              {([["email", "Email", Mail], ["direct", "WhatsApp and DMs", MessageCircle]] as const).map(([key, label, Icon]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => { setSendTab(key); if (key === "direct" && !outreachLoaded) void loadOutreach(true); }}
+                  className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm ${sendTab === key ? "border-[#0A4FE8] font-semibold text-[#0A4FE8]" : "border-transparent text-slate-500 hover:text-[#07133B]"}`}
+                >
+                  <Icon className="h-4 w-4" /> {label}
+                </button>
+              ))}
+            </div>
             <div className="min-h-0 flex-1 overflow-y-auto">
+                {sendTab === "email" ? (
                 <div className="p-5">
                 <p className="mt-1 text-xs text-slate-500">Sent in the CEO&apos;s name with the branded link and the PDF download. Sending moves the proposal to Sent.</p>
                 <label className={`mt-3 flex items-start gap-2.5 rounded-xl border bg-white px-3 py-2.5 ${companyProfile ? "cursor-pointer border-slate-200" : "border-dashed border-slate-200 opacity-80"}`}>
@@ -1206,11 +1297,131 @@ export default function DealProposalsPage() {
                   </div>
                 </div>
               </div>
+                ) : (
+                <div className="p-5">
+                  <p className="text-xs text-slate-500">
+                    The same proposal, written for a chat window. Open a conversation and the message is copied ready to paste; WhatsApp carries it in for you.
+                  </p>
+
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <span className="text-xs text-slate-500">Message</span>
+                    <button
+                      type="button"
+                      onClick={() => void loadOutreach(true)}
+                      disabled={busy === "write-dm"}
+                      title="Write this message again from the proposal"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0A4FE8] hover:bg-blue-50 disabled:opacity-60"
+                    >
+                      {busy === "write-dm" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PenLine className="h-3.5 w-3.5" />}
+                      {outreachMessage ? "Rewrite with AI" : "Write with AI"}
+                    </button>
+                  </div>
+                  <textarea
+                    value={outreachMessage}
+                    onChange={(event) => setOutreachMessage(event.target.value)}
+                    rows={5}
+                    placeholder={busy === "write-dm" ? "Writing a message from this proposal..." : "A short message is written for you. Edit it freely."}
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#0A4FE8]"
+                  />
+                  {outreachLink && (
+                    <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-400">
+                      <ExternalLink className="h-3 w-3 shrink-0" />
+                      The proposal link is added on its own line: {outreachLink}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void copyOutreach("message", outreachText)}
+                    className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:border-[#0A4FE8] hover:text-[#0A4FE8]"
+                  >
+                    {copiedKey === "message" ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedKey === "message" ? "Copied" : "Copy message with the link"}
+                  </button>
+
+                  <div className="mt-5">
+                    <h3 className="text-sm font-semibold text-[#07133B]">Their WhatsApp number</h3>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Paste the number from their site, their Facebook page or their letterhead. It opens in your own WhatsApp with the message ready.
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <input
+                        value={waNumber}
+                        onChange={(event) => setWaNumber(event.target.value)}
+                        inputMode="tel"
+                        placeholder="+1 952 925 3878"
+                        className="h-11 min-w-[200px] flex-1 rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]"
+                      />
+                      {typedWhatsApp ? (
+                        <button
+                          type="button"
+                          onClick={() => openChannel(typedWhatsApp)}
+                          className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white"
+                        >
+                          <MessageCircle className="h-4 w-4" /> Message {typedWhatsApp.handle} on WhatsApp
+                        </button>
+                      ) : (
+                        <span className="text-xs text-slate-400">{waNumber.trim() ? "Not a number WhatsApp can open yet. Include the country code." : "With the country code, or a local number if their country is known."}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-5">
+                    <h3 className="text-sm font-semibold text-[#07133B]">Where to send it</h3>
+                    {busy === "outreach" || busy === "write-dm" ? (
+                      <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-slate-400"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Gathering their number and accounts</p>
+                    ) : outreachChannels.length ? (
+                      <>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          Check each account is really theirs before you write. Research finds these; it does not confirm them.
+                        </p>
+                        <ul className="mt-2.5 space-y-2">
+                          {outreachChannels.map((channel) => (
+                            <li key={channel.key} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+                              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${CHANNEL_TONE[channel.platform] || "bg-slate-100 text-slate-500"}`}>
+                                {channelIcon(channel.platform)}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-semibold text-[#07133B]">{channel.label}</span>
+                                <span className="block truncate text-xs text-slate-500">{channel.handle} · {channel.source}</span>
+                              </span>
+                              <span className="flex items-center gap-1.5">
+                                <a
+                                  href={channel.profileUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 hover:border-[#0A4FE8] hover:text-[#0A4FE8]"
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" /> Visit
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => openChannel(channel)}
+                                  title={channel.messageUrl ? `Open the conversation on ${channel.label}` : `Open ${channel.label} and paste the message`}
+                                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0A4FE8] px-3 text-xs font-semibold text-white"
+                                >
+                                  {copiedKey === channel.key ? <Check className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
+                                  {channel.messageUrl ? "Message" : "Open and paste"}
+                                </button>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : (
+                      <p className="mt-2 rounded-xl border border-dashed border-slate-200 px-3 py-3 text-xs text-slate-500">
+                        No number or social account is on file for {selected.brand_name}. Add them on the prospect, or run the research pass, and they appear here.
+                      </p>
+                    )}
+                  </div>
+                </div>
+                )}
             </div>
+            {sendTab === "email" && (
             <div className="border-t border-slate-100 bg-slate-50/70 px-5 pt-4">
               {clockLoaded ? <BusinessHoursBadge clock={recipientClock} /> : <p className="inline-flex items-center gap-1.5 text-xs text-slate-400"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Checking their local time</p>}
             </div>
-            {pendingSend && (
+            )}
+            {sendTab === "email" && pendingSend && (
               <div className="mx-5 mb-1 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#0A4FE8] bg-blue-50 px-3 py-2 text-xs">
                 <span className="text-[#07133B]">
                   Waiting to go to {pendingSend.recipients.join(", ")} at {new Date(pendingSend.send_at).toLocaleString(undefined, { weekday: "long", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} your time{pendingSend.reason ? `, ${pendingSend.reason.toLowerCase()}` : ""}.
@@ -1218,6 +1429,14 @@ export default function DealProposalsPage() {
                 <button type="button" onClick={() => void cancelScheduled(pendingSend)} disabled={busy === "schedule"} className="font-semibold text-rose-600 hover:underline disabled:opacity-50">Cancel</button>
               </div>
             )}
+            {sendTab === "direct" ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-4">
+              <p className="text-xs text-slate-500">
+                {outreachChannels.length ? `${outreachChannels.length} ${outreachChannels.length === 1 ? "way" : "ways"} in. Opening one is noted on the timeline.` : "Nothing to message yet."}
+              </p>
+              <button type="button" onClick={() => setSendOpen(false)} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-600">Close</button>
+            </div>
+            ) : (
             <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50/70 px-5 py-4">
               <p className="text-xs text-slate-500">{sendTo.length} {sendTo.length === 1 ? "recipient" : "recipients"}{sendCc.length ? ` · ${sendCc.length} CC` : ""}{sendBcc.length ? ` · ${sendBcc.length} BCC` : ""}{attachProfile && companyProfile ? " · 2 PDFs attached" : ""}</p>
               <div className="flex flex-wrap items-center gap-2">
@@ -1237,11 +1456,33 @@ export default function DealProposalsPage() {
                 </button>
               </div>
             </div>
+            )}
           </div>
         </div>
       )}
     </main>
   );
+}
+
+const CHANNEL_TONE: Record<string, string> = {
+  whatsapp: "bg-emerald-50 text-emerald-600",
+  instagram: "bg-pink-50 text-pink-600",
+  facebook: "bg-blue-50 text-blue-600",
+  linkedin: "bg-sky-50 text-sky-700",
+  x: "bg-slate-900 text-white",
+  youtube: "bg-red-50 text-red-600",
+  tiktok: "bg-slate-100 text-slate-700",
+};
+
+function channelIcon(platform: string) {
+  const className = "h-4 w-4";
+  if (platform === "whatsapp") return <MessageCircle className={className} />;
+  if (platform === "instagram") return <Instagram className={className} />;
+  if (platform === "facebook") return <Facebook className={className} />;
+  if (platform === "linkedin") return <Linkedin className={className} />;
+  if (platform === "youtube") return <Youtube className={className} />;
+  if (platform === "x") return <span className="text-xs font-bold">X</span>;
+  return <Send className={className} />;
 }
 
 function StageCard({ label, total, value, active, onClick }: { label: string; total: number; value: number; active: boolean; onClick: () => void }) {

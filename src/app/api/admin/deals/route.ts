@@ -7,12 +7,14 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { assertTrustedMutationOrigin } from "@/lib/intelligence/security";
 import { checkIntelligenceRateLimit } from "@/lib/intelligence/rate-limit";
 import { fetchPublicPage, researchPublicSite, searchOpenWeb, type SiteResearch } from "@/lib/sales-growth-research";
-import { AUDIT_TOUCHPOINTS, buildDealBrandAudit, buildDealProposalContent, buildProposalDeck, buildProposalEmail, buildProposalEmailOpening, proposalRewriteSpec, rewriteProposalField, type DealAuditContent, type DealProposalContent } from "@/lib/deals-ai";
+import { AUDIT_TOUCHPOINTS, buildDealBrandAudit, buildDealProposalContent, buildProposalDeck, buildProposalDirectMessage, buildProposalEmail, buildProposalEmailOpening, proposalRewriteSpec, rewriteProposalField, type DealAuditContent, type DealProposalContent } from "@/lib/deals-ai";
 import { assessBrandConsistency, type BrandFinding } from "@/lib/prospect-brand";
 import { buildPipeline, recordProspectEvent } from "@/lib/deal-pipeline";
 import { buildPipelineDetail } from "@/lib/deal-pipeline-detail";
 import { CONVERSATION_CHANNELS } from "@/lib/deal-pipeline-stages";
 import { resolveCompanyClock } from "@/lib/business-hours";
+import { COUNTRIES } from "@/lib/countries";
+import { countryIsoFrom, dedupeChannels, outreachMessageWithLink, socialChannel, whatsAppChannel, type OutreachChannel } from "@/lib/proposal-outreach";
 import { listProposalVisits } from "@/lib/proposal-views";
 import { sweepSocialPresence } from "@/lib/deal-audit-social";
 import { normalizeDeck, PROPOSAL_STAGES, type ProposalDeck } from "@/lib/proposal-deck";
@@ -613,6 +615,80 @@ export async function POST(req: NextRequest) {
       const deck = normalizeDeck(proposal.deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title });
       const drafted = await buildProposalEmail({ brandName: proposal.brand_name, focusArea: proposal.focus_area, deck });
       return NextResponse.json({ ok: true, message: drafted.message, subject: drafted.subject });
+    }
+
+    // Every way in that is not email: their WhatsApp number and the social
+    // accounts research found, each turned into a link that opens the
+    // conversation with the message already written.
+    if (action === "proposal_outreach") {
+      const id = uuid(body.id);
+      const proposal = id ? await glashMaybeOne<any>(`select * from public.deal_proposals where id=$1`, [id]) : null;
+      if (!proposal) return NextResponse.json({ ok: false, error: "Proposal not found." }, { status: 404 });
+
+      const domain = (() => { try { return new URL(String(proposal.target_url || "")).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } })();
+      const phones: Array<{ phone: string; source: string }> = [];
+      const socials: Array<{ url: string; platform: string | null; source: string }> = [];
+      if (proposal.social_url) socials.push({ url: String(proposal.social_url), platform: null, source: "On the proposal" });
+
+      let countryIso: string | null = null;
+      if (proposal.prospect_id) {
+        const prospect = await glashMaybeOne<{ social_url: string | null; phone: string | null; location: string | null }>(
+          `select social_url, phone, location from public.deal_prospects where id=$1`,
+          [proposal.prospect_id],
+        );
+        if (prospect?.phone) phones.push({ phone: prospect.phone, source: "Prospect checklist" });
+        if (prospect?.social_url) socials.push({ url: prospect.social_url, platform: null, source: "Prospect checklist" });
+      }
+
+      const companies = await glashQuery<{ id: string; socials: any; phones: any; country: string | null; hq_country: string | null }>(
+        `select id, socials, phones, country, hq_country from public.prospect_companies
+          where ($1::uuid is not null and prospect_id = $1::uuid) or ($2 <> '' and lower(domain) = $2)
+          limit 3`,
+        [proposal.prospect_id || null, domain],
+      ).catch(() => []);
+      for (const company of companies) {
+        countryIso ||= countryIsoFrom(company.hq_country || company.country, COUNTRIES);
+        for (const entry of Array.isArray(company.phones) ? company.phones : []) {
+          const phone = typeof entry === "string" ? entry : entry?.phone || entry?.number || "";
+          if (phone) phones.push({ phone: String(phone), source: "Found by research" });
+        }
+        for (const entry of Array.isArray(company.socials) ? company.socials : []) {
+          const url = typeof entry === "string" ? entry : entry?.url || "";
+          if (url) socials.push({ url: String(url), platform: entry?.platform || null, source: "Found by research" });
+        }
+      }
+      for (const company of companies) {
+        const contacts = await glashQuery<{ full_name: string | null; job_title: string | null; phone: string | null; linkedin_url: string | null }>(
+          `select full_name, job_title, phone, linkedin_url from public.prospect_company_contacts where company_id=$1 order by seniority`,
+          [company.id],
+        ).catch(() => []);
+        for (const contact of contacts) {
+          const who = [contact.full_name, contact.job_title].filter(Boolean).join(", ") || "Decision maker";
+          if (contact.phone) phones.push({ phone: contact.phone, source: who });
+          if (contact.linkedin_url) socials.push({ url: contact.linkedin_url, platform: "linkedin", source: who });
+        }
+      }
+
+      const deck = normalizeDeck(proposal.deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title });
+      const link = `${siteUrl()}/proposal/${proposal.public_token}`;
+      // The sender can ask for it to be rewritten; the first open just uses
+      // what is already on the proposal rather than spending a model call.
+      const writeFresh = body.write === true;
+      if (writeFresh && !checkIntelligenceRateLimit(`deal-proposal-dm:${session.email}`, 30, 60 * 60_000).allowed) {
+        return NextResponse.json({ ok: false, error: "Draft limit reached. Please wait before generating another." }, { status: 429 });
+      }
+      const written = writeFresh
+        ? await buildProposalDirectMessage({ brandName: proposal.brand_name, focusArea: proposal.focus_area, deck, senderName: CDS_SENDER.name })
+        : "";
+      const message = outreachMessageWithLink(cleanCopy(str(body.message, 700)) || written, link);
+
+      const channels: OutreachChannel[] = dedupeChannels([
+        ...phones.map((entry) => whatsAppChannel({ phone: entry.phone, countryIso, source: entry.source, message })),
+        ...socials.map((entry) => socialChannel({ url: entry.url, platform: entry.platform, source: entry.source })),
+      ]);
+      // The country is sent back so a number typed in the window can be read
+      // the way it would be dialled there.
+      return NextResponse.json({ ok: true, channels, message, link, countryIso, written: writeFresh });
     }
 
     // Every address on file for the company a proposal is for, so a send can
