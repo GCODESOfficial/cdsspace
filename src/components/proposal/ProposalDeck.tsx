@@ -580,14 +580,25 @@ export function CtaSlide({ deck }: { deck: Deck }) {
       <div style={{ position: "absolute", top: "12cqw", left: "7.2cqw", right: "7.2cqw", maxWidth: "68%" }}>
         <Heading dark><T path="cta.heading">{deck.cta.heading}</T></Heading>
         <p style={{ margin: "1.2cqw 0 0", fontSize: "1.3cqw", lineHeight: 1.55, color: "rgba(255,255,255,0.92)" }}><T path="cta.body">{deck.cta.body}</T></p>
-        <a
-          href={deck.cta.primary_url}
-          target="_blank"
-          rel="noreferrer"
-          style={{ display: "inline-block", marginTop: "1.8cqw", padding: "1cqw 2cqw", borderRadius: "999px", background: "#FFFFFF", color: BLUE, fontSize: "1.2cqw", fontWeight: 700, textDecoration: "none" }}
-        >
-          <T path="cta.primary_label">{deck.cta.primary_label}</T>
-        </a>
+        {/* Two ways to answer. Booking a time suits a reader who is ready;
+            replying suits one who has a question first, and asking them to
+            copy an address out of the footer to do that loses the reply. */}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.9cqw", marginTop: "1.8cqw" }}>
+          <a
+            href={deck.cta.primary_url}
+            target="_blank"
+            rel="noreferrer"
+            style={{ display: "inline-block", padding: "1cqw 2cqw", borderRadius: "999px", background: "#FFFFFF", color: BLUE, fontSize: "1.2cqw", fontWeight: 700, textDecoration: "none" }}
+          >
+            <T path="cta.primary_label">{deck.cta.primary_label}</T>
+          </a>
+          <a
+            href={`mailto:${deck.cta.email}?subject=${encodeURIComponent(`Re: ${deck.cover.title}`)}`}
+            style={{ display: "inline-block", padding: "1cqw 2cqw", borderRadius: "999px", background: "transparent", color: "#FFFFFF", fontSize: "1.2cqw", fontWeight: 700, textDecoration: "none", boxShadow: "inset 0 0 0 0.12cqw rgba(255,255,255,0.75)" }}
+          >
+            <T path="cta.secondary_label">{deck.cta.secondary_label}</T>
+          </a>
+        </div>
         <p style={{ margin: "1.4cqw 0 0", fontSize: "1.05cqw", color: "rgba(255,255,255,0.85)" }}>
           {deck.cta.primary_url}
           <br />

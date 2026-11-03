@@ -33,7 +33,7 @@ export interface ProposalDeck {
   };
   payoff: { heading: string; intro: string; items: string[] };
   kickoff: { heading: string; intro: string; steps: DeckPoint[] };
-  cta: { heading: string; body: string; primary_label: string; primary_url: string; email: string };
+  cta: { heading: string; body: string; primary_label: string; secondary_label: string; primary_url: string; email: string };
 }
 
 export const PROPOSAL_CTA_URL = "https://cdsspace.pro/consultation";
@@ -264,6 +264,10 @@ export function emptyDeck(brandName: string, focusArea: string, title: string): 
       heading: "Let us get started",
       body: "Pick a time that works and we will walk through the scope together. We respond within one business day.",
       primary_label: "Schedule a meeting",
+      // The reader who wants to ask something before booking a time. Held on
+      // the deck rather than in the markup so it is translated with the rest
+      // of the proposal and can be reworded per proposal.
+      secondary_label: "Respond by email",
       primary_url: PROPOSAL_CTA_URL,
       email: PROPOSAL_CTA_EMAIL,
     },
@@ -447,6 +451,7 @@ export function normalizeDeck(value: unknown, context: { brandName: string; focu
       heading: text(cta.heading, 120, base.cta.heading),
       body: paragraph(cta.body, 900, base.cta.body),
       primary_label: text(cta.primary_label, 60, base.cta.primary_label),
+      secondary_label: text(cta.secondary_label, 60, base.cta.secondary_label),
       primary_url: PROPOSAL_CTA_URL,
       email: PROPOSAL_CTA_EMAIL,
     },

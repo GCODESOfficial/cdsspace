@@ -373,13 +373,27 @@ export async function buildDealProposalPdf(
   slide(true);
   y = heading(deck.cta.heading, true) + 14;
   y = paragraph(deck.cta.body, MARGIN, y, WIDTH - MARGIN * 2, { size: 13, color: [226, 236, 255] }) + 24;
+  // Both buttons are live links in the PDF, not pictures of buttons: a reader
+  // with the file open should be able to book or reply from it, and the one
+  // who wants to ask something first is the one a single "book a time" loses.
   doc.setFillColor(255, 255, 255);
   doc.roundedRect(MARGIN, y, 190, 40, 20, 20, "F");
   setText(BLUE, 12, true);
-  doc.text(deck.cta.primary_label, MARGIN + 95, y + 25, { align: "center" });
+  doc.textWithLink(deck.cta.primary_label, MARGIN + 95, y + 25, { align: "center", url: deck.cta.primary_url });
+
+  const replyX = MARGIN + 206;
+  doc.setDrawColor(255, 255, 255);
+  doc.setLineWidth(1.2);
+  doc.roundedRect(replyX, y, 190, 40, 20, 20, "S");
+  setText([255, 255, 255], 12, true);
+  doc.textWithLink(deck.cta.secondary_label, replyX + 95, y + 25, {
+    align: "center",
+    url: `mailto:${deck.cta.email}?subject=${encodeURIComponent(`Re: ${deck.cover.title}`)}`,
+  });
+
   setText([219, 232, 255], 11);
   doc.textWithLink(deck.cta.primary_url, MARGIN, y + 70, { url: deck.cta.primary_url });
-  doc.text(deck.cta.email, MARGIN, y + 88);
+  doc.textWithLink(deck.cta.email, MARGIN, y + 88, { url: `mailto:${deck.cta.email}` });
   // The closing slide runs without footer chrome - the call to action already
   // carries the URL, and the deck ends here so the page count adds nothing.
 
