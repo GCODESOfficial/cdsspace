@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { placePanel, type Placement } from "./select-placement";
 
 type SelectOption = {
   index: number;
@@ -13,18 +14,16 @@ type SelectOption = {
   disabled: boolean;
 };
 
-type Placement = {
-  left: number;
-  top: number;
-  width: number;
-  mobile: boolean;
-};
-
 const DASHBOARD_PATH = /^(?:\/admin(?:\/|$)|\/team(?:\/|$)|\/marketer(?:\/|$)|\/dashboard(?:\/|$)|\/[^/]+\/dashboard(?:\/|$))/;
 const AUTH_PATH = /\/(?:login|invite|forgot-password|reset-password)(?:\/|$)/;
 
 function isDashboardPath(pathname: string) {
   return DASHBOARD_PATH.test(pathname) && !AUTH_PATH.test(pathname);
+}
+
+/** The panel is measured against the live field and the current viewport. */
+function placementFor(select: HTMLSelectElement): Placement {
+  return placePanel(select.getBoundingClientRect(), window.innerWidth, window.innerHeight);
 }
 
 function isEligibleSelect(element: Element | null): element is HTMLSelectElement {
@@ -50,27 +49,6 @@ function fieldLabel(select: HTMLSelectElement) {
   if (explicitLabel?.textContent?.trim()) return explicitLabel.textContent.trim();
   const wrappingLabel = select.closest("label");
   return wrappingLabel?.childNodes[0]?.textContent?.trim() || select.name || "Select an option";
-}
-
-function getPlacement(select: HTMLSelectElement): Placement {
-  const rect = select.getBoundingClientRect();
-  const viewportWidth = window.innerWidth;
-  const viewportHeight = window.innerHeight;
-  const mobile = viewportWidth < 640;
-
-  if (mobile) {
-    return { left: 12, top: 0, width: Math.max(0, viewportWidth - 24), mobile: true };
-  }
-
-  const width = Math.min(Math.max(rect.width, 280), viewportWidth - 24);
-  const left = Math.min(Math.max(12, rect.left), viewportWidth - width - 12);
-  const estimatedHeight = Math.min(390, Math.max(190, viewportHeight * 0.55));
-  const fitsBelow = rect.bottom + estimatedHeight + 12 <= viewportHeight;
-  const top = fitsBelow
-    ? rect.bottom + 6
-    : Math.max(12, rect.top - estimatedHeight - 6);
-
-  return { left, top, width, mobile: false };
 }
 
 export function DashboardSearchableSelects() {
@@ -100,7 +78,7 @@ export function DashboardSearchableSelects() {
     const selected = Math.max(0, nextOptions.findIndex((option) => option.index === nextSelect.selectedIndex));
     setSelect(nextSelect);
     setOptions(nextOptions);
-    setPlacement(getPlacement(nextSelect));
+    setPlacement(placementFor(nextSelect));
     setActiveIndex(selected);
     setQuery("");
   }, []);
@@ -159,7 +137,7 @@ export function DashboardSearchableSelects() {
     if (!select) return;
     const reposition = () => {
       if (!select.isConnected) close(false);
-      else setPlacement(getPlacement(select));
+      else setPlacement(placementFor(select));
     };
     window.addEventListener("resize", reposition);
     window.addEventListener("scroll", reposition, true);
@@ -211,10 +189,8 @@ export function DashboardSearchableSelects() {
       <div
         role="dialog"
         aria-label={label}
-        className={placement.mobile
-          ? "absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_70px_rgba(15,23,42,0.25)]"
-          : "absolute overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.18)]"}
-        style={placement.mobile ? undefined : { left: placement.left, top: placement.top, width: placement.width }}
+        className="absolute overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.18)]"
+        style={{ left: placement.left, top: placement.top, width: placement.width }}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.preventDefault();
@@ -259,7 +235,7 @@ export function DashboardSearchableSelects() {
             ) : null}
           </div>
         </div>
-        <div role="listbox" className="max-h-[min(46vh,320px)] overflow-y-auto px-2.5 pb-2.5 overscroll-contain">
+        <div role="listbox" className="overflow-y-auto px-2.5 pb-2.5 overscroll-contain" style={{ maxHeight: placement.listHeight }}>
           {filteredOptions.length ? filteredOptions.map((option, index) => {
             const selected = option.value === selectedValue && option.index === select.selectedIndex;
             const showGroup = option.group && option.group !== filteredOptions[index - 1]?.group;
