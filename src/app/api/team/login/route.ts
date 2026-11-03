@@ -26,6 +26,8 @@ export async function POST(req: NextRequest) {
   if (isBlockedEmail(id)) {
     return NextResponse.json({ ok: false, error: BLOCKED_EMAIL_MESSAGE }, { status: 403 });
   }
+  // Same rule as the admin portal: a lookup that could not run is an outage,
+  // not a wrong password, and must not be reported as one.
   const member = await glashMaybeOne<{
     id: string;
     full_name: string;
@@ -41,8 +43,17 @@ export async function POST(req: NextRequest) {
      where lower(email) = $1 or lower(username) = $1
      limit 1`,
     [id],
-  );
+  ).catch((error) => {
+    console.error("[team-login] member lookup failed:", error instanceof Error ? error.message : error);
+    return "unreachable" as const;
+  });
 
+  if (member === "unreachable") {
+    return NextResponse.json(
+      { ok: false, error: "We could not reach the sign-in service. Your details were not checked. Please try again in a moment." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   if (!member) {
     return NextResponse.json({ ok: false, error: "Invalid credentials" }, { status: 401 });
   }

@@ -12,6 +12,7 @@ import ViewAsPicker from "@/components/admin/ViewAsPicker";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
+  Inbox,
   LayoutDashboard,
   Upload,
   Users,
@@ -533,6 +534,12 @@ const hrmNavItems = [
     href: "/admin/hrm/compliance",
     icon: ClipboardCheck,
     permission: "hr_compliance",
+  },
+  {
+    label: "Team Requests",
+    href: "/admin/team-requests",
+    icon: Inbox,
+    permission: "team_requests",
   },
   {
     label: "Attendance",

@@ -1209,6 +1209,23 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
+    key: "team_requests",
+    label: "Team requests",
+    route: "/admin/team-requests",
+    permissions: [
+      {
+        key: "team_requests.view",
+        label: "View requests",
+        description: "See what team members have asked for and the answers given",
+      },
+      {
+        key: "team_requests.review",
+        label: "Decide requests",
+        description: "Approve or decline requests, and ask the member for more before deciding",
+      },
+    ],
+  },
+  {
     key: "team_today",
     label: "Taskboard",
     route: "/admin/taskboard",
@@ -1699,6 +1716,7 @@ const PERMISSION_SECTION_DEFINITIONS: Array<{
       "applicants",
       "team_members",
       "hr_compliance",
+      "team_requests",
       "timebook",
       "work_tracking",
       "team_reports",
@@ -1954,6 +1972,7 @@ export function getPermissionForRoute(pathname: string): string | null {
   if (pathname.startsWith("/admin/screening")) return "applicants";
   if (pathname.startsWith("/admin/hrm/roles")) return "applicants";
   if (pathname.startsWith("/admin/hrm/certifications")) return "applicants";
+  if (pathname.startsWith("/admin/team-requests")) return "team_requests";
   if (pathname.startsWith("/admin/hrm/compliance")) return "hr_compliance";
   if (pathname.startsWith("/admin/hrm")) return "applicants";
 

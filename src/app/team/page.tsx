@@ -3,8 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  BadgeDollarSign,
+  BedDouble,
+  BookOpen,
   Briefcase,
+  CircleHelp,
+  Inbox,
+  Laptop,
+  ListChecks,
   MessageSquare,
+  Plane,
   Video,
   ArrowUpRight,
   Clock,
@@ -16,6 +24,18 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "@/lib/i18n/context";
+import { ViewportPortal } from "@/components/ui/ViewportPortal";
+import { REQUEST_KINDS } from "@/lib/team-requests";
+
+/** An icon per kind of request, so the menu reads at a glance. */
+const REQUEST_ICONS: Record<string, LucideIcon> = {
+  overnight_stay: BedDouble,
+  book: BookOpen,
+  role_review: BadgeDollarSign,
+  equipment: Laptop,
+  time_off: Plane,
+  other: CircleHelp,
+};
 
 interface OverviewData {
   member: { full_name: string; role_title: string | null };
@@ -23,6 +43,7 @@ interface OverviewData {
     assigned_work: number;
     unread_messages: number;
     upcoming_meetings: number;
+    open_requests?: number;
   };
   recent_work: { id: string; title: string; category: string | null; cover_image: string | null }[];
   upcoming_meetings: { id: string; title: string; scheduled_for: string | null; room_code: string }[];
@@ -75,6 +96,7 @@ export default function TeamOverviewPage() {
           <HeroActions
             unread={stats.unread_messages}
             assigned={stats.assigned_work}
+            openRequests={stats.open_requests || 0}
             attendance={data.attendance}
           />
         </div>
@@ -174,16 +196,19 @@ export default function TeamOverviewPage() {
 }
 
 /**
- * The three primary actions that sit at the top-right of the hero on desktop
- * and become a full-width, evenly-proportioned row on mobile.
+ * The primary actions that sit at the top-right of the hero on desktop and
+ * become a full-width, evenly-proportioned row on mobile.
  */
 function HeroActions({
   unread,
   assigned,
+  openRequests,
   attendance,
 }: {
   unread: number;
   assigned: number;
+  /** Requests of this member's own that are still waiting on an answer. */
+  openRequests: number;
   attendance?: { clock_in_at: string | null; clock_out_at: string | null } | null;
 }) {
   const attendanceActive = Boolean(attendance?.clock_in_at && !attendance?.clock_out_at);
@@ -208,27 +233,70 @@ function HeroActions({
         <AttendanceIcon className="w-4 h-4" />
         {attendanceLabel}
       </Link>
+      {/* Asking for something: its own button, because a request buried in
+          "More" is a request nobody makes. */}
+      <RequestsMenu openRequests={openRequests} className="flex-1 md:flex-none" />
       {/* Dropdown */}
       <MoreMenu unread={unread} assigned={assigned} className="shrink-0" />
     </div>
   );
 }
 
-function MoreMenu({ unread, assigned, className = "" }: { unread: number; assigned: number; className?: string }) {
+/**
+ * A header dropdown, anchored to its own button.
+ *
+ * The hero clips its glow with overflow-hidden, which would cut a menu off
+ * too, so the panel is drawn on the popover layer outside the hero and
+ * positioned against the button from there. Written once because the header
+ * now carries two of these.
+ */
+function HeaderDropdown({
+  label,
+  icon: Icon,
+  tone = "ghost",
+  width = "w-64",
+  className = "",
+  children,
+}: {
+  label: string;
+  icon?: LucideIcon;
+  tone?: "ghost" | "solid";
+  width?: string;
+  className?: string;
+  children: (close: () => void) => React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setPosition(null); return; }
+    const place = () => {
+      const button = ref.current?.getBoundingClientRect();
+      if (!button) return;
+      const right = Math.max(8, window.innerWidth - button.right);
+      const menuHeight = menuRef.current?.offsetHeight || 170;
+      // Opens upward only when the space below would cut it off.
+      const fitsBelow = button.bottom + 8 + menuHeight <= window.innerHeight - 8 || button.top < menuHeight + 16;
+      setPosition(fitsBelow ? { top: button.bottom + 8, right } : { bottom: window.innerHeight - button.top + 8, right });
+    };
+    place();
     const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!ref.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
+    // Capture, because the dashboard scrolls inside its own content region.
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
     return () => {
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
     };
   }, [open]);
 
@@ -239,24 +307,83 @@ function MoreMenu({ unread, assigned, className = "" }: { unread: number; assign
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="More actions"
-        className="w-full h-full inline-flex items-center justify-center gap-1 rounded-xl bg-white/15 px-3.5 py-2.5 text-[13px] font-semibold text-white ring-1 ring-inset ring-white/30 hover:bg-white/25 transition"
+        aria-label={`${label} actions`}
+        className={`w-full h-full inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition ${
+          tone === "solid"
+            ? "bg-white text-[#0035C1] shadow-sm hover:bg-white/90"
+            : "bg-white/15 text-white ring-1 ring-inset ring-white/30 hover:bg-white/25"
+        }`}
       >
-        More
+        {Icon && <Icon className="w-4 h-4" />}
+        {label}
         <ChevronDown className={`w-4 h-4 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
-      {open && (
-        <div
-          role="menu"
-          className="absolute right-0 top-[calc(100%+8px)] z-40 w-56 rounded-2xl border border-brand-stroke/30 bg-white p-1.5 shadow-[0_18px_44px_rgba(13,27,57,0.16)]"
-        >
-          <MenuLink icon={CalendarCheck} label="My Day" href="/team/my-day" accent="bg-blue-50 text-brand-blue" onSelect={() => setOpen(false)} />
-          <MenuLink icon={MessageSquare} label="Unread messages" href="/team/chat" accent="bg-purple-50 text-purple-600" badge={unread} onSelect={() => setOpen(false)} />
-          <MenuLink icon={Briefcase} label="Assigned work" href="/team/work" accent="bg-blue-50 text-brand-blue" badge={assigned} onSelect={() => setOpen(false)} />
-        </div>
+      {open && position && (
+        <ViewportPortal>
+          <div
+            ref={menuRef}
+            role="menu"
+            style={position}
+            className={`layer-popover fixed ${width} rounded-2xl border border-brand-stroke/30 bg-white p-1.5 shadow-[0_18px_44px_rgba(13,27,57,0.16)]`}
+          >
+            {children(() => setOpen(false))}
+          </div>
+        </ViewportPortal>
       )}
     </div>
+  );
+}
+
+function MoreMenu({ unread, assigned, className = "" }: { unread: number; assigned: number; className?: string }) {
+  return (
+    <HeaderDropdown label="More" className={className}>
+      {(close) => (
+        <>
+          <MenuLink icon={CalendarCheck} label="My Day" href="/team/my-day" accent="bg-blue-50 text-brand-blue" onSelect={close} />
+          <MenuLink icon={MessageSquare} label="Unread messages" href="/team/chat" accent="bg-purple-50 text-purple-600" badge={unread} onSelect={close} />
+          <MenuLink icon={Briefcase} label="Assigned work" href="/team/work" accent="bg-blue-50 text-brand-blue" badge={assigned} onSelect={close} />
+        </>
+      )}
+    </HeaderDropdown>
+  );
+}
+
+/**
+ * Asking the company for something.
+ *
+ * The kinds come from one shared list, so the menu, the form and the admin
+ * queue always offer the same things. Each one opens the form already set to
+ * that kind: a person who picked "request a book" should not then have to
+ * tell the form which kind of request they are making.
+ */
+function RequestsMenu({ openRequests, className = "" }: { openRequests: number; className?: string }) {
+  return (
+    <HeaderDropdown label="Requests" icon={Inbox} width="w-72" className={className}>
+      {(close) => (
+        <>
+          {REQUEST_KINDS.map((kind) => (
+            <MenuLink
+              key={kind.key}
+              icon={REQUEST_ICONS[kind.key] || Inbox}
+              label={kind.label}
+              href={`/team/requests?new=${kind.key}`}
+              accent="bg-blue-50 text-brand-blue"
+              onSelect={close}
+            />
+          ))}
+          <span className="my-1 block h-px bg-brand-stroke/30" />
+          <MenuLink
+            icon={ListChecks}
+            label="My requests"
+            href="/team/requests"
+            accent="bg-slate-100 text-slate-600"
+            badge={openRequests}
+            onSelect={close}
+          />
+        </>
+      )}
+    </HeaderDropdown>
   );
 }
 

@@ -27,11 +27,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Too many wrong passwords. Wait 15 minutes and try again." }, { status: 429 });
   }
 
-  const result = await authenticateAdminLogin(email, password, {
-    source: "admin_login",
-    userAgent: req.headers.get("user-agent") || null,
-    ipAddress: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
-  });
+  // A sign-in that cannot be checked is not a sign-in that failed. If the
+  // check itself breaks - the database away, the network gone - saying
+  // "invalid credentials" sends the person to reset a password that was
+  // right, so the outage is reported as an outage.
+  let result;
+  try {
+    result = await authenticateAdminLogin(email, password, {
+      source: "admin_login",
+      userAgent: req.headers.get("user-agent") || null,
+      ipAddress: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
+    });
+  } catch (error) {
+    console.error("[admin-login] sign-in check failed:", error instanceof Error ? error.message : error);
+    return NextResponse.json(
+      { error: "We could not reach the sign-in service. Your details were not checked. Please try again in a moment." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   await clearSecurityRateLimit(attemptKey);
 

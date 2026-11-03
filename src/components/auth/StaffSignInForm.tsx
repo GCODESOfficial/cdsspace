@@ -33,6 +33,8 @@ function captureOptionalLoginLocation(): Promise<Record<string, unknown> | null>
   return Promise.race([position, giveUp]);
 }
 
+const SERVICE_UNREACHABLE = "We could not reach the sign-in service. Your details were not checked. Please try again in a moment.";
+
 export function StaffSignInForm({ initialTab = "admin" }: { initialTab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initialTab);
 
@@ -145,7 +147,10 @@ export function StaffSignInForm({ initialTab = "admin" }: { initialTab?: Tab }) 
           body: JSON.stringify({ email: identifier, password }),
           credentials: "include",
         });
-        const json = await res.json().catch(() => ({}));
+        // A response with no JSON body is a server that fell over, not a
+        // rejected password. Saying "invalid email or password" there sends
+        // the person off to reset credentials that were correct.
+        const json = await res.json().catch(() => ({ error: SERVICE_UNREACHABLE }));
         if (res.ok && json.mfaRequired) {
           setPassword("");
           setSecondStep(Array.isArray(json.methods) ? json.methods : []);
@@ -155,7 +160,7 @@ export function StaffSignInForm({ initialTab = "admin" }: { initialTab?: Tab }) 
           window.location.href = "/admin";
           return;
         }
-        setError(json.error || "Invalid email or password");
+        setError(json.error || (res.status >= 500 ? SERVICE_UNREACHABLE : "Invalid email or password"));
       } else {
         const location = await captureOptionalLoginLocation();
         const clientDevice = {
@@ -170,9 +175,9 @@ export function StaffSignInForm({ initialTab = "admin" }: { initialTab?: Tab }) 
           body: JSON.stringify({ identifier, password, location, client_device: clientDevice }),
           credentials: "include",
         });
-        const json = await res.json();
+        const json = await res.json().catch(() => ({ error: SERVICE_UNREACHABLE }));
         if (!res.ok || !json.ok) {
-          setError(json.error || "Invalid credentials");
+          setError(json.error || (res.status >= 500 ? SERVICE_UNREACHABLE : "Invalid credentials"));
           return;
         }
         window.location.href = "/team";

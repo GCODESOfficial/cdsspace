@@ -65,10 +65,21 @@ function isConnectionFailure(error: unknown) {
   // PostgreSQL class 08 is a connection exception. 53300 is the common
   // "too many connections" response from a direct endpoint, where retrying
   // through the pooled DATABASE_URL is exactly the safe recovery path.
-  return code.startsWith("08") || [
+  if (code.startsWith("08") || [
     "ENOTFOUND", "ECONNREFUSED", "ETIMEDOUT", "EHOSTUNREACH", "ECONNRESET", "EPIPE",
     "53300", "57P01", "57P02", "57P03",
-  ].includes(code);
+  ].includes(code)) return true;
+
+  // pg raises its own timeouts as a plain Error with no code at all: giving up
+  // on `connectionTimeoutMillis`, and a client that was terminated while the
+  // connection was still being established. These are the most common way a
+  // cold or unreachable endpoint fails, so leaving them unclassified meant the
+  // pooled fallback was never tried for exactly the case it exists for, and a
+  // slow direct endpoint took sign-in down with it.
+  const message = String((error as { message?: unknown } | null)?.message || "").toLowerCase();
+  return message.includes("connection terminated due to connection timeout")
+    || message.includes("timeout exceeded when trying to connect")
+    || message.includes("connection terminated unexpectedly");
 }
 
 /**
