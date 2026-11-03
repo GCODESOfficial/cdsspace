@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getTeamSession } from "@/lib/team-auth";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { notifyAdminFeatureEvent } from "@/lib/admin-feature-notifications";
+import { emailRequestSubmitted } from "@/lib/team-request-email";
 import {
   cleanRequestFields,
   missingForSubmit,
@@ -101,6 +102,10 @@ export async function POST(req: NextRequest) {
          values ($1::uuid, 'member', $2, 'submitted', $3)`,
         [row.id, session.full_name || session.email, subject],
       ).catch(() => []);
+
+      // The member gets it in writing too: a request sent into a queue with no
+      // acknowledgement feels like a request that went nowhere.
+      await emailRequestSubmitted({ memberId: session.id, kind, subject }).catch(() => undefined);
 
       await notifyAdminFeatureEvent({
         permissionKeys: ["team_requests", "team_requests.review", "hr_compliance.manage"],

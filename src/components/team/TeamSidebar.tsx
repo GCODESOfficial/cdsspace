@@ -24,6 +24,7 @@ import {
   ClipboardCheck,
   PackageCheck,
   MonitorCog,
+  Inbox,
 } from "lucide-react";
 
 interface TeamSidebarProps {
@@ -46,6 +47,7 @@ export function TeamSidebar({ member, onLogout, mobileOpen = false, onClose }: T
   const mainItems = [
     { label: t("nav.overview"), href: "/team", icon: LayoutDashboard, exact: true },
     { label: "Taskboard", href: "/team/taskboard", icon: KanbanSquare },
+    { label: "Requests", href: "/team/requests", icon: Inbox },
     { label: "Attendance", href: "/team/timebook", icon: Clock },
     { label: "Projects", href: "/team/work", icon: Briefcase },
     { label: "Delivery drafts", href: "/team/deliveries", icon: PackageCheck },

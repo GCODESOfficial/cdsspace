@@ -5,6 +5,7 @@ import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { notifyTeamMember } from "@/lib/notify-team";
 import { logActivity } from "@/lib/activity-log";
 import { requestKind } from "@/lib/team-requests";
+import { emailRequestDecided, emailRequestQuestion } from "@/lib/team-request-email";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -117,6 +118,13 @@ export async function POST(req: NextRequest) {
       link: "/team/requests",
       actor_is_admin: true,
     }).catch(() => undefined);
+    await emailRequestQuestion({
+      memberId: request.team_member_id,
+      kind: request.kind,
+      subject: request.subject || label,
+      question,
+      askedBy: actor,
+    }).catch(() => undefined);
     return NextResponse.json({ ok: true });
   }
 
@@ -150,6 +158,14 @@ export async function POST(req: NextRequest) {
       body: note.slice(0, 300) || null,
       link: "/team/requests",
       actor_is_admin: true,
+    }).catch(() => undefined);
+    await emailRequestDecided({
+      memberId: request.team_member_id,
+      kind: request.kind,
+      subject: request.subject || label,
+      outcome,
+      note,
+      decidedBy: actor,
     }).catch(() => undefined);
     await logActivity({
       action: `team_request.${outcome}`,
