@@ -42,6 +42,7 @@ import {
 import { absolutePublicUrl } from "@/lib/public-site";
 import { publicDeliveryPath } from "@/lib/delivery-links";
 import { appConfirm } from "@/lib/app-notify";
+import { PageNotice } from "@/components/ui/PageNotice";
 
 type DeliveryCategory = "brand" | "custom" | "subscription";
 type DeliveryGroup = { key: string; label: string | null; deliveries: Delivery[] };
@@ -862,11 +863,7 @@ export default function ClientDeliveriesPage() {
         </div>
       </header>
 
-      {notice && (
-        <div className={`mb-5 whitespace-pre-line rounded-xl border px-4 py-3 text-sm ${notice.tone === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-700"}`}>
-          {notice.text}
-        </div>
-      )}
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
 
       <ProjectDriveManager />
 

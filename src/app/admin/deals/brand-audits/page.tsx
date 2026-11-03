@@ -10,6 +10,7 @@ import {
 import { appConfirm } from "@/lib/app-notify";
 import AuditReport from "@/components/deals/AuditReport";
 import type { DealAuditContent, DealAuditTouchpoint } from "@/lib/deals-ai";
+import { PageNotice } from "@/components/ui/PageNotice";
 
 type Audit = {
   id: string; public_token: string; brand_name: string; target_url: string; social_url: string | null;
@@ -160,7 +161,7 @@ export default function DealBrandAuditsPage() {
         <h1 className="mt-1 text-3xl font-bold text-[#07133B]">Brand audits</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">Every brand touchpoint diagnosed from public evidence, refined and edited by us, then sent to the client as a link or a PDF.</p>
       </header>
-      {notice && <div className={`mb-5 rounded-2xl border p-4 text-sm ${notice.tone === "error" ? "border-rose-200 bg-rose-50 text-rose-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>{notice.text}</div>}
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
 
       <form onSubmit={generate} className="mb-6 grid gap-4 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-7 md:grid-cols-3">
         <Field label="Brand name" required value={form.brand_name} onChange={(value) => setForm({ ...form, brand_name: value })} />

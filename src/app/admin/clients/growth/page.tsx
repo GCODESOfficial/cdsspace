@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { CDS_SERVICE_LINES } from "@/lib/sales-growth-shared";
 import { appConfirm } from "@/lib/app-notify";
+import { PageNotice } from "@/components/ui/PageNotice";
 
 type GrowthState = {
   workspaces: any[];
@@ -158,7 +159,6 @@ export default function SalesGrowthPage() {
             <Field label="Headquarters" value={foundation.headquarters} onChange={(value) => setFoundation((state) => ({ ...state, headquarters: value }))} />
             <div className="sm:col-span-2"><Field label="Priority markets" hint="Separate markets with commas" value={foundation.markets} onChange={(value) => setFoundation((state) => ({ ...state, markets: value }))} /></div>
             <div className="sm:col-span-2"><Field label="Service lines" hint="These become the raw material for niche campaigns" textarea value={foundation.services} onChange={(value) => setFoundation((state) => ({ ...state, services: value }))} /></div>
-            {notice && <Notice notice={notice} className="sm:col-span-2" />}
             <button disabled={Boolean(busy)} className="sm:col-span-2 inline-flex min-h-13 items-center justify-center gap-2 rounded-2xl bg-[#0A4FE8] px-6 text-sm font-bold text-white shadow-lg shadow-blue-200 transition hover:bg-[#073EC0] disabled:opacity-60">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />} Build the Growth Engine
             </button>
@@ -188,7 +188,7 @@ export default function SalesGrowthPage() {
         </div>
       </header>
 
-      {notice && <Notice notice={notice} className="mb-5" />}
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
 
       <div className="grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]">
         <aside className="h-fit rounded-[24px] border border-blue-100 bg-white p-3 shadow-sm xl:sticky xl:top-5">
@@ -340,5 +340,4 @@ function Metric({ label, value }: { label: string; value: number }) { return <di
 function LaunchMetric({ icon: Icon, label, value }: { icon: React.ElementType; label: string; value: number }) { return <div className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-white p-4"><span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-[#0A4FE8]"><Icon className="h-4.5 w-4.5" /></span><div><p className="text-xl font-bold text-[#07133B]">{value}</p><p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</p></div></div>; }
 function InsightCard({ icon: Icon, label, text }: { icon: React.ElementType; label: string; text: string }) { return <div className="rounded-2xl border border-slate-100 bg-white p-5"><span className="grid h-9 w-9 place-items-center rounded-xl bg-blue-50 text-[#0A4FE8]"><Icon className="h-4 w-4" /></span><p className="mt-4 text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400">{label}</p><p className="mt-2 text-sm font-semibold leading-6 text-[#07133B]">{text}</p></div>; }
 function Tag({ children }: { children: React.ReactNode }) { return <span className="inline-flex rounded-lg bg-[#F1F5FC] px-2.5 py-1.5 text-[10px] font-bold text-slate-500">{children}</span>; }
-function Notice({ notice, className }: { notice: { tone: "success" | "error"; text: string }; className?: string }) { return <div className={classNames("flex items-start gap-2 rounded-xl border px-4 py-3 text-xs font-semibold", notice.tone === "success" ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-rose-100 bg-rose-50 text-rose-700", className)}>{notice.tone === "success" ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> : <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />}{notice.text}</div>; }
 function Empty({ icon: Icon, title, text, compact = false }: { icon: React.ElementType; title: string; text: string; compact?: boolean }) { return <div className={classNames("grid place-items-center rounded-2xl border border-dashed border-blue-200 bg-white px-6 text-center", compact ? "min-h-48 py-8" : "min-h-72 py-12")}><div><span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-blue-50 text-[#0A4FE8]"><Icon className="h-5 w-5" /></span><h3 className="mt-4 text-sm font-bold text-[#07133B]">{title}</h3><p className="mx-auto mt-2 max-w-md text-xs leading-5 text-slate-400">{text}</p></div></div>; }

@@ -1,0 +1,23 @@
+name: Work tracking retention
+
+# glashdb has no built-in scheduler, so this GitHub Actions workflow is the
+# external cron. Screen captures are kept for the current week only and wiped
+# as the new week starts, which is a promise made to every member before they
+# accept the policy. It runs hourly rather than weekly so a missed Sunday is an
+# hour late rather than a week late, and the purge is a no-op the rest of the
+# time.
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report on and wipe expired work tracking captures
+        run: |
+          curl -fsS --max-time 240 -X GET "https://cdsspace.pro/api/cron/work-tracking-retention" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            -w "\nHTTP %{http_code}\n"

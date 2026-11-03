@@ -19,6 +19,12 @@ import {
 import { PageNotice } from "@/components/ui/PageNotice";
 import { whatsAppChannel, type OutreachChannel } from "@/lib/proposal-outreach";
 
+type SendStyle = "recommended" | "unconventional";
+const SEND_STYLES: Array<{ key: SendStyle; label: string; hint: string }> = [
+  { key: "recommended", label: "Recommended first email", hint: "The first email from the company's details page. Plain and direct." },
+  { key: "unconventional", label: "Unconventional opener", hint: "Short and unexpected, written to make a busy reader stop." },
+];
+
 type Proposal = {
   id: string; public_token: string; brand_name: string; title: string; focus_area: string;
   recipient_email: string | null; status: string; stage: ProposalStage | "archived";
@@ -93,6 +99,12 @@ export default function DealProposalsPage() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [sendMessage, setSendMessage] = useState("");
   const [sendSubject, setSendSubject] = useState("");
+  // The two kinds of email a proposal can go out with. Each keeps its own draft,
+  // edits included, so switching to compare them loses nothing.
+  const [sendStyle, setSendStyle] = useState<SendStyle>("unconventional");
+  const [firstEmailSource, setFirstEmailSource] = useState<"research" | "written" | null>(null);
+  const sendDrafts = useRef<Partial<Record<SendStyle, { message: string; subject: string }>>>({});
+  const draftRequest = useRef(0);
   // Optional for the proposal email: who it greets, and a picture above it.
   const [sendRecipientName, setSendRecipientName] = useState("");
   const [emailCover, setEmailCover] = useState<{ path: string; previewUrl: string } | null>(null);
@@ -323,6 +335,10 @@ export default function DealProposalsPage() {
     lastSaved.current = JSON.stringify(next);
     setSaveState("saved");
     setSendMessage("");
+    setSendStyle("unconventional");
+    setFirstEmailSource(null);
+    sendDrafts.current = {};
+    draftRequest.current += 1;
     setSendRecipientName("");
     setEmailCover(null);
     setNote("");
@@ -546,8 +562,10 @@ export default function DealProposalsPage() {
     setSendTo(fallback);
     // The opening line and the subject are always drafted for the sender; both
     // stay editable. A subject already saved on the proposal is kept.
-    setSendSubject(String(selected.email_subject || "").trim());
-    if (!sendMessage.trim()) void draftSendMessage();
+    if (!sendMessage.trim()) {
+      setSendSubject(String(selected.email_subject || "").trim());
+      void draftSendMessage();
+    }
     setLoadingRecipients(true);
     try {
       const response = await fetch("/api/admin/deals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "proposal_recipients", id: selected.id }) });
@@ -698,16 +716,33 @@ export default function DealProposalsPage() {
   };
 
   // Drafts the email opening line from the deck the client is about to read.
-  const draftSendMessage = async () => {
+  const draftSendMessage = async (style: SendStyle = sendStyle) => {
     if (!selected) return;
+    const request = ++draftRequest.current;
     try {
-      const json = await post({ action: "draft_proposal_message", id: selected.id }, "draft-message");
+      const json = await post({ action: "draft_proposal_message", id: selected.id, style }, "draft-message");
+      // Switched kinds while this was being written: the answer is for a draft
+      // no longer on screen, and must not land in the other one's fields.
+      if (request !== draftRequest.current) return;
       if (json.message) setSendMessage(String(json.message));
       // The subject is written with the opening so the two carry one idea.
       if (json.subject) setSendSubject(String(json.subject));
+      if (style === "recommended") setFirstEmailSource(json.source === "research" ? "research" : "written");
     } catch (error) {
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "Opening line could not be drafted." });
     }
+  };
+
+  /** Moves between the two kinds of email, keeping what is typed in each. */
+  const chooseSendStyle = (next: SendStyle) => {
+    if (next === sendStyle) return;
+    sendDrafts.current[sendStyle] = { message: sendMessage, subject: sendSubject };
+    draftRequest.current += 1;
+    setSendStyle(next);
+    const kept = sendDrafts.current[next];
+    setSendMessage(kept?.message || "");
+    setSendSubject(kept?.subject || "");
+    if (!kept?.message.trim()) void draftSendMessage(next);
   };
 
   const setStage = async (stage: string) => {
@@ -1240,6 +1275,31 @@ export default function DealProposalsPage() {
                     <EmailChips label="BCC" values={sendBcc} onChange={setSendBcc} placeholder="Hidden copy" />
                   </div>
                 </div>
+                <div className="mt-3">
+                  <span className="mb-1.5 block text-xs text-slate-500">Type of email</span>
+                  <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Type of email">
+                    {SEND_STYLES.map((option) => {
+                      const active = sendStyle === option.key;
+                      return (
+                        <button
+                          key={option.key}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => chooseSendStyle(option.key)}
+                          className={`rounded-xl border p-3 text-start transition ${active ? "border-[#0A4FE8] bg-blue-50/70" : "border-slate-200 bg-white hover:border-blue-200"}`}
+                        >
+                          <span className={`block text-sm font-semibold ${active ? "text-[#0A4FE8]" : "text-[#07133B]"}`}>{option.label}</span>
+                          <span className="mt-0.5 block text-[11.5px] leading-snug text-slate-500">{option.hint}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {sendStyle === "recommended" && firstEmailSource === "written" && (
+                    <p className="mt-1.5 text-[11.5px] text-slate-500">No first email has been researched for this company, so this one was written from the proposal.</p>
+                  )}
+                </div>
+
                 {/* The subject decides whether any of the rest is read. It is
                     written with the opening and stays editable. */}
                 <div className="mt-3">
@@ -1261,19 +1321,19 @@ export default function DealProposalsPage() {
                 </div>
 
                 <div className="mt-3 flex items-center justify-between gap-3">
-                  <span className="text-xs text-slate-500">Opening line for the email</span>
+                  <span className="text-xs text-slate-500">{sendStyle === "recommended" ? "Message for the email" : "Opening line for the email"}</span>
                   <button
                     type="button"
-                    onClick={draftSendMessage}
+                    onClick={() => void draftSendMessage()}
                     disabled={busy === "draft-message"}
-                    title="Draft an opening line from this proposal"
+                    title={sendStyle === "recommended" && firstEmailSource === "research" ? "Go back to the first email on the company's details page" : "Draft an opening line from this proposal"}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0A4FE8] hover:bg-blue-50 disabled:opacity-60"
                   >
                     {busy === "draft-message" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PenLine className="h-3.5 w-3.5" />}
-                    {sendMessage ? "Rewrite with AI" : "Write with AI"}
+                    {sendStyle === "recommended" && firstEmailSource === "research" ? "Reset to recommended" : sendMessage ? "Rewrite with AI" : "Write with AI"}
                   </button>
                 </div>
-                <textarea value={sendMessage} onChange={(event) => setSendMessage(event.target.value)} rows={3} placeholder={busy === "draft-message" ? "Writing an opening line from this proposal..." : "An opening line is written for you from this proposal. Edit it or rewrite it with AI."} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#0A4FE8]" />
+                <textarea value={sendMessage} onChange={(event) => setSendMessage(event.target.value)} rows={sendStyle === "recommended" ? 7 : 3} placeholder={busy === "draft-message" ? "Writing this from the proposal..." : "This is written for you from the proposal. Edit it or rewrite it with AI."} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#0A4FE8]" />
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <label className="block">
                     <span className="mb-1.5 block text-xs text-slate-500">Recipient&apos;s name <span className="text-slate-400">(optional)</span></span>

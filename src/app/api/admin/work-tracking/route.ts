@@ -170,7 +170,7 @@ export async function GET(req: NextRequest) {
   const date = normalizeDate(url.searchParams.get("date"), lagosDate());
   const memberId = url.searchParams.get("member_id");
   const range = weekRange(date);
-  const [members, sessions, entries, dailyReports, snapshots, weeklyReports, selfReports, comparisons, accessLogs, settings] = await Promise.all([
+  const [members, sessions, entries, dailyReports, snapshots, weeklyReports, selfReports, comparisons, accessLogs, settings, consents] = await Promise.all([
     glashQuery("select id, full_name, email, role_title, department, is_active from public.team_members where is_active = true order by full_name asc"),
     glashQuery("select * from public.team_work_tracking_sessions where work_date = $1 order by started_at desc", [date]),
     glashQuery(
@@ -184,7 +184,11 @@ export async function GET(req: NextRequest) {
     glashQuery(
       `select id, session_id, team_member_id, work_date, captured_at, active_app, page_title,
         page_url, project_hint, activity_state, ai_status, ai_summary, ai_categories, detected_apps, detected_websites,
-        detected_projects, detected_deliverables, productivity_score, focus_score, confidence, metadata
+        detected_projects, detected_deliverables, productivity_score, focus_score, confidence, metadata,
+        capture_kind, capture_surface, expires_at,
+        -- Never the storage path: a frame is reached through the viewing
+        -- endpoint, which checks the reader is allowed to see it.
+        (screenshot_storage_path is not null) as has_image
        from public.team_work_tracking_snapshots
        where work_date = $1
          and ($2::uuid is null or team_member_id = $2::uuid)
@@ -197,6 +201,12 @@ export async function GET(req: NextRequest) {
     glashQuery("select * from public.team_work_tracking_report_comparisons where week_start = $1", [range.week_start]),
     glashQuery("select * from public.team_work_tracking_report_access_log order by created_at desc limit 30"),
     glashMaybeOne("select * from public.team_work_tracking_settings where id = 1 limit 1"),
+    // Who has accepted the capture policy, so the board can show who has not
+    // rather than leaving an empty row looking like an empty day.
+    glashQuery(
+      `select team_member_id::text, policy_version, accepted_at::text
+         from public.team_work_tracking_consents where withdrawn_at is null`,
+    ),
   ]);
 
   await logAccess(session!, {
@@ -282,6 +292,7 @@ export async function GET(req: NextRequest) {
     self_reports: selfReports,
     comparisons,
     access_logs: accessLogs,
+    capture_consents: consents,
     stats,
     trailing_7_days: trailing7Days,
     actor: session?.name,
@@ -413,6 +424,29 @@ export async function POST(req: NextRequest) {
         ],
       );
       await logAccess(session!, { action: "update_settings", reportType: "settings", metadata: payload });
+      return NextResponse.json({ ok: true, settings });
+    }
+
+    if (action === "update_capture_settings") {
+      // Turning capture on is the single most consequential switch on this
+      // page, so it is a settings right, it is logged, and bumping the policy
+      // version makes every member read and accept again.
+      if (!canManageSettings(session!)) return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
+      const payload = {
+        screenshots_enabled: body.screenshots_enabled === true,
+        screenshot_interval_seconds: Math.max(60, Math.min(3600, Number(body.screenshot_interval_seconds || 600))),
+        screenshot_policy_version: String(body.screenshot_policy_version || "v1").trim().slice(0, 40) || "v1",
+        screenshot_policy: typeof body.screenshot_policy === "string" ? body.screenshot_policy.trim().slice(0, 4000) : null,
+      };
+      const settings = await glashOne(
+        `update public.team_work_tracking_settings
+            set screenshots_enabled = $1, screenshot_interval_seconds = $2,
+                screenshot_policy_version = $3, screenshot_policy = coalesce($4, screenshot_policy), updated_at = now()
+          where id = 1
+          returning *`,
+        [payload.screenshots_enabled, payload.screenshot_interval_seconds, payload.screenshot_policy_version, payload.screenshot_policy],
+      );
+      await logAccess(session!, { action: "update_capture_settings", reportType: "settings", metadata: payload });
       return NextResponse.json({ ok: true, settings });
     }
 

@@ -7,7 +7,7 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { assertTrustedMutationOrigin } from "@/lib/intelligence/security";
 import { checkIntelligenceRateLimit } from "@/lib/intelligence/rate-limit";
 import { fetchPublicPage, researchPublicSite, searchOpenWeb, type SiteResearch } from "@/lib/sales-growth-research";
-import { AUDIT_TOUCHPOINTS, buildDealBrandAudit, buildDealProposalContent, buildProposalDeck, buildProposalDirectMessage, buildProposalEmail, buildProposalEmailOpening, proposalRewriteSpec, rewriteProposalField, type DealAuditContent, type DealProposalContent } from "@/lib/deals-ai";
+import { AUDIT_TOUCHPOINTS, buildDealBrandAudit, buildDealProposalContent, buildProposalDeck, buildProposalDirectMessage, buildProposalEmail, buildProposalEmailOpening, buildStraightforwardProposalEmail, firstEmailAsProposalMessage, proposalRewriteSpec, rewriteProposalField, type DealAuditContent, type DealProposalContent } from "@/lib/deals-ai";
 import { assessBrandConsistency, type BrandFinding } from "@/lib/prospect-brand";
 import { buildPipeline, recordProspectEvent } from "@/lib/deal-pipeline";
 import { buildPipelineDetail } from "@/lib/deal-pipeline-detail";
@@ -320,6 +320,30 @@ async function proposalSeed(body: Record<string, unknown>) {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+/**
+ * The first email on the company's details page, ready to carry this proposal.
+ * The company is the one the proposal's prospect came from, or failing that the
+ * one on the proposal's web address.
+ */
+async function researchedFirstEmail(proposal: { prospect_id: string | null; target_url: string | null }) {
+  const domain = (() => { try { return new URL(String(proposal.target_url || "")).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } })();
+  const company = await glashMaybeOne<any>(
+    `select * from public.prospect_companies
+      where ($1::uuid is not null and prospect_id = $1::uuid) or ($2 <> '' and lower(domain) = $2)
+      order by (prospect_id is not distinct from $1::uuid) desc
+      limit 1`,
+    [proposal.prospect_id || null, domain],
+  ).catch(() => null);
+  if (!company) return null;
+  const checklist = company.prospect_id
+    ? await glashMaybeOne<any>(`select research_overrides from public.deal_prospects where id=$1`, [company.prospect_id]).catch(() => null)
+    : null;
+  const research = applyResearchOverrides(company, checklist?.research_overrides);
+  const message = firstEmailAsProposalMessage(research.outreach_email);
+  if (!message) return null;
+  return { message, subject: cleanCopy(String(research.outreach_subject || "")).trim() };
+}
+
 export async function GET(req: NextRequest) {
   const resource = str(req.nextUrl.searchParams.get("resource"), 40) || "overview";
   const permission = resource === "proposals" || resource === "proposal_visits" ? "deals.proposals" : resource === "audits" ? "deals.audits"
@@ -609,12 +633,21 @@ export async function POST(req: NextRequest) {
       const id = uuid(body.id);
       const proposal = id ? await glashMaybeOne<any>(`select * from public.deal_proposals where id=$1`, [id]) : null;
       if (!proposal) return NextResponse.json({ ok: false, error: "Proposal not found." }, { status: 404 });
+      const recommended = body.style === "recommended";
+      // The recommended email is the first email research already wrote for
+      // this company, as corrected on its checklist entry. It costs no model
+      // call, so it sits ahead of the rate limit.
+      if (recommended) {
+        const firstEmail = await researchedFirstEmail(proposal);
+        if (firstEmail) return NextResponse.json({ ok: true, ...firstEmail, source: "research" });
+      }
       if (!checkIntelligenceRateLimit(`deal-proposal-message:${session.email}`, 30, 60 * 60_000).allowed) {
         return NextResponse.json({ ok: false, error: "Draft limit reached. Please wait before generating another." }, { status: 429 });
       }
       const deck = normalizeDeck(proposal.deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title });
-      const drafted = await buildProposalEmail({ brandName: proposal.brand_name, focusArea: proposal.focus_area, deck });
-      return NextResponse.json({ ok: true, message: drafted.message, subject: drafted.subject });
+      const input = { brandName: proposal.brand_name, focusArea: proposal.focus_area, deck };
+      const drafted = recommended ? await buildStraightforwardProposalEmail(input) : await buildProposalEmail(input);
+      return NextResponse.json({ ok: true, message: drafted.message, subject: drafted.subject, source: "written" });
     }
 
     // Every way in that is not email: their WhatsApp number and the social

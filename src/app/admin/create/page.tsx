@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, BarChart3, Boxes, BrainCircuit, Check, ImageIcon, Images, Loader2, Pencil, PenLine, Upload, X, Zap } from "lucide-react";
 import Link from "next/link";
+import { PageNotice } from "@/components/ui/PageNotice";
 
 type Role = "client" | "team" | "admin";
 interface Tool {
@@ -139,7 +140,7 @@ export default function AdminCreatePage() {
         </div>
       </header>
 
-      {notice && <div className={`mb-5 rounded-xl border px-4 py-3 text-sm ${notice.tone === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-700"}`}>{notice.text}</div>}
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
 
       {loading ? (
         <div className="grid min-h-52 place-items-center"><Loader2 className="h-6 w-6 animate-spin text-[#0A4FE8]" /></div>

@@ -834,6 +834,81 @@ export async function buildProposalEmail(input: {
 }
 
 /**
+ * The first email research wrote for a company, made ready to carry a proposal.
+ *
+ * It was written to stand alone, so it greets, signs off and closes by offering
+ * to send something. The proposal email has its own greeting and sign-off, and
+ * follows this text with the link, so those parts come out: left in, the
+ * reader is greeted twice and asked whether they would like what is directly
+ * below the question. Everything in between is kept as written. Null when
+ * nothing usable is left.
+ */
+export function firstEmailAsProposalMessage(text: string | null | undefined): string | null {
+  const lines = String(text || "").replace(/\r\n/g, "\n").trim().split("\n");
+  // On its own line, any common sign-off. Inside a running line, where older
+  // research wrote the whole email as one paragraph, only the unmistakable ones.
+  const signOff = lines.findIndex((line) => /^(best( regards| wishes)?|kind regards|warm regards|regards|sincerely|yours( sincerely| faithfully)?|many thanks|thanks|thank you|cheers)\b[^.?!]*[,.!]?\s*$/i.test(line.trim()));
+  const kept = (signOff >= 0 ? lines.slice(0, signOff) : lines).join("\n")
+    .replace(/\s*\b(best regards|kind regards|warm regards|yours sincerely|yours faithfully)\b[,.]?[^.?!]*$/i, "")
+    .replace(/^\s*(hello|hi|hey|dear|good (morning|afternoon|evening))\b[^.?!\n]{0,80}[,:!]\s*/i, "")
+    .trim();
+  // The closing offer, when the last sentence is a question.
+  const withoutOffer = kept.replace(/(^|[.!?\n]\s*)[^.!?\n]*\?\s*$/, "$1").trim();
+  const message = (withoutOffer.length >= 40 ? withoutOffer : kept).trim();
+  if (!message) return null;
+  if (message.length <= 1200) return message;
+  // Over the limit: end on a whole sentence rather than mid-thought.
+  const cut = message.slice(0, 1200);
+  return cut.slice(0, Math.max(cut.lastIndexOf(". "), cut.lastIndexOf(".\n")) + 1) || cut;
+}
+
+/**
+ * A plain, direct opening for a proposal whose company has no researched first
+ * email: what we noticed and what it means for them, with none of the
+ * reverse-psychology framing of the unconventional opener.
+ */
+export async function buildStraightforwardProposalEmail(input: {
+  brandName: string;
+  focusArea: string;
+  deck: ProposalDeck;
+}): Promise<{ message: string; subject: string }> {
+  const fallback = { message: input.deck.big_picture.intro, subject: subjectFallback(input.brandName) };
+  if (!canUseAi()) return fallback;
+  const system = [
+    "You write the opening of an email that delivers a branding proposal to a prospective client.",
+    PROPOSAL_VOICE,
+    "Three to five sentences, at most 90 words. Warm, direct and specific to this client: what stands out about them, one concrete observation from the deck, and what improving it would mean for them.",
+    "Ground every claim in the supplied deck. Never invent figures, results, timelines, competitors or relationships.",
+    "Do not greet the reader, do not sign off, and do not repeat the proposal title. The email template already carries those. Refer to the proposal as the proposal below.",
+    "No hype words, no exclamation marks, no em dashes, and do not end on a question.",
+    "Also write a plain subject line of four to nine words naming what the email is about for this company, in sentence case.",
+    'Return strict JSON: {"message": string, "subject": string}.',
+  ].join("\n");
+  const evidence = {
+    brand_name: input.brandName,
+    focus_area: input.focusArea,
+    cover: input.deck.cover,
+    big_picture: input.deck.big_picture,
+    rewind: input.deck.rewind,
+    opportunities: input.deck.opportunities,
+    payoff: input.deck.payoff,
+  };
+  try {
+    const { text } = await chatComplete(
+      [{ role: "system", content: system }, { role: "user", content: JSON.stringify(evidence).slice(0, 12_000) }],
+      { response_format: { type: "json_object" }, model: WRITING_MODEL, temperature: 0.4, max_tokens: 400 },
+    );
+    const parsed = objectFrom(text);
+    return {
+      message: cleanCopy(String(parsed.message || "")).trim().slice(0, 1200) || fallback.message,
+      subject: cleanCopy(String(parsed.subject || "")).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim().slice(0, 120) || fallback.subject,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+/**
  * The same proposal, written for a WhatsApp or DM thread.
  *
  * A message in a chat window is read in a different posture than an email: it

@@ -17,6 +17,7 @@ import { FirstEmailComposer } from "@/components/deals/FirstEmailComposer";
 import { BusinessHoursBadge } from "@/components/deals/BusinessHoursBadge";
 import { ProposalPreviewModal } from "@/components/deals/ProposalPreviewModal";
 import type { ProspectResearch } from "@/components/deals/ProspectResearchPanel";
+import { PageNotice } from "@/components/ui/PageNotice";
 
 const STAGE_TONE: Record<string, string> = {
   shortlisted: "bg-slate-100 text-slate-600",
@@ -298,10 +299,7 @@ export default function DealPipelinePage() {
         </button>
       </div>}
 
-      {notice && <div className={`mb-5 flex items-start justify-between gap-3 rounded-2xl border p-4 text-sm ${notice.tone === "error" ? "border-rose-200 bg-rose-50 text-rose-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>
-        <span>{notice.text}</span>
-        <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss"><X className="h-4 w-4" /></button>
-      </div>}
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
 
       {/* Each month shows how many prospects were first emailed in it. */}
       <section className="mb-4 space-y-3 rounded-2xl border border-slate-200 bg-white p-3">

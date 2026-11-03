@@ -14,6 +14,7 @@ import { PROSPECT_ISSUES, issueLabel } from "@/lib/prospect-issues";
 import { ACTIVITY_TONE, PRIORITY_TONE, ProspectResearchPanel, WEBSITE_TONE, type ProspectResearch } from "@/components/deals/ProspectResearchPanel";
 import { ProposalPreviewModal } from "@/components/deals/ProposalPreviewModal";
 import { FirstEmailComposer } from "@/components/deals/FirstEmailComposer";
+import { PageNotice } from "@/components/ui/PageNotice";
 
 type Company = ProspectResearch;
 type Totals = { total: number; queued: number; running: number; enriched: number; failed: number; active_companies: number; needs_website: number; high_priority: number; promoted: number; multi_country: number; countries_covered: number; reachable_decision_makers: number; issue_outdated_website: number; issue_poor_branding: number; issue_non_responsive: number; issue_poor_social_design: number; issue_broken_website: number; issue_php_website?: number; stack_unread?: number; added_last_day?: number; added_last_week?: number };
@@ -854,7 +855,7 @@ export default function ProspectGenerationPage() {
           <RefreshCw className="h-4 w-4" /> Try again
         </button>
       </div>}
-      {notice && <div className={`mb-5 rounded-2xl border p-4 text-sm ${notice.tone === "error" ? "border-rose-200 bg-rose-50 text-rose-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>{notice.text}</div>}
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
       <section className="mb-6 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>

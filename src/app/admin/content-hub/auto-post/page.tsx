@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { CalendarClock, CheckCircle2, CircleAlert, ExternalLink, Loader2, PlayCircle, RefreshCw, Send, X } from "lucide-react";
 import ContentHubShell from "@/components/content-hub/ContentHubShell";
 import { platformLabel } from "@/lib/content-hub/shared";
+import { PageNotice } from "@/components/ui/PageNotice";
 
 interface ScheduleRow {
   id: string;
@@ -145,9 +146,7 @@ export default function AutoPostPage() {
           : <span>No channels connected. Connect one in <b>Settings -&gt; Auto-publishing channels</b> to enable auto-posting.</span>}
       </div>
 
-      {notice && (
-        <div className={`mb-4 rounded-xl border px-4 py-2.5 text-[13px] ${notice.tone === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-700"}`}>{notice.text}</div>
-      )}
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
 
       {schedules === null ? (
         <div className="grid min-h-52 place-items-center"><Loader2 className="h-6 w-6 animate-spin text-[#0A4FE8]" /></div>

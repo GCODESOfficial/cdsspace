@@ -29,6 +29,8 @@ interface WorkActivityData {
   weekly_reports: any[];
   comparisons: any[];
   trailing_7_days?: any[];
+  settings?: any;
+  capture_consents?: Array<{ team_member_id: string; policy_version: string; accepted_at: string }>;
   stats: Record<string, number>;
 }
 
@@ -140,12 +142,57 @@ export default function AdminWorkActivityPage() {
     });
   }, [data?.members, department, sessionByMember]);
 
+  const captureOn = Boolean(data?.settings?.screenshots_enabled);
+  const captureInterval = Number(data?.settings?.screenshot_interval_seconds || 600);
+  const captureVersion = String(data?.settings?.screenshot_policy_version || "v1");
+  /** Members with a standing acceptance of the policy version now in force. */
+  const accepted = new Set(
+    (data?.capture_consents || [])
+      .filter((entry) => entry.policy_version === captureVersion)
+      .map((entry) => entry.team_member_id),
+  );
+
   const liveCount = visibleMembers.filter((member) => {
     const session = sessionByMember.get(member.id);
     return session?.status === "active" && recent(session.metadata?.last_heartbeat_at);
   }).length;
+  const pendingConsent = captureOn ? visibleMembers.filter((member) => !accepted.has(member.id)) : [];
   const activeSeconds = visibleMembers.reduce((sum, member) => sum + Number(sessionByMember.get(member.id)?.active_seconds || 0), 0);
   const checkpointCount = visibleMembers.reduce((sum, member) => sum + evidenceCount(sessionByMember.get(member.id)), 0);
+
+  /**
+   * Turning screen capture on or off for the whole team.
+   *
+   * Deliberately its own call rather than a field in the general settings
+   * form: this is the switch that decides whether colleagues' screens are
+   * photographed, and it should take a decision, not a stray save.
+   */
+  async function saveCapture(next: { screenshots_enabled?: boolean; screenshot_interval_seconds?: number }) {
+    setWorking("capture");
+    try {
+      const res = await fetch("/api/admin/work-tracking", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          action: "update_capture_settings",
+          screenshots_enabled: next.screenshots_enabled ?? data?.settings?.screenshots_enabled ?? false,
+          screenshot_interval_seconds: next.screenshot_interval_seconds ?? data?.settings?.screenshot_interval_seconds ?? 600,
+          screenshot_policy_version: data?.settings?.screenshot_policy_version || "v1",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "That could not be saved.");
+      toast.success(json.settings?.screenshots_enabled
+        ? "Screen capture is on. Members are asked to accept the policy before anything is captured."
+        : "Screen capture is off. Nothing further will be captured.");
+      await load(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "That could not be saved.");
+    } finally {
+      setWorking(null);
+    }
+  }
 
   async function openMember(memberId: string) {
     setSelectedMemberId(memberId);
@@ -248,6 +295,51 @@ export default function AdminWorkActivityPage() {
           <Metric icon={Clock3} label="Active context" value={minutes(activeSeconds)} tone="blue" />
           <Metric icon={Layers3} label="Evidence updates" value={String(checkpointCount)} tone="violet" />
         </div>
+
+        {/* Screen capture, and who has agreed to it. Both on one panel,
+            because turning it on without knowing who has accepted is how a
+            team ends up with half a week of nothing and no idea why. */}
+        <section className="rounded-[22px] border border-white/80 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-[16px] font-bold text-[#0D1B39]">Screen capture</h2>
+              <p className="mt-0.5 max-w-xl text-[11.5px] leading-5 text-slate-500">
+                {captureOn
+                  ? `One picture of the screen a member shares, every ${Math.round(captureInterval / 60)} minutes while they are checked in. Everything is deleted at the start of each week. ${accepted.size} of ${visibleMembers.length} have accepted the policy; capture does not run for the rest.`
+                  : "Off. Work activity is attendance, task context and what members write. No screens are captured."}
+              </p>
+              {captureOn && pendingConsent.length > 0 && (
+                <p className="mt-1.5 text-[11px] font-semibold text-amber-700">
+                  Not yet accepted: {pendingConsent.map((member) => member.full_name).join(", ")}
+                </p>
+              )}
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {captureOn && (
+                <select
+                  value={String(captureInterval)}
+                  onChange={(event) => void saveCapture({ screenshot_interval_seconds: Number(event.target.value) })}
+                  disabled={working === "capture"}
+                  className="h-10 rounded-xl border border-slate-200 px-3 text-[12px] font-semibold text-slate-600"
+                >
+                  <option value="300">Every 5 minutes</option>
+                  <option value="600">Every 10 minutes</option>
+                  <option value="900">Every 15 minutes</option>
+                  <option value="1800">Every 30 minutes</option>
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={() => void saveCapture({ screenshots_enabled: !captureOn })}
+                disabled={working === "capture"}
+                className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-[12px] font-bold ${captureOn ? "border border-slate-200 text-slate-600" : "bg-[#0A4FE8] text-white"} disabled:opacity-50`}
+              >
+                {working === "capture" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                {captureOn ? "Turn capture off" : "Turn capture on"}
+              </button>
+            </div>
+          </div>
+        </section>
 
         <section className="overflow-hidden rounded-[22px] border border-white/80 bg-white shadow-sm">
           <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -448,8 +540,22 @@ function MemberActivityDrawer({ data, memberId, loading, working, onClose, onAct
                             <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold uppercase text-emerald-700">Member confirmed</span>
                           )}
                         </div>
-                        <p className="mt-1 text-[12.5px] font-semibold leading-5 text-slate-650">{snapshot.ai_summary || "Work focus update"}</p>
+                        <p className="mt-1 text-[12.5px] font-semibold leading-5 text-slate-650">{snapshot.ai_summary || (snapshot.capture_kind === "screen" ? "Screen capture" : "Work focus update")}</p>
+                        {/* The picture is fetched through the admin endpoint,
+                            which checks the permission and logs the viewing. */}
+                        {snapshot.capture_kind === "screen" && snapshot.has_image && (
+                          <a href={`/api/admin/work-tracking/capture/${snapshot.id}`} target="_blank" rel="noreferrer" className="mt-2 block w-fit">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={`/api/admin/work-tracking/capture/${snapshot.id}`}
+                              alt={`Screen at ${time(snapshot.captured_at)}`}
+                              loading="lazy"
+                              className="max-h-44 rounded-xl border border-slate-200"
+                            />
+                          </a>
+                        )}
                         <div className="mt-1.5 flex flex-wrap gap-3 text-[10px] text-slate-400">
+                          {snapshot.capture_kind === "screen" && <span>{snapshot.capture_surface === "monitor" ? "Whole screen" : snapshot.capture_surface === "window" ? "One window" : snapshot.capture_surface === "browser" ? "One browser tab" : "Shared screen"}</span>}
                           {snapshot.project_hint && <span>Task: {snapshot.project_hint}</span>}
                           {snapshot.page_url && <span>Portal: {snapshot.page_url}</span>}
                         </div>

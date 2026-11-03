@@ -169,7 +169,7 @@ export async function sendProposalNow(options: {
   const html = brandedEmailHtml(`
     ${cover ? emailCoverHtml() : ""}
     <p style="margin:0 0 16px;">Hello ${escapeHtml(greeting)},</p>
-    <p style="margin:0 0 16px;">${escapeHtml(intro)}</p>
+    ${intro.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean).map((paragraph) => `<p style="margin:0 0 16px;">${escapeHtml(paragraph)}</p>`).join("")}
     <p style="margin:0 0 6px;">The proposal, <strong>${escapeHtml(deck.cover.title)}</strong>, is ready for you here:</p>
     <table role="presentation" cellpadding="0" cellspacing="0" style="margin:16px 0 22px;"><tr><td style="border-radius:10px;background:#0A4FE8;"><a href="${escapeHtml(link)}" style="display:inline-block;padding:13px 22px;color:#ffffff;text-decoration:none;font-weight:700;">View the proposal</a></td></tr></table>
     <p style="margin:0 0 16px;">It sets out what we understood about ${escapeHtml(friendlyCompanyName(proposal.brand_name))}, where we see the opportunity, and how we would approach the work. ${documents.length

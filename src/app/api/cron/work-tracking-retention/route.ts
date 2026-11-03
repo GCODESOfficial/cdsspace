@@ -78,7 +78,17 @@ async function run() {
   }
 
   // Only now that the summaries exist do we destroy the raw screenshots.
-  const purged = await purgeExpiredScreenshots(500);
+  //
+  // Drained in batches rather than one, because a week of screen capture for a
+  // whole team is thousands of images and a single batch would leave most of
+  // them standing after the week they belong to has ended. Bounded so one run
+  // still answers inside its request; whatever is left goes on the next pass.
+  let purged = 0;
+  for (let batch = 0; batch < 40; batch += 1) {
+    const removed = await purgeExpiredScreenshots(500);
+    purged += removed;
+    if (removed < 500) break;
+  }
 
   return { ok: true, days_considered: expiring.length, daily_generated: dailyGenerated, weekly_generated: weeklyGenerated, screenshots_purged: purged };
 }
