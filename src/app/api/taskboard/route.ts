@@ -16,6 +16,7 @@ import {
 } from "@/lib/taskboard/server";
 import { TASK_PRIORITIES } from "@/lib/taskboard/types";
 import { notifyTaskboardEvent } from "@/lib/taskboard/notifications";
+import { canCompleteDirectly, canReviewTask, nextOccurrence, type TaskRepeatRule } from "@/lib/taskboard/review";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,6 +41,29 @@ function cleanPriority(value: unknown) {
 function cleanUuidList(value: unknown) {
   if (!Array.isArray(value)) return [];
   return Array.from(new Set(value.map(String).filter((item) => /^[0-9a-f-]{36}$/i.test(item)))).slice(0, 200);
+}
+
+/**
+ * The repeat settings a client sent, or nothing.
+ *
+ * A rule we do not recognise turns the repeat off rather than being stored:
+ * a task that silently repeats on a rule nobody chose is worse than one that
+ * does not repeat at all.
+ */
+function parseRepeat(body: Record<string, unknown>) {
+  const rule = String(body.repeat_rule || "").trim().toLowerCase();
+  if (!["daily", "weekdays", "weekly", "monthly"].includes(rule)) {
+    return { rule: null, interval: 1, until: null as string | null, days: null as number[] | null };
+  }
+  const interval = Math.min(52, Math.max(1, Math.round(Number(body.repeat_interval) || 1)));
+  const until = (() => {
+    const raw = String(body.repeat_until || "").trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
+  })();
+  const days = Array.isArray(body.repeat_days)
+    ? Array.from(new Set(body.repeat_days.map((day) => Math.round(Number(day))).filter((day) => day >= 0 && day <= 6))).sort((a, b) => a - b)
+    : null;
+  return { rule, interval, until, days: rule === "weekly" && days?.length ? days : null };
 }
 
 function parseDueAt(value: unknown) {
@@ -190,6 +214,9 @@ async function loadTaskboard(viewer: TaskboardViewer, requestedBoardId: string |
       `select id, board_id, list_id, title, notes, priority, due_at, position,
               completed_at, created_by_kind, created_by_id, created_by_name, created_at, updated_at,
               completed_by_kind, completed_by_id, completed_by_name,
+              review_state, submitted_at, submitted_by_kind, submitted_by_id, submitted_by_name,
+              review_note, reviewed_at, reviewed_by_name,
+              repeat_rule, repeat_interval, repeat_until, repeat_days, repeat_source_task_id,
               (select d.status
                  from public.client_deliveries d
                 where d.source_task_id = t.id
@@ -376,6 +403,76 @@ async function loadTaskboard(viewer: TaskboardViewer, requestedBoardId: string |
   };
 }
 
+/**
+ * Raises the next instance of a repeating task.
+ *
+ * Called when one is closed, not on a schedule: the series only moves forward
+ * when the current occurrence is actually done, so a board that was left for a
+ * week comes back with one task waiting rather than seven. The new task
+ * belongs to whoever raised the original, so the series keeps its owner and
+ * the review rules keep working.
+ */
+async function raiseNextOccurrence(viewer: TaskboardViewer, taskId: string) {
+  try {
+    const task = await glashMaybeOne<{
+      id: string; board_id: string; list_id: string; title: string; notes: string | null;
+      priority: string; due_at: string | null; repeat_rule: TaskRepeatRule | null;
+      repeat_interval: number | null; repeat_until: string | null; repeat_days: number[] | null;
+      repeat_next_task_id: string | null; repeat_source_task_id: string | null;
+      created_by_kind: "admin" | "team" | null; created_by_id: string | null; created_by_name: string | null;
+    }>(
+      `select id, board_id, list_id, title, notes, priority, due_at, repeat_rule, repeat_interval,
+              repeat_until, repeat_days, repeat_next_task_id, repeat_source_task_id,
+              created_by_kind, created_by_id, created_by_name
+         from public.task_board_tasks where id = $1`,
+      [taskId],
+    );
+    if (!task?.repeat_rule || task.repeat_next_task_id) return null;
+    // Counted from the due date when there is one, so a task finished late
+    // does not drag the series along behind it.
+    const from = task.due_at ? new Date(task.due_at) : new Date();
+    const due = nextOccurrence({
+      from,
+      rule: task.repeat_rule,
+      interval: task.repeat_interval || 1,
+      days: task.repeat_days,
+      until: task.repeat_until ? new Date(task.repeat_until) : null,
+    });
+    if (!due) return null;
+    const created = await glashMaybeOne<{ id: string }>(
+      `insert into public.task_board_tasks
+         (board_id, list_id, title, notes, priority, due_at, position,
+          created_by_kind, created_by_id, created_by_name,
+          repeat_rule, repeat_interval, repeat_until, repeat_days, repeat_source_task_id)
+       values ($1, $2, $3, $4, $5, $6,
+               coalesce((select max(position) + 1000 from public.task_board_tasks where list_id = $2), 1000),
+               $7, $8, $9, $10, $11, $12, $13, $14)
+       returning id`,
+      [
+        task.board_id, task.list_id, task.title, task.notes, task.priority, due.toISOString(),
+        task.created_by_kind, task.created_by_id, task.created_by_name,
+        task.repeat_rule, task.repeat_interval || 1, task.repeat_until, task.repeat_days,
+        task.repeat_source_task_id || task.id,
+      ],
+    );
+    if (!created) return null;
+    await glashQuery("update public.task_board_tasks set repeat_next_task_id = $2 where id = $1", [task.id, created.id]);
+    // The same people keep the task: a repeating duty does not change hands
+    // because one of its occurrences was ticked.
+    await glashQuery(
+      `insert into public.task_board_task_assignees (task_id, team_member_id, assigned_by_id)
+       select $2, a.team_member_id, $3 from public.task_board_task_assignees a where a.task_id = $1
+       on conflict (task_id, team_member_id) do nothing`,
+      [task.id, created.id, viewer.id],
+    );
+    return { id: created.id, due_at: due.toISOString() };
+  } catch (error) {
+    // A series that could not advance must never fail the completion itself.
+    console.error("[taskboard] the next occurrence could not be raised:", error);
+    return null;
+  }
+}
+
 async function focusOptions(viewer: TaskboardViewer) {
   if (!viewer.memberId) return [];
   return glashQuery<any>(
@@ -491,17 +588,32 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: false, error: "Task not found." }, { status: 404 });
       }
       const completed = body.completed === true;
+      // Whether this viewer may close work outright, rather than hand it in,
+      // is settled before the statement runs: a board manager may close
+      // anyone's task, and anyone else may close only their own.
+      const managesBoard = await canManageBoard(viewer, boardId);
       const updated = await glashMaybeOne<{
         id: string;
         title: string;
         previous_completed_at: string | null;
+        previous_review_state: string | null;
+        may_close: boolean;
         completed_at: string | null;
         completed_by_kind: "admin" | "team" | null;
         completed_by_id: string | null;
         completed_by_name: string | null;
+        review_state: string | null;
+        submitted_at: string | null;
+        submitted_by_kind: "admin" | "team" | null;
+        submitted_by_id: string | null;
+        submitted_by_name: string | null;
+        review_note: string | null;
       }>(
         `with accessible_task as (
-           select t.id, t.title, t.completed_at as previous_completed_at
+           select t.id, t.title, t.completed_at as previous_completed_at,
+                  t.review_state as previous_review_state,
+                  ($3::boolean or $9::boolean
+                   or (t.created_by_kind = $4 and t.created_by_id = $5)) as may_close
              from public.task_board_tasks t
              join public.task_boards b on b.id = t.board_id and b.archived_at is null
             where t.id = $1 and t.board_id = $2
@@ -532,52 +644,169 @@ export async function POST(req: NextRequest) {
             for update of t
          )
          update public.task_board_tasks t
-            set completed_at = case when $7 then coalesce(t.completed_at, now()) else null end,
-                completed_by_kind = case when $7 then coalesce(t.completed_by_kind, $4) else null end,
-                completed_by_id   = case when $7 then coalesce(t.completed_by_id, $5) else null end,
-                completed_by_name = case when $7 then coalesce(t.completed_by_name, $8) else null end,
+            -- Ticking someone else's task submits it. It stays on the board,
+            -- marked as handed in, until the person who raised it decides.
+            set completed_at = case when not $7 then null
+                                    when a.may_close then coalesce(t.completed_at, now())
+                                    else t.completed_at end,
+                completed_by_kind = case when not $7 then null
+                                         when a.may_close then coalesce(t.completed_by_kind, $4)
+                                         else t.completed_by_kind end,
+                completed_by_id   = case when not $7 then null
+                                         when a.may_close then coalesce(t.completed_by_id, $5)
+                                         else t.completed_by_id end,
+                completed_by_name = case when not $7 then null
+                                         when a.may_close then coalesce(t.completed_by_name, $8)
+                                         else t.completed_by_name end,
+                review_state = case when not $7 then null
+                                    when a.may_close then null
+                                    else 'submitted' end,
+                submitted_at = case when not $7 then null
+                                    when a.may_close then t.submitted_at
+                                    else coalesce(t.submitted_at, now()) end,
+                submitted_by_kind = case when not $7 then null
+                                         when a.may_close then t.submitted_by_kind
+                                         else coalesce(t.submitted_by_kind, $4) end,
+                submitted_by_id   = case when not $7 then null
+                                         when a.may_close then t.submitted_by_id
+                                         else coalesce(t.submitted_by_id, $5) end,
+                submitted_by_name = case when not $7 then null
+                                         when a.may_close then t.submitted_by_name
+                                         else coalesce(t.submitted_by_name, $8) end,
+                review_note = case when $7 then null else t.review_note end,
                 updated_at = now()
            from accessible_task a
           where t.id = a.id
-          returning t.id, a.title, a.previous_completed_at,
-                    t.completed_at, t.completed_by_kind,
-                    t.completed_by_id, t.completed_by_name`,
-        [taskId, boardId, viewer.isSuperAdmin, viewer.kind, viewer.id, viewer.memberId, completed, viewer.name],
+          returning t.id, a.title, a.previous_completed_at, a.previous_review_state, a.may_close,
+                    t.completed_at, t.completed_by_kind, t.completed_by_id, t.completed_by_name,
+                    t.review_state, t.submitted_at, t.submitted_by_kind, t.submitted_by_id,
+                    t.submitted_by_name, t.review_note`,
+        [taskId, boardId, viewer.isSuperAdmin, viewer.kind, viewer.id, viewer.memberId, completed, viewer.name, managesBoard],
       );
       if (!updated) {
         return NextResponse.json({ ok: false, error: "Task not found or access denied." }, { status: 403 });
       }
-      const becameCompleted = completed && !updated.previous_completed_at;
-      const becameReopened = !completed && !!updated.previous_completed_at;
-      if (becameCompleted || becameReopened) {
-        after(async () => {
+      const becameCompleted = completed && updated.may_close && !updated.previous_completed_at;
+      const becameSubmitted = completed && !updated.may_close && updated.previous_review_state !== "submitted";
+      const becameReopened = !completed && (!!updated.previous_completed_at || !!updated.previous_review_state);
+      const repeated = becameCompleted ? await raiseNextOccurrence(viewer, taskId) : null;
+      after(async () => {
+        if (becameCompleted || becameSubmitted || becameReopened) {
           await logTaskboardActivity(viewer, {
             boardId,
             taskId,
-            eventType: becameCompleted ? "task_completed" : "task_reopened",
-            detail: becameCompleted ? `Completed ${updated.title}` : `Reopened ${updated.title}`,
+            eventType: becameCompleted ? "task_completed" : becameSubmitted ? "task_submitted" : "task_reopened",
+            detail: becameCompleted
+              ? `Completed ${updated.title}`
+              : becameSubmitted
+                ? `Submitted ${updated.title} for review`
+                : `Reopened ${updated.title}`,
           });
-          if (becameCompleted) {
-            await notifyTaskboardEvent({
-              event: "completed",
-              boardId,
-              taskId,
-              actorName: viewer.name,
-              actorIsAdmin: viewer.kind === "admin",
-            });
-          }
-        });
-      }
+        }
+        if (becameCompleted || becameSubmitted) {
+          await notifyTaskboardEvent({
+            event: becameCompleted ? "completed" : "submitted",
+            boardId,
+            taskId,
+            actorName: viewer.name,
+            actorIsAdmin: viewer.kind === "admin",
+          });
+        }
+      });
       return NextResponse.json({
         ok: true,
+        // A board that asked to complete and got a submission needs to know,
+        // so the card can say so rather than quietly looking unfinished.
+        submitted: becameSubmitted || (completed && !updated.may_close),
+        repeated,
         task: {
           id: updated.id,
           completed_at: updated.completed_at,
           completed_by_kind: updated.completed_by_kind,
           completed_by_id: updated.completed_by_id,
           completed_by_name: updated.completed_by_name,
+          review_state: updated.review_state,
+          submitted_at: updated.submitted_at,
+          submitted_by_kind: updated.submitted_by_kind,
+          submitted_by_id: updated.submitted_by_id,
+          submitted_by_name: updated.submitted_by_name,
+          review_note: updated.review_note,
         },
       });
+    }
+
+    // The decision on submitted work: start reviewing it, accept it, or send
+    // it back with a reason. Only the person who raised the task, a board
+    // manager or a super admin gets to make it.
+    if (action === "set_task_review") {
+      const taskId = cleanText(body.task_id, 40);
+      if (!boardId || !taskId) {
+        return NextResponse.json({ ok: false, error: "Task not found." }, { status: 404 });
+      }
+      const decision = String(body.decision || "");
+      if (!["in_review", "approve", "changes"].includes(decision)) {
+        return NextResponse.json({ ok: false, error: "Unknown review decision." }, { status: 400 });
+      }
+      const task = await requireTaskAccess(viewer, taskId);
+      if (!task || task.board_id !== boardId) {
+        return NextResponse.json({ ok: false, error: "Task not found." }, { status: 404 });
+      }
+      const owner = await glashMaybeOne<{ created_by_kind: "admin" | "team" | null; created_by_id: string | null; title: string; review_state: string | null }>(
+        "select created_by_kind, created_by_id, title, review_state from public.task_board_tasks where id = $1 and board_id = $2",
+        [taskId, boardId],
+      );
+      if (!owner) return NextResponse.json({ ok: false, error: "Task not found." }, { status: 404 });
+      const mayReview = canReviewTask(
+        { kind: viewer.kind, id: viewer.id, isSuperAdmin: viewer.isSuperAdmin, canManageBoard: await canManageBoard(viewer, boardId) },
+        owner,
+      );
+      if (!mayReview) {
+        return NextResponse.json({ ok: false, error: "Only the person who raised this task, or a board manager, can review it." }, { status: 403 });
+      }
+      const note = cleanText(body.note, 1000) || null;
+      const updated = await glashMaybeOne<any>(
+        `update public.task_board_tasks
+            set review_state = case when $3 = 'approve' then null
+                                    when $3 = 'changes' then 'changes_requested'
+                                    else 'in_review' end,
+                -- Approving keeps the credit with whoever did the work.
+                completed_at = case when $3 = 'approve' then coalesce(completed_at, now()) else null end,
+                completed_by_kind = case when $3 = 'approve' then coalesce(submitted_by_kind, $4) else null end,
+                completed_by_id   = case when $3 = 'approve' then coalesce(submitted_by_id, $5) else null end,
+                completed_by_name = case when $3 = 'approve' then coalesce(submitted_by_name, $6) else null end,
+                review_note = $7,
+                reviewed_at = now(),
+                reviewed_by_name = $6,
+                updated_at = now()
+          where id = $1 and board_id = $2
+          returning id, completed_at, completed_by_kind, completed_by_id, completed_by_name,
+                    review_state, submitted_at, submitted_by_kind, submitted_by_id, submitted_by_name,
+                    review_note, reviewed_at, reviewed_by_name`,
+        [taskId, boardId, decision, viewer.kind, viewer.id, viewer.name, note],
+      );
+      const repeated = decision === "approve" ? await raiseNextOccurrence(viewer, taskId) : null;
+      after(async () => {
+        await logTaskboardActivity(viewer, {
+          boardId,
+          taskId,
+          eventType: decision === "approve" ? "task_completed" : decision === "changes" ? "task_returned" : "task_in_review",
+          detail: decision === "approve"
+            ? `Approved ${owner.title}`
+            : decision === "changes"
+              ? `Asked for changes on ${owner.title}${note ? `: ${note}` : ""}`
+              : `Started reviewing ${owner.title}`,
+        });
+        if (decision !== "in_review") {
+          await notifyTaskboardEvent({
+            event: decision === "approve" ? "approved" : "returned",
+            boardId,
+            taskId,
+            actorName: viewer.name,
+            actorIsAdmin: viewer.kind === "admin",
+          });
+        }
+      });
+      return NextResponse.json({ ok: true, repeated, task: updated });
     }
 
     if (!boardId || !(await canViewBoard(viewer, boardId))) {
@@ -867,13 +1096,15 @@ export async function POST(req: NextRequest) {
         [listId, boardId],
       );
       if (!list) return NextResponse.json({ ok: false, error: "List not found." }, { status: 404 });
+      const repeat = parseRepeat(body);
       const task = await glashMaybeOne<any>(
         `insert into public.task_board_tasks
-          (board_id, list_id, title, notes, priority, due_at, position, created_by_kind, created_by_id, created_by_name)
+          (board_id, list_id, title, notes, priority, due_at, position, created_by_kind, created_by_id, created_by_name,
+           repeat_rule, repeat_interval, repeat_until, repeat_days)
          values (
            $1,$2,$3,$4,$5,$6,
            coalesce((select max(position) + 1000 from public.task_board_tasks where list_id = $2),1000),
-           $7,$8,$9
+           $7,$8,$9,$10,$11,$12,$13
          )
          returning *`,
         [
@@ -886,6 +1117,10 @@ export async function POST(req: NextRequest) {
           viewer.kind,
           viewer.id,
           viewer.name,
+          repeat.rule,
+          repeat.interval,
+          repeat.until,
+          repeat.days,
         ],
       );
       const assigneeIds = cleanUuidList(body.assignee_ids);
@@ -1019,7 +1254,20 @@ export async function POST(req: NextRequest) {
       }
       const title = cleanText(body.title, 180);
       if (!title) return NextResponse.json({ ok: false, error: "Task title is required." }, { status: 400 });
-      const completed = body.completed === true;
+      const repeat = parseRepeat(body);
+      // The task window can close work too, and it obeys the same rule as the
+      // tick box: someone who did not raise the task cannot mark it done here
+      // either, so the box leaves the state alone and the card is where they
+      // submit it.
+      const owner = await glashMaybeOne<{ created_by_kind: "admin" | "team" | null; created_by_id: string | null }>(
+        "select created_by_kind, created_by_id from public.task_board_tasks where id = $1",
+        [taskId],
+      );
+      const mayClose = canCompleteDirectly(
+        { kind: viewer.kind, id: viewer.id, isSuperAdmin: viewer.isSuperAdmin, canManageBoard: await canManageBoard(viewer, boardId) },
+        owner || { created_by_kind: null, created_by_id: null },
+      );
+      const completed = mayClose ? body.completed === true : !!task.completed_at;
       const becameCompleted = completed && !task.completed_at;
       const becameReopened = !completed && !!task.completed_at;
       const existingAssignees = await glashQuery<{ team_member_id: string }>(
@@ -1038,6 +1286,10 @@ export async function POST(req: NextRequest) {
                 completed_by_kind = case when $7 then coalesce(completed_by_kind, $8) else null end,
                 completed_by_id   = case when $7 then coalesce(completed_by_id, $9) else null end,
                 completed_by_name = case when $7 then coalesce(completed_by_name, $10) else null end,
+                repeat_rule = $11,
+                repeat_interval = $12,
+                repeat_until = $13,
+                repeat_days = $14,
                 updated_at = now()
           where id = $1 and board_id = $2`,
         [
@@ -1051,6 +1303,10 @@ export async function POST(req: NextRequest) {
           viewer.kind,
           viewer.id,
           viewer.name,
+          repeat.rule,
+          repeat.interval,
+          repeat.until,
+          repeat.days,
         ],
       );
       // Optional list move: relocate the task to another list on the same board
@@ -1090,6 +1346,7 @@ export async function POST(req: NextRequest) {
           [taskId, memberId, viewer.id],
         );
       }
+      if (becameCompleted) await raiseNextOccurrence(viewer, taskId);
       await logTaskboardActivity(viewer, {
         boardId,
         taskId,
