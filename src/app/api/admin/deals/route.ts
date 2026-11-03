@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { companyProfileBytes, currentCompanyProfile, proposalPdf } from "@/lib/deal-company-profile";
 import { requireAdmin } from "@/lib/admin-api-auth";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
@@ -16,6 +16,7 @@ import { resolveCompanyClock } from "@/lib/business-hours";
 import { COUNTRIES } from "@/lib/countries";
 import { countryIsoFrom, dedupeChannels, outreachMessageWithLink, socialChannel, whatsAppChannel, type OutreachChannel } from "@/lib/proposal-outreach";
 import { listProposalVisits } from "@/lib/proposal-views";
+import { warmProposalPreview } from "@/lib/proposal-preview";
 import { sweepSocialPresence } from "@/lib/deal-audit-social";
 import { normalizeDeck, PROPOSAL_STAGES, type ProposalDeck } from "@/lib/proposal-deck";
 import { writeProcessColumns } from "@/lib/proposal-process-columns";
@@ -507,6 +508,9 @@ export async function POST(req: NextRequest) {
         [brandName, targetUrl || null, socialUrl || null, str(body.recipient_email, 320).toLowerCase() || seed.recipient_email || null, focusArea, title, coverPath || null, coverPath ? "image/webp" : null, JSON.stringify(content), JSON.stringify(deck), JSON.stringify(sources), `A proposal for ${friendlyCompanyName(brandName)}`, session.email, prospect?.id || null, seed.audit_id, recommendations || null],
       );
       if (proposal?.id) await recordProposalEvent({ proposalId: proposal.id, type: "created", actor: session.email, detail: prospect ? `${title} (from the checklist entry for ${prospect.display_name})` : title });
+      // The link preview is drawn from the deck that was just written, so it
+      // is asked for now rather than when a crawler is waiting on it.
+      if (proposal?.public_token) after(() => warmProposalPreview(proposal.public_token));
       // A prospect we have written a proposal for is no longer one to research.
       if (prospect && ["to_research", "ready"].includes(prospect.status)) {
         await glashQuery(`update public.deal_prospects set status='contacted', updated_by=$2, updated_at=now() where id=$1`, [prospect.id, session.email]);
@@ -543,6 +547,9 @@ export async function POST(req: NextRequest) {
         ],
       );
       await recordProposalEvent({ proposalId: id, type: "edited", actor: session.email, detail: title });
+      // An edited cover changes the card, so it is redrawn rather than left
+      // showing the previous wording until the cache turns over.
+      if (updated?.public_token) after(() => warmProposalPreview(updated.public_token));
       return NextResponse.json({ ok: true, proposal: updated });
     }
 

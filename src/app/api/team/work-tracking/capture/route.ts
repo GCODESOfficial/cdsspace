@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getTeamSession } from "@/lib/team-auth";
 import { glashMaybeOne } from "@/lib/glashdb/postgres";
 import { lagosDate } from "@/lib/timebook";
+import { assertSafeImage, UploadSecurityError } from "@/lib/upload-security";
 import {
   acceptCapturePolicy,
   captureConsent,
@@ -142,11 +143,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "A capture must be a WebP image." }, { status: 415 });
   }
 
-  const bytes = Buffer.from(await file.arrayBuffer());
-  // A WebP file starts "RIFF....WEBP". Checked here because a content type is
-  // whatever the sender says it is.
-  if (bytes.length < 16 || bytes.subarray(0, 4).toString("ascii") !== "RIFF" || bytes.subarray(8, 12).toString("ascii") !== "WEBP") {
-    return NextResponse.json({ ok: false, error: "That file is not a WebP image." }, { status: 415 });
+  // The frame goes through the same gate as every other upload: signature
+  // sniffing rather than the sender's content type, a malware scan, a pixel
+  // ceiling, and a re-encode from decoded pixels, which drops anything
+  // appended after the image. A capture is a screenshot taken by our own
+  // page, but it arrives over the network like any other file.
+  let bytes: Buffer;
+  try {
+    const safe = await assertSafeImage(file, { maxBytes: CAPTURE_MAX_BYTES });
+    if (safe.contentType !== "image/webp") {
+      return NextResponse.json({ ok: false, error: "A capture must be a WebP image." }, { status: 415 });
+    }
+    bytes = safe.buffer;
+  } catch (error) {
+    const status = error instanceof UploadSecurityError ? error.status || 415 : 415;
+    return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "That frame could not be read." }, { status });
   }
 
   try {

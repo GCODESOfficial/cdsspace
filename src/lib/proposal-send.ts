@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "server-only";
+import { warmProposalPreview } from "@/lib/proposal-preview";
 
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { companyProfileBytes, currentCompanyProfile, proposalPdf } from "@/lib/deal-company-profile";
@@ -134,6 +135,9 @@ export async function sendProposalNow(options: {
   if (readyError) return { ok: false, status: 503, error: readyError };
 
   const link = `${siteUrl()}/proposal/${proposal.public_token}`;
+  // The recipient forwards this link far more often than they reply to it, so
+  // the card is rendered now rather than by the first chat app it lands in.
+  void warmProposalPreview(proposal.public_token);
   const deck = normalizeDeck(proposal.deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title });
   // Never send without an opening: an empty field gets one written now.
   const intro = cleanCopy(str(body.message, 1200) || await buildProposalEmailOpening({ brandName: proposal.brand_name, focusArea: proposal.focus_area, deck }));

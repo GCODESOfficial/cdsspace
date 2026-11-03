@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { CalendarCheck } from "lucide-react";
@@ -12,6 +13,51 @@ import { locateProposalVisit, recordProposalVisit } from "@/lib/proposal-views";
 import { ProposalViewBeacon } from "@/components/proposal/ProposalViewBeacon";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * What the link says when it is pasted into a chat.
+ *
+ * The card itself is drawn by ./opengraph-image.tsx from this proposal's own
+ * deck; Next.js attaches that route's URL to both OG and Twitter, so the
+ * preview shows the proposal's first page rather than the house card. The
+ * title and the line beside it are the deck's own, so the three parts of the
+ * preview agree with each other.
+ *
+ * A proposal is addressed to one company and is reached by an unguessable
+ * token, so it is kept out of search results.
+ */
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  const url = `https://cdsspace.pro/proposal/${token}`;
+  const proposal = /^[0-9a-f-]{36}$/i.test(token)
+    ? await glashMaybeOne<{ brand_name: string; title: string; focus_area: string; deck: unknown }>(
+        `select brand_name,title,focus_area,deck from public.deal_proposals
+          where public_token=$1 and status in ('ready','sent','viewed','accepted')`,
+        [token],
+      ).catch(() => null)
+    : null;
+
+  if (!proposal) {
+    return { title: "Proposal - CDS Space", alternates: { canonical: url }, robots: { index: false, follow: false } };
+  }
+
+  const deck = normalizeDeck(proposal.deck, {
+    brandName: proposal.brand_name,
+    focusArea: proposal.focus_area,
+    title: proposal.title,
+  });
+  const title = `${deck.cover.title || proposal.brand_name} - proposal from CDS Space`;
+  const description = deck.cover.subtitle || `A proposal prepared for ${proposal.brand_name} by CDS Space.`;
+
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    robots: { index: false, follow: false },
+    openGraph: { title, description, url, siteName: "CDS Space", type: "article" },
+    twitter: { card: "summary_large_image", title, description },
+  };
+}
 
 type ProposalRow = {
   id: string;
