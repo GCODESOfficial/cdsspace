@@ -26,6 +26,9 @@ import {
   Camera,
   RotateCcw,
   AlertTriangle,
+  Rows3,
+  Table2,
+  ChevronRight,
 } from "lucide-react";
 import {
   InviteShareModal,
@@ -38,6 +41,8 @@ import { appAlert, appConfirm } from "@/lib/app-notify";
 
 interface TeamMember {
   id: string;
+  /** The ID card number, issued by the database and never reused. */
+  staff_number: string | null;
   full_name: string;
   email: string;
   username: string;
@@ -45,6 +50,7 @@ interface TeamMember {
   role_title: string | null;
   department: string | null;
   phone: string | null;
+  location?: string | null;
   is_active: boolean;
   is_sub_admin: boolean;
   is_team_lead?: boolean;
@@ -86,6 +92,23 @@ export default function AdminTeamMembersPage() {
   const [loading, setLoading] = useState(true);
   const [loadingInvites, setLoadingInvites] = useState(true);
   const [search, setSearch] = useState("");
+  /**
+   * The list reads one member at a time and carries every action. The table
+   * reads sixteen at once and carries none, which is the point: a glance at
+   * who is here, what they do and what their card says. The choice is
+   * remembered because it follows the task somebody came to do.
+   */
+  const [view, setView] = useState<"list" | "table">("list");
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("cds.team-members.view");
+      if (saved === "table" || saved === "list") setView(saved);
+    } catch { /* private mode, or storage blocked: the default is fine */ }
+  }, []);
+  function chooseView(next: "list" | "table") {
+    setView(next);
+    try { window.localStorage.setItem("cds.team-members.view", next); } catch { /* not worth failing over */ }
+  }
   const [showForm, setShowForm] = useState(false);
   const [shareModal, setShareModal] = useState<InviteSharePayload | null>(null);
 
@@ -233,8 +256,10 @@ export default function AdminTeamMembersPage() {
     });
   }
 
+  // The card number is searchable too: it is the thing somebody reads off a
+  // lanyard or a payroll line when they do not know how the name is spelled.
   const filtered = members.filter((m) =>
-    [m.full_name, m.email, m.username, m.department].some((v) =>
+    [m.full_name, m.email, m.username, m.department, m.role_title, m.staff_number].some((v) =>
       (v || "").toLowerCase().includes(search.toLowerCase())
     )
   );
@@ -434,14 +459,32 @@ export default function AdminTeamMembersPage() {
           <h2 className="text-[15px] font-semibold text-[#0D1B39]">
             All members <span className="text-gray-400 font-normal">({members.length})</span>
           </h2>
-          <div className="ml-auto relative">
+          <div className="ml-auto flex items-center gap-2">
+            <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-0.5" role="group" aria-label="How to show the members">
+              {([["list", "List", Rows3], ["table", "Table", Table2]] as const).map(([value, label, Icon]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => chooseView(value)}
+                  aria-pressed={view === value}
+                  title={value === "table" ? "See everyone at a glance, with their ID card numbers" : "One member at a time, with every action"}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-[10px] px-2.5 text-[12px] font-semibold transition ${
+                    view === value ? "bg-white text-[#0A4FE8] shadow-sm" : "text-gray-500 hover:text-gray-700"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" /> {label}
+                </button>
+              ))}
+            </div>
+          <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
               placeholder="Search members…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 pr-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-[13px] w-64 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              className="pl-9 pr-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-[13px] w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-blue-100"
             />
+          </div>
           </div>
         </div>
 
@@ -455,6 +498,12 @@ export default function AdminTeamMembersPage() {
               ? "No team members yet. Click “Add team member” to create one."
               : "No members match your search."}
           </p>
+        ) : view === "table" ? (
+          <MemberTable
+            members={filtered}
+            selectedIds={selectedMemberIds}
+            onToggleSelect={toggleMemberSelection}
+          />
         ) : (
           <div className="divide-y divide-gray-50">
             {filtered.map((m) => (
@@ -521,6 +570,115 @@ export default function AdminTeamMembersPage() {
 }
 
 /* ----- Row ----- */
+
+/**
+ * Everyone at a glance.
+ *
+ * The list view answers "what do I do about this person"; it carries the
+ * toggles, the invite link and the delete. This answers "who is here", which
+ * is a different question and was not being answered anywhere: sixteen people
+ * at three hundred pixels each is four screens of scrolling to count the
+ * designers.
+ *
+ * So it is deliberately read-only. Nothing here changes anything, which is
+ * what lets the whole row be a link to the full profile without a stray click
+ * revoking somebody's access. Actions stay one view away, where they are
+ * deliberate.
+ *
+ * It scrolls sideways on a narrow screen rather than reflowing: a table that
+ * folds into cards on a phone stops being a table, and the comparison is the
+ * entire reason to be here.
+ */
+function MemberTable({
+  members,
+  selectedIds,
+  onToggleSelect,
+}: {
+  members: TeamMember[];
+  selectedIds: Set<string>;
+  onToggleSelect: (id: string) => void;
+}) {
+  const when = (value: string | null) =>
+    value ? new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Not recorded";
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[920px] border-collapse text-left">
+        <thead>
+          <tr className="border-b border-gray-100 bg-gray-50/70 text-[11.5px] text-gray-500">
+            <th scope="col" className="w-10 px-4 py-3 font-semibold"><span className="sr-only">Select</span></th>
+            <th scope="col" className="px-3 py-3 font-semibold">ID card</th>
+            <th scope="col" className="px-3 py-3 font-semibold">Member</th>
+            <th scope="col" className="px-3 py-3 font-semibold">Role</th>
+            <th scope="col" className="px-3 py-3 font-semibold">Department</th>
+            <th scope="col" className="px-3 py-3 font-semibold">Status</th>
+            <th scope="col" className="px-3 py-3 font-semibold">Access</th>
+            <th scope="col" className="px-3 py-3 font-semibold">Joined</th>
+            <th scope="col" className="w-10 px-3 py-3 font-semibold"><span className="sr-only">Open profile</span></th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-50">
+          {members.map((m) => (
+            <tr key={m.id} className={`text-[13px] transition ${selectedIds.has(m.id) ? "bg-blue-50/60" : "hover:bg-gray-50/80"}`}>
+              <td className="px-4 py-3 align-middle">
+                <input
+                  type="checkbox"
+                  checked={selectedIds.has(m.id)}
+                  onChange={() => onToggleSelect(m.id)}
+                  className="w-4 h-4 rounded border-gray-300 text-[#0A4FE8] cursor-pointer"
+                  aria-label={`Select ${m.full_name}`}
+                />
+              </td>
+              <td className="px-3 py-3 align-middle">
+                {/* A card number is a short identifier, so it is set in the
+                    monospaced, tabular style that makes two of them easy to
+                    compare down a column. */}
+                <span className="font-mono text-[12px] tabular-nums text-gray-600">{m.staff_number || "Not issued"}</span>
+              </td>
+              <td className="px-3 py-3 align-middle">
+                <Link href={`/admin/team-members/${m.id}`} className="flex items-center gap-2.5 group">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#0A4FE8] text-[11px] font-bold text-white">
+                    {initials(m.full_name)}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold text-[#0D1B39] group-hover:text-[#0A4FE8] group-hover:underline">{m.full_name}</span>
+                    <span className="block truncate text-[11.5px] text-gray-400">@{m.username} · {m.email}</span>
+                  </span>
+                </Link>
+              </td>
+              <td className="px-3 py-3 align-middle text-gray-600">{m.role_title || "Not set"}</td>
+              <td className="px-3 py-3 align-middle text-gray-600">{m.department || "Not set"}</td>
+              <td className="px-3 py-3 align-middle">
+                <MemberStatusBadge status={m.availability_status || "offline"} />
+                {!m.is_active && <span className="ml-1.5 rounded-full bg-gray-100 px-2 py-0.5 text-[10.5px] font-semibold text-gray-500">Suspended</span>}
+              </td>
+              <td className="px-3 py-3 align-middle">
+                <span className="flex flex-wrap gap-1">
+                  {m.is_sub_admin && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10.5px] font-semibold text-[#0A4FE8]">Sub-admin</span>}
+                  {m.is_team_lead && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10.5px] font-semibold text-gray-600">Lead</span>}
+                  {!m.is_sub_admin && !m.is_team_lead && <span className="text-[11.5px] text-gray-400">Member</span>}
+                  {m.invite_token && !m.invite_filled && (
+                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700">Invite pending</span>
+                  )}
+                </span>
+              </td>
+              <td className="px-3 py-3 align-middle whitespace-nowrap text-gray-500">{when(m.joined_at || m.created_at)}</td>
+              <td className="px-3 py-3 align-middle">
+                <Link
+                  href={`/admin/team-members/${m.id}`}
+                  aria-label={`Open ${m.full_name}'s full profile`}
+                  className="grid h-8 w-8 place-items-center rounded-lg text-gray-400 transition hover:bg-blue-50 hover:text-[#0A4FE8]"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Link>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function MemberRow({
   m,

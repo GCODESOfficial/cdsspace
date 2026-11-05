@@ -172,6 +172,7 @@ export function TeamMemberDossier({ memberId }: { memberId: string }) {
           <section className="space-y-5 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
             <SectionTitle icon={BriefcaseBusiness} title="Employment profile" />
             <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+              <Detail label="ID card" value={member.staff_number || "Not issued"} />
               <Detail label="Username" value={`@${member.username}`} />
               <Detail label="Joined" value={date(member.joined_at)} />
               <Detail label="Work mode" value={String(member.work_mode || "Not set").replaceAll("_", " ")} />
