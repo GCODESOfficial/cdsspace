@@ -31,6 +31,7 @@ import { ChatSidebarPreview } from "@/components/chat/chat-sidebar-preview";
 import { PlatformMediaViewer } from "@/components/media/PlatformMediaViewer";
 import { ChatAttachmentCard, ChatAttachmentDownload } from "@/components/chat/ChatAttachment";
 import { validateChatUpload } from "@/lib/chat-upload-limits";
+import { ChatDropOverlay, useChatFileDrop } from "@/components/chat/useChatFileDrop";
 import { appAlert } from "@/lib/app-notify";
 import { initials } from "@/lib/utils";
 import { MeetingModeModal, type MeetingRequest } from "@/components/chat/MeetingModeModal";
@@ -577,6 +578,12 @@ export default function ClientMessagesPage() {
   };
 
   /** Sends several attachments in the order they were chosen. */
+  /**
+   * Files dropped onto the conversation go through the same upload as the
+   * paperclip, caps and type checks included.
+   */
+  const fileDrop = useChatFileDrop((files) => { void uploadFiles(files); }, !uploading);
+
   const uploadFiles = async (files: File[]) => {
     for (const file of files) {
       // eslint-disable-next-line no-await-in-loop
@@ -802,6 +809,8 @@ export default function ClientMessagesPage() {
               </div>
             )}
 
+            <div className="relative flex min-h-0 flex-1 flex-col" {...fileDrop.dropProps}>
+              {fileDrop.dragging && <ChatDropOverlay />}
             <div ref={messagesScrollRef} onScroll={handleMessagesScroll} dir="ltr" className="flex-1 overflow-y-auto px-3 py-5 sm:px-7 sm:py-6">
               {loadingMessages ? (
                 <div className="flex h-full items-center justify-center text-slate-400"><Loader2 className="h-6 w-6 animate-spin" /></div>
@@ -930,6 +939,7 @@ export default function ClientMessagesPage() {
                 </section>
               ))}
               <div ref={endRef} />
+            </div>
             </div>
 
             {!isAtLatest && (

@@ -65,6 +65,7 @@ import {
 } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { validateChatUpload } from "@/lib/chat-upload-limits";
+import { ChatDropOverlay, useChatFileDrop } from "@/components/chat/useChatFileDrop";
 import { buildCMeetAutoJoinPath, buildCMeetPath } from "@/lib/cmeet-links";
 import {
   Linkified,
@@ -699,6 +700,16 @@ export function TeamChatPanel({
   const composerLocked =
     !!currentThread?.is_announcement_only && !viewer?.isManagement;
 
+
+  /**
+   * Files dropped anywhere on the open conversation. Locked channels and a
+   * thread that is already uploading are left out, so a drop can never slip
+   * past a rule the paperclip enforces.
+   */
+  const fileDrop = useChatFileDrop(
+    (files) => { void sendChosenFiles(files); },
+    Boolean(selectedThread) && !composerLocked && !uploading,
+  );
   useEffect(() => {
     if (!initialThreadId) return;
     const initialThread = threads.find((thread) => thread.id === initialThreadId);
@@ -1604,7 +1615,7 @@ export function TeamChatPanel({
       return;
     }
 
-    // Size policy: images 6MB, videos 150MB. Bigger files should go to Google
+    // Size policy lives in chat-upload-limits. Bigger files should go to Google
     // Drive (the message says so). Mirrors the server-side enforcement.
     const sizeCheck = validateChatUpload(file.size, file.type || "");
     if (!sizeCheck.ok) {
@@ -1704,12 +1715,16 @@ export function TeamChatPanel({
     }
   }
 
-  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    // Several files at once, sent in the order they were chosen. A single
-    // image still offers the inline-or-file choice; a batch skips that prompt
-    // so nobody answers the same question ten times.
-    const files = Array.from(event.target.files || []);
-    if (fileInputRef.current) fileInputRef.current.value = "";
+  /**
+   * Several files at once, sent in the order they were given. A single image
+   * still offers the inline-or-file choice; a batch skips that prompt so
+   * nobody answers the same question ten times.
+   *
+   * Both the paperclip and a drop onto the thread arrive here, so a dropped
+   * file is checked, capped and sent on exactly the same path as a chosen one.
+   */
+  async function sendChosenFiles(files: File[]) {
+    if (!files.length) return;
     const batch = files.length > 1;
     for (const file of files) {
       // Only a picture can be shown inline. A batch used to force every file
@@ -1719,6 +1734,12 @@ export function TeamChatPanel({
       // eslint-disable-next-line no-await-in-loop
       await uploadChatFile(file, batch ? (isPicture ? "inline" : "file") : undefined);
     }
+  }
+
+  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files || []);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    await sendChosenFiles(files);
   }
 
   function handleComposerPaste(
@@ -2481,7 +2502,8 @@ export function TeamChatPanel({
               />
             )}
 
-            <div className="relative flex-1 flex flex-col min-h-0">
+            <div className="relative flex-1 flex flex-col min-h-0" {...fileDrop.dropProps}>
+              {fileDrop.dragging && <ChatDropOverlay dark={currentTheme.dark} />}
               <div
                 ref={scrollRef}
                 onScroll={handleScroll}

@@ -535,9 +535,27 @@ export async function assertSafeImage(
   const maxInputPixels = opts.maxInputPixels ?? MAX_DIMENSION * MAX_DIMENSION;
   let meta: Metadata;
   try {
-    meta = await sharp(buffer, { animated: sniff.type === "image/gif", limitInputPixels: maxInputPixels }).metadata();
-  } catch {
-    throw new UploadSecurityError("The file is not a decodable image.");
+    // Read the header with no pixel ceiling. metadata() parses the header and
+    // does not decode pixels, so this is cheap and cannot be used as a bomb;
+    // the ceiling still applies to the re-encode below, where decoding really
+    // happens.
+    //
+    // The ceiling used to be applied here too, and that made every oversized
+    // image fail as "not a decodable image": sharp throws "Input image
+    // exceeds pixel limit" from metadata(), the catch threw it away, and the
+    // dimension check below - which exists to say exactly how big the image
+    // is and what the limit is - could never be reached for the images it was
+    // written for. A designer with a large export was told their file was
+    // corrupt.
+    meta = await sharp(buffer, { animated: sniff.type === "image/gif", limitInputPixels: false }).metadata();
+  } catch (error) {
+    // Say why. A genuinely broken or truncated file is a different problem
+    // from one that is merely too large, and the sender can only act on the
+    // difference if we tell them.
+    const reason = error instanceof Error && error.message ? error.message.replace(/\s+/g, " ").trim() : "";
+    throw new UploadSecurityError(
+      reason ? `The file could not be read as an image: ${reason}` : "The file is not a decodable image.",
+    );
   }
   if (!meta.width || !meta.height) throw new UploadSecurityError("The file is not a valid image.");
   const maxDimension = opts.maxDimension === undefined ? MAX_DIMENSION : opts.maxDimension;
@@ -551,6 +569,17 @@ export async function assertSafeImage(
       `${name} is ${meta.width} by ${meta.height} pixels (${megabytes}limit ${maxDimension}px on the longest edge). Resize it and try again.`,
     );
   }
+  // Total pixels, checked in the open rather than inside sharp, for the same
+  // reason: a shape like 20000 by 9000 passes a per-edge limit but is still a
+  // decompression bomb, and the sender deserves to be told which it was.
+  if (meta.width * meta.height > maxInputPixels) {
+    const name = uploadName(file) || "This image";
+    const megapixels = (meta.width * meta.height) / 1_000_000;
+    throw new UploadSecurityError(
+      `${name} is ${meta.width} by ${meta.height} pixels (${megapixels.toFixed(0)} megapixels, limit ${Math.round(maxInputPixels / 1_000_000)}). Resize it and try again.`,
+    );
+  }
+
   const swapOrientation = Boolean(meta.orientation && meta.orientation >= 5 && meta.orientation <= 8);
   const width = swapOrientation ? meta.height : meta.width;
   const height = swapOrientation ? meta.width : meta.height;

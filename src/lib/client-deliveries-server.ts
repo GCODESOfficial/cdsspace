@@ -24,6 +24,30 @@ import {
 } from "@/lib/delivery-previews";
 import { scrubClientDeliveryCoverObject } from "@/lib/delivery-covers";
 
+/**
+ * How a delivered image is treated, as against an avatar or a web upload.
+ *
+ * A deliverable is the finished artwork a client pays for: a print layout, a
+ * large-format banner, a packaging flat. The generic image gate assumes a
+ * picture for a web page, caps the longest edge at 12000px, and re-encodes
+ * every image from decoded pixels. Both are wrong here. The cap refused real
+ * print exports, and the re-encode silently discarded the embedded colour
+ * profile, so what reached the client was not what the designer approved.
+ *
+ * The bytes are kept as the designer produced them. Nothing is relaxed about
+ * safety: the filename check, the malware scan, the trailing-payload and
+ * active-content checks and the format sniff have all already run on this
+ * buffer, the header is still parsed and bounded, and the file is stored in a
+ * private bucket and only ever served as a download. What is skipped is the
+ * re-encode, which is also what makes this cheap: an image this size is never
+ * decoded into memory at all.
+ */
+const DELIVERY_IMAGE_RULES = {
+  imageMaxDimension: 30000,
+  imageMaxInputPixels: 400_000_000,
+  preserveImageBytes: true,
+} as const;
+
 export interface ClientDeliveryRow {
   id: string;
   delivery_type: ClientDeliveryType;
@@ -151,6 +175,7 @@ export async function completeClientDeliveryChunkUpload(
       {
         allow: ["image", "pdf", "office", "zip", "design"],
         maxBytes: deliveryFileMaximumBytes(input.fileName),
+        ...DELIVERY_IMAGE_RULES,
       },
     );
   } catch (error) {
@@ -332,6 +357,7 @@ export async function uploadClientDeliveryFiles(
       const safe = await assertSafeUpload(file, {
         allow: ["image", "pdf", "office", "zip", "design"],
         maxBytes: deliveryFileMaximumBytes(file.name),
+        ...DELIVERY_IMAGE_RULES,
       });
       validatedFiles.push({ file, relativePath, safe });
     } catch (error) {
