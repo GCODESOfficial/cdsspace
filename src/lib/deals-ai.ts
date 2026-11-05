@@ -994,3 +994,73 @@ function reverseOpeningFallback(brandName: string, focusArea: string): string {
   const area = String(focusArea || "").trim().toLowerCase();
   return `This may not be a priority for ${brand} right now, and if so, feel free to set it aside. We looked closely${area ? ` at your ${area}` : ""} and found a few things most teams only notice once a competitor does. The details are in the proposal below.`;
 }
+
+/**
+ * Reads a pasted brief into the fields the proposal form needs.
+ *
+ * The deterministic reader in proposal-brief.ts has already pulled out
+ * everything the text states plainly: links, an email, a country, labelled
+ * sections. This runs after it, and only for the parts a regular expression
+ * cannot judge: which fragment is the company's name when nothing is
+ * labelled, what the business actually is, and the opportunity written out as
+ * a brief the deck can be generated from rather than a half sentence.
+ *
+ * It may not contradict the text. A website, social link or email found in
+ * the brief is kept as found, because the model's job here is reading, not
+ * sourcing, and a URL it improves is a URL it invented.
+ */
+export async function readProposalBrief(input: {
+  text: string;
+  parsed: {
+    brand_name: string; target_url: string; social_url: string; recipient_email: string;
+    location: string; sector: string; opportunity: string; solution: string; focus_area: string;
+  };
+}): Promise<{ brand_name: string; sector: string; location: string; focus_area: string; title: string }> {
+  const fallback = {
+    brand_name: input.parsed.brand_name,
+    sector: input.parsed.sector,
+    location: input.parsed.location,
+    focus_area: input.parsed.focus_area,
+    title: "",
+  };
+  const text = String(input.text || "").trim();
+  if (!text || !canUseAi()) return fallback;
+
+  const system = [
+    "You read a one-line sales brief about a company and return the fields a proposal is written from.",
+    "Everything you return must come from the brief. You may rephrase and join what it says; you may not add a fact it does not contain. No figures, no competitors, no history, no claims about their revenue or their customers.",
+    "brand_name: the company's own name as it would be written on their sign. Nothing else: no sector, no location, no description.",
+    "sector: what the business is, in a few words, as a reader would describe it.",
+    "location: the country or city the brief names, or an empty string.",
+    "focus_area: one paragraph, 60 to 110 words, describing what this company is, what is open to them, and what CDS Space would do about it. This is read by the writer that produces the proposal, so it must be specific about this company rather than about companies in general. Write it in plain prose, third person, no bullet points and no headings.",
+    "title: a short proposal title naming the company and the work, at most 70 characters.",
+    "Where the brief is thin, say less rather than inventing more.",
+    PROPOSAL_VOICE,
+    'Return strict JSON: {"brand_name": string, "sector": string, "location": string, "focus_area": string, "title": string}.',
+  ].join("\n");
+
+  const evidence = {
+    brief: text.slice(0, 4_000),
+    already_read: input.parsed,
+  };
+
+  try {
+    const { text: answer } = await chatComplete(
+      [{ role: "system", content: system }, { role: "user", content: JSON.stringify(evidence) }],
+      { response_format: { type: "json_object" }, model: WRITING_MODEL, temperature: 0.4, max_tokens: 600 },
+    );
+    const parsed = objectFrom(answer);
+    const brandName = cleanCopy(String(parsed.brand_name || "")).slice(0, 120).trim();
+    const focusArea = cleanCopy(String(parsed.focus_area || "")).slice(0, 1_600).trim();
+    return {
+      // A name the brief stated wins over one the model preferred.
+      brand_name: input.parsed.brand_name || brandName,
+      sector: input.parsed.sector || cleanCopy(String(parsed.sector || "")).slice(0, 120).trim(),
+      location: input.parsed.location || cleanCopy(String(parsed.location || "")).slice(0, 80).trim(),
+      focus_area: focusArea.length > 40 ? focusArea : fallback.focus_area,
+      title: cleanCopy(String(parsed.title || "")).slice(0, 90).trim(),
+    };
+  } catch {
+    return fallback;
+  }
+}

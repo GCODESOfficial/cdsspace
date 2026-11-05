@@ -7,13 +7,14 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { assertTrustedMutationOrigin } from "@/lib/intelligence/security";
 import { checkIntelligenceRateLimit } from "@/lib/intelligence/rate-limit";
 import { fetchPublicPage, researchPublicSite, searchOpenWeb, type SiteResearch } from "@/lib/sales-growth-research";
-import { AUDIT_TOUCHPOINTS, buildDealBrandAudit, buildDealProposalContent, buildProposalDeck, buildProposalDirectMessage, buildProposalEmail, buildProposalEmailOpening, buildStraightforwardProposalEmail, firstEmailAsProposalMessage, proposalRewriteSpec, rewriteProposalField, type DealAuditContent, type DealProposalContent } from "@/lib/deals-ai";
+import { AUDIT_TOUCHPOINTS, buildDealBrandAudit, buildDealProposalContent, buildProposalDeck, buildProposalDirectMessage, buildProposalEmail, readProposalBrief, buildProposalEmailOpening, buildStraightforwardProposalEmail, firstEmailAsProposalMessage, proposalRewriteSpec, rewriteProposalField, type DealAuditContent, type DealProposalContent } from "@/lib/deals-ai";
 import { assessBrandConsistency, type BrandFinding } from "@/lib/prospect-brand";
 import { buildPipeline, recordProspectEvent } from "@/lib/deal-pipeline";
 import { buildPipelineDetail } from "@/lib/deal-pipeline-detail";
 import { CONVERSATION_CHANNELS } from "@/lib/deal-pipeline-stages";
 import { resolveCompanyClock } from "@/lib/business-hours";
 import { COUNTRIES } from "@/lib/countries";
+import { parseProposalBrief } from "@/lib/proposal-brief";
 import { countryIsoFrom, dedupeChannels, outreachMessageWithLink, socialChannel, whatsAppChannel, type OutreachChannel } from "@/lib/proposal-outreach";
 import { listProposalVisits } from "@/lib/proposal-views";
 import { warmProposalPreview } from "@/lib/proposal-preview";
@@ -434,6 +435,48 @@ export async function POST(req: NextRequest) {
       const seed = await proposalSeed(body);
       if ("error" in seed) return NextResponse.json({ ok: false, error: seed.error }, { status: seed.status });
       return NextResponse.json({ ok: true, seed: { ...seed, focus_max: PROPOSAL_FOCUS_MAX } });
+    }
+
+    /**
+     * Turn a pasted brief into the fields of the create form.
+     *
+     * Nothing is written here: the brief is read and handed back, and the
+     * person sees every field filled in before they generate anything. A
+     * reader that gets the sector slightly wrong is then a two second edit
+     * rather than a proposal addressed to the wrong kind of business.
+     */
+    if (action === "read_brief") {
+      const text = str(body.text, 6_000);
+      if (text.length < 12) {
+        return NextResponse.json({ ok: false, error: "Paste the brief first. One line with the company, their link and what we would do for them is enough." }, { status: 400 });
+      }
+      if (!checkIntelligenceRateLimit(`deal-brief:${session.email}`, 60, 60 * 60_000).allowed) {
+        return NextResponse.json({ ok: false, error: "Brief reading limit reached. Please wait before trying again." }, { status: 429 });
+      }
+
+      const parsed = parseProposalBrief(text);
+      const read = await readProposalBrief({ text, parsed });
+      const fields = {
+        brand_name: read.brand_name,
+        target_url: parsed.target_url,
+        social_url: parsed.social_url,
+        recipient_email: parsed.recipient_email,
+        title: read.title,
+        focus_area: read.focus_area.slice(0, PROPOSAL_FOCUS_MAX),
+      };
+      // What a person still has to supply before this can be generated. The
+      // form says so rather than failing at the generate step.
+      const missing: string[] = [];
+      if (!fields.brand_name) missing.push("brand name");
+      if (!fields.target_url && !fields.social_url) missing.push("website or social link");
+      if (!fields.focus_area) missing.push("what we would work on");
+
+      return NextResponse.json({
+        ok: true,
+        fields,
+        detected: { location: read.location, sector: read.sector, opportunity: parsed.opportunity, solution: parsed.solution },
+        missing,
+      });
     }
 
     if (action === "generate_proposal") {

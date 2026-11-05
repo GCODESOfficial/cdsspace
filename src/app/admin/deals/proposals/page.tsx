@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import Link from "next/link";
 import {
   ArrowDown, ArrowUp, CalendarClock, Check, ChevronRight, ChevronsUpDown, Copy, Download, ExternalLink, Eye, FileImage, FileText, Instagram,
-  Facebook, Linkedin, Loader2, Mail, MessageCircle, Paperclip, PenLine, Plus, RotateCw, Search, Send, Trash2, Upload, Users, X, Youtube,
+  Facebook, Linkedin, ListChecks, Loader2, Mail, MessageCircle, Paperclip, PenLine, Plus, RotateCw, Search, Send, SquarePen, Trash2, Upload, Users, X, Youtube,
 } from "lucide-react";
 import ProposalDeckView, { ProposalEditProvider } from "@/components/proposal/ProposalDeck";
 import { useSelectedLanguage } from "@/lib/use-selected-language";
@@ -95,6 +95,12 @@ export default function DealProposalsPage() {
   const [translatedDeck, setTranslatedDeck] = useState<ProposalDeck | null>(null);
   const [translating, setTranslating] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  // The two ways into a proposal: paste the line the research produced, or
+  // fill the fields by hand. Reading a brief fills the same fields, so the
+  // person always sees and approves what will be generated.
+  const [createMode, setCreateMode] = useState<"brief" | "fields">("brief");
+  const [brief, setBrief] = useState("");
+  const [briefRead, setBriefRead] = useState<{ detected: Record<string, string>; missing: string[] } | null>(null);
   const [cover, setCover] = useState<File | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [sendMessage, setSendMessage] = useState("");
@@ -451,6 +457,38 @@ export default function DealProposalsPage() {
     }
   };
 
+  /**
+   * Reads the pasted brief into the form.
+   *
+   * Nothing is created here. The fields fill, the view switches to them, and
+   * the person checks the reading before generating: a sector read slightly
+   * wrong is a two second edit at this point and a wrong proposal after it.
+   */
+  const readBrief = async () => {
+    const text = brief.trim();
+    if (!text) { setNotice({ tone: "error", text: "Paste the brief first." }); return; }
+    setBusy("brief"); setNotice(null);
+    try {
+      const response = await fetch("/api/admin/deals", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "read_brief", text }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(json.error || "The brief could not be read.");
+      setForm((current) => ({ ...current, ...json.fields, prospect_id: "" }));
+      setBriefRead({ detected: json.detected || {}, missing: Array.isArray(json.missing) ? json.missing : [] });
+      setCreateMode("fields");
+      setNotice({
+        tone: json.missing?.length ? "error" : "success",
+        text: json.missing?.length
+          ? `Read the brief. Still needed: ${json.missing.join(", ")}.`
+          : "Read the brief. Check the fields, then generate.",
+      });
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "The brief could not be read." });
+    } finally { setBusy(""); }
+  };
+
   const generate = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy("generate"); setNotice(null);
@@ -470,7 +508,7 @@ export default function DealProposalsPage() {
       if (!response.ok) throw new Error(json.error || "Proposal generation failed.");
       const proposal = { ...json.proposal, cover_preview_url: coverData.preview_url || null } as Proposal;
       setProposals((items) => [proposal, ...items]);
-      setSelectedId(proposal.id); setDetailOpen(true); setForm(EMPTY_FORM); setCover(null); setShowCreate(false); setTab("edit");
+      setSelectedId(proposal.id); setDetailOpen(true); setForm(EMPTY_FORM); setCover(null); setShowCreate(false); setBrief(""); setBriefRead(null); setCreateMode("brief"); setTab("edit");
       setNotice({ tone: "success", text: "Proposal generated. Review every slide before sending." });
     } catch (error) {
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "Proposal generation failed." });
@@ -846,10 +884,68 @@ export default function DealProposalsPage() {
             <div><h2 className="font-bold text-[#07133B]">Create a proposal</h2><p className="text-xs text-slate-400">Public website or social link is required.</p></div>
           </div>
 
+          {/* Two ways in. Both end at the same fields, because the proposal is
+              generated from the fields either way and nobody should have to
+              trust a reading they have not seen. */}
+          <div className="mb-5 grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-slate-50 p-1 sm:w-[420px]">
+            {([["brief", "Paste a brief", ListChecks], ["fields", "Enter details", SquarePen]] as const).map(([mode, label, Icon]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setCreateMode(mode)}
+                className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition ${
+                  createMode === mode ? "bg-white text-[#0A4FE8] shadow-sm" : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                <Icon className="h-4 w-4" /> {label}
+              </button>
+            ))}
+          </div>
+
+          {createMode === "brief" ? (
+            <div className="mb-5 rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-slate-600">Paste the line from your research</span>
+                <textarea
+                  value={brief}
+                  onChange={(event) => setBrief(event.target.value)}
+                  rows={5}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#0A4FE8]"
+                  placeholder={"Colgate Inn | https://www.innatcolgate.com/ | United States | Hotel, dining and event venue | Opportunity: Accommodation, dining, events and its anniversary story offer several campaign themes. | CDS Space solution: Create event branding, venue brochures, dining materials and anniversary campaign assets."}
+                />
+              </label>
+              <p className="mt-2 text-xs text-slate-500">
+                The company, their link, where they are, what they do, what is open to them and what we would do about it. Pipes, one per line or plain sentences all read the same.
+              </p>
+              <button
+                type="button"
+                onClick={readBrief}
+                disabled={busy === "brief" || !brief.trim()}
+                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                {busy === "brief" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListChecks className="h-4 w-4" />} Read the brief
+              </button>
+            </div>
+          ) : null}
+
+          {briefRead && createMode === "fields" ? (
+            <div className="mb-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+              <p className="font-semibold text-[#07133B]">Read from the brief</p>
+              <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                {briefRead.detected.sector ? <span><strong className="text-slate-500">Business:</strong> {briefRead.detected.sector}</span> : null}
+                {briefRead.detected.location ? <span><strong className="text-slate-500">Where:</strong> {briefRead.detected.location}</span> : null}
+              </p>
+              {briefRead.detected.opportunity ? <p className="mt-1.5"><strong className="text-slate-500">Opportunity:</strong> {briefRead.detected.opportunity}</p> : null}
+              {briefRead.detected.solution ? <p className="mt-1"><strong className="text-slate-500">What we would do:</strong> {briefRead.detected.solution}</p> : null}
+              {briefRead.missing.length ? <p className="mt-2 text-rose-600">Still needed: {briefRead.missing.join(", ")}.</p> : null}
+              <p className="mt-2 text-slate-400">Every field below is editable. The proposal is written from them, not from the brief.</p>
+            </div>
+          ) : null}
+
           {/* The checklist is the shortest path to a proposal: pick a prospect
               already researched and everything Deals knows about them lands in
               the form, still editable. */}
-          <div className="mb-5 rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
+          <div className={`mb-5 rounded-2xl border border-blue-100 bg-blue-50/50 p-4 ${createMode === "brief" ? "hidden" : ""}`}>
             <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
               <label className="block">
                 <span className="mb-1.5 block text-xs font-semibold text-slate-600">Start from the prospect checklist</span>
@@ -890,7 +986,7 @@ export default function DealProposalsPage() {
             )}
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className={`grid gap-4 md:grid-cols-2 xl:grid-cols-3 ${createMode === "brief" ? "hidden" : ""}`}>
             <Field label="Brand name" required value={form.brand_name} onChange={(value) => setForm({ ...form, brand_name: value })} />
             <Field label="Website" type="url" placeholder="https://example.com" value={form.target_url} onChange={(value) => setForm({ ...form, target_url: value })} />
             <Field label="Social media link" type="url" placeholder="https://…" value={form.social_url} onChange={(value) => setForm({ ...form, social_url: value })} />
@@ -908,7 +1004,10 @@ export default function DealProposalsPage() {
               <textarea required value={form.focus_area} onChange={(event) => setForm({ ...form, focus_area: event.target.value })} rows={3} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#0A4FE8]" placeholder="Describe the brand, communication, website, campaign, or identity opportunity." />
             </label>
           </div>
-          <button disabled={busy === "generate"} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white disabled:opacity-60">
+          {/* Hidden rather than unmounted while a brief is being pasted, so the
+              required fields keep their values and the browser does not block
+              submission on a control nobody can see. */}
+          <button disabled={busy === "generate"} className={`mt-4 min-h-11 items-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white disabled:opacity-60 ${createMode === "brief" ? "hidden" : "inline-flex"}`}>
             {busy === "generate" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />} Generate proposal
           </button>
         </form>
