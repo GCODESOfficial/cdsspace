@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
+import { getAdminSession } from "@/lib/admin-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,6 +14,11 @@ export const dynamic = "force-dynamic";
  * have worked while the table was tiny.
  */
 export async function GET() {
+  // Visitor numbers, where they are and what they read are our figures, not
+  // public ones. This answered anybody who asked for it.
+  const session = await getAdminSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
   try {
     const totals = await glashMaybeOne<{
       page_views: string; visitors: string; views_7d: string; visitors_7d: string;

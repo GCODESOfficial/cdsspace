@@ -168,8 +168,12 @@ export default function WhatsAppIntegrationPage() {
       ? `${window.location.origin}/api/webhooks/whatsapp`
       : "";
 
-  const isSecure = !!(process.env.NEXT_PUBLIC_WHATSAPP_CLOUD_ACCESS_TOKEN || // checking both for client-side visibility if needed, but let's just use a simple check
-    integrations.some(i => i.id === 'env'));
+  // Whether the Cloud API credential is configured is answered by the server,
+  // through the integrations list. Reading a NEXT_PUBLIC_ copy of the token
+  // here would have required the token itself to be compiled into the page
+  // that every visitor downloads, which is not somewhere an access token that
+  // can send messages as the business may ever go.
+  const isSecure = integrations.some((i) => i.id === 'env');
 
   return (
     <div className="p-8 max-w-[1000px]">

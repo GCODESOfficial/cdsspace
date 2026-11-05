@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from "next/server";
+import { CHAT_ATTACHMENT_BUCKET } from "@/lib/chat-attachments";
 import { getGlashDbAdmin } from "@/lib/glashdb";
 import { getChatViewer } from "@/lib/team-chat-auth";
 import { validateChatUpload } from "@/lib/chat-upload-limits";
@@ -65,8 +66,9 @@ export async function POST(req: Request) {
     const fileName = `${crypto.randomUUID()}.${safe.ext}`;
     const filePath = `chat-attachments/${fileName}`;
 
+    // Private bucket: reachable only through /api/chat/attachments.
     const { data: upload, error: uploadError } = await db.storage
-      .from("media")
+      .from(CHAT_ATTACHMENT_BUCKET)
       .upload(filePath, safe.buffer, {
         contentType: safe.contentType,
         upsert: false,
@@ -75,7 +77,7 @@ export async function POST(req: Request) {
     if (uploadError) throw uploadError;
 
     const { data: { publicUrl } } = db.storage
-      .from("media")
+      .from(CHAT_ATTACHMENT_BUCKET)
       .getPublicUrl(filePath);
 
     return NextResponse.json({ ok: true, publicUrl });

@@ -25,19 +25,41 @@ import { verifyUser } from "@/lib/admin-auth";
 export type ChatAttachmentScope = "team" | "direct";
 export type ChatAttachmentKind = "image" | "pdf" | "video" | "audio" | "file";
 
-const MEDIA_MARKER = "/storage/v1/object/public/media/";
-const BUCKET = "media";
+/**
+ * Where a chat attachment lives.
+ *
+ * New files go to the private `chat-attachments` bucket, which only this
+ * module can read, so the route's permission check is the only way to the
+ * bytes. Attachments stored before that change are still in the public
+ * `media` bucket and are still served, so no old conversation loses its
+ * files; nothing new is written there.
+ */
+export const CHAT_ATTACHMENT_BUCKET = "chat-attachments";
+const BUCKET_MARKERS: Array<{ bucket: string; marker: string }> = [
+  { bucket: CHAT_ATTACHMENT_BUCKET, marker: `/storage/v1/object/public/${CHAT_ATTACHMENT_BUCKET}/` },
+  { bucket: CHAT_ATTACHMENT_BUCKET, marker: `/storage/v1/object/${CHAT_ATTACHMENT_BUCKET}/` },
+  { bucket: "media", marker: "/storage/v1/object/public/media/" },
+];
 
-/** The storage path behind a CDS chat attachment URL, or null for anything else. */
-export function chatAttachmentPath(publicUrl: string | null | undefined) {
+/** The bucket and path behind a CDS chat attachment URL, or null. */
+export function chatAttachmentLocation(publicUrl: string | null | undefined): { bucket: string; path: string } | null {
   if (!publicUrl) return null;
   let pathname = "";
   try { pathname = new URL(publicUrl).pathname; } catch { return null; }
-  const index = pathname.indexOf(MEDIA_MARKER);
-  if (index < 0) return null;
-  const path = decodeURIComponent(pathname.slice(index + MEDIA_MARKER.length));
-  if (!path.startsWith("chat-attachments/") || path.includes("..")) return null;
-  return path;
+  for (const { bucket, marker } of BUCKET_MARKERS) {
+    const index = pathname.indexOf(marker);
+    if (index < 0) continue;
+    const path = decodeURIComponent(pathname.slice(index + marker.length));
+    // Only this folder, and never a path that climbs out of it.
+    if (!path.startsWith("chat-attachments/") || path.includes("..")) return null;
+    return { bucket, path };
+  }
+  return null;
+}
+
+/** The storage path behind a CDS chat attachment URL, or null for anything else. */
+export function chatAttachmentPath(publicUrl: string | null | undefined) {
+  return chatAttachmentLocation(publicUrl)?.path ?? null;
 }
 
 const MIME_BY_EXTENSION: Record<string, string> = {
@@ -71,6 +93,8 @@ export type ChatAttachment = {
   scope: ChatAttachmentScope;
   url: string;
   path: string | null;
+  /** Which bucket holds it: the private one, or `media` for older files. */
+  bucket: string;
   fileName: string;
   mimeType: string;
   kind: ChatAttachmentKind;
@@ -124,17 +148,29 @@ export async function findViewableChatAttachment(scope: ChatAttachmentScope, mes
 }
 
 function describe(scope: ChatAttachmentScope, id: string, url: string, fileName: string | null, mimeType: string | null, size: number | null, body: string | null): ChatAttachment {
-  const path = chatAttachmentPath(url);
+  const located = chatAttachmentLocation(url);
+  const path = located?.path ?? null;
   const name = (fileName || nameFromBody(body) || (path || url).split("/").pop()?.split("?")[0] || "attachment").slice(0, 200);
   const mime = effectiveMimeType(mimeType, fileName || name || url);
-  return { messageId: id, scope, url, path, fileName: name, mimeType: mime, kind: attachmentKind(mime), sizeBytes: size ? Number(size) : null };
+  return { messageId: id, scope, url, path, bucket: located?.bucket ?? CHAT_ATTACHMENT_BUCKET, fileName: name, mimeType: mime, kind: attachmentKind(mime), sizeBytes: size ? Number(size) : null };
 }
 
-export async function downloadChatAttachment(path: string) {
+/**
+ * The bytes, from whichever bucket this attachment is in.
+ *
+ * Files written before attachments became private are in `media`; everything
+ * since is in the private bucket. Both are read with the service role here,
+ * after the caller has been checked, so neither is reachable without passing
+ * that check.
+ */
+export async function downloadChatAttachment(path: string, bucket: string = CHAT_ATTACHMENT_BUCKET) {
   const db = getGlashDbAdmin() as any;
-  const { data, error } = await db.storage.from(BUCKET).download(path);
-  if (error || !data) throw new Error("The file is no longer available.");
-  return Buffer.from(await data.arrayBuffer());
+  const buckets = bucket === "media" ? ["media", CHAT_ATTACHMENT_BUCKET] : [CHAT_ATTACHMENT_BUCKET, "media"];
+  for (const candidate of buckets) {
+    const { data } = await db.storage.from(candidate).download(path).catch(() => ({ data: null }));
+    if (data) return Buffer.from(await data.arrayBuffer());
+  }
+  throw new Error("The file is no longer available.");
 }
 
 // Thumbnails are made once and kept: in memory for a while, and in storage.
@@ -159,10 +195,12 @@ export async function chatAttachmentPreview(attachment: ChatAttachment): Promise
   const work = (async () => {
     const db = getGlashDbAdmin() as any;
     const previewPath = `chat-previews/${version}.webp`;
-    const stored = await db.storage.from(BUCKET).download(previewPath).catch(() => ({ data: null }));
+    const stored = await db.storage.from(CHAT_ATTACHMENT_BUCKET).download(previewPath).catch(() => ({ data: null }));
     if (stored?.data) return Buffer.from(await stored.data.arrayBuffer());
+    const legacy = await db.storage.from("media").download(previewPath).catch(() => ({ data: null }));
+    if (legacy?.data) return Buffer.from(await legacy.data.arrayBuffer());
 
-    const source = await downloadChatAttachment(attachment.path!);
+    const source = await downloadChatAttachment(attachment.path!, attachment.bucket);
     let preview: Buffer;
     if (attachment.kind === "pdf") {
       const { renderPageAsImage } = await import("unpdf");
@@ -174,7 +212,8 @@ export async function chatAttachmentPreview(attachment: ChatAttachment): Promise
     } else {
       preview = await sharp(source, { limitInputPixels: 80_000_000 }).rotate().resize({ width: PREVIEW_WIDTH, height: PREVIEW_WIDTH, fit: "inside", withoutEnlargement: true }).webp({ quality: 74 }).toBuffer();
     }
-    await db.storage.from(BUCKET).upload(previewPath, preview, { contentType: "image/webp", upsert: true, cacheControl: "31536000" }).catch(() => undefined);
+    // Thumbnails are derived from private files, so they are private too.
+    await db.storage.from(CHAT_ATTACHMENT_BUCKET).upload(previewPath, preview, { contentType: "image/webp", upsert: true, cacheControl: "31536000" }).catch(() => undefined);
     return preview;
   })();
   inFlight.set(version, work);

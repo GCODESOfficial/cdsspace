@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getClientChatContext, getClientProjectThread } from "@/lib/client-project-chat";
 import { validateChatUpload } from "@/lib/chat-upload-limits";
 import { assertSafeUpload, UploadSecurityError } from "@/lib/upload-security";
+import { CHAT_ATTACHMENT_BUCKET } from "@/lib/chat-attachments";
 
 export const runtime = "nodejs";
 
@@ -40,13 +41,15 @@ export async function POST(req: Request) {
     }
     const path = `chat-attachments/client-${context.account.user.id}/${crypto.randomUUID()}.${safe.ext}`;
 
-    const { error } = await context.db.storage.from("media").upload(path, safe.buffer, {
+    // Private bucket: the only way back to this file is
+    // /api/chat/attachments, which checks the reader can see the thread.
+    const { error } = await context.db.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, safe.buffer, {
       contentType: safe.contentType,
       upsert: false,
     });
     if (error) throw error;
 
-    const { data } = context.db.storage.from("media").getPublicUrl(path);
+    const { data } = context.db.storage.from(CHAT_ATTACHMENT_BUCKET).getPublicUrl(path);
     return NextResponse.json({
       ok: true,
       publicUrl: data.publicUrl,

@@ -26,6 +26,22 @@ export async function forwardAppMutation(
   const host = (req.headers.get("x-forwarded-host") || req.headers.get("host") || req.nextUrl.host)
     .split(",")[0]
     .trim();
+
+  // The app sends no Origin, which is why this stands one in. A request that
+  // does carry one, from somewhere else, is a browser asking us to act on
+  // another site's behalf: refuse it rather than stamp our own host over it,
+  // which would turn this into a way around the check it is standing in for.
+  const declaredOrigin = req.headers.get("origin");
+  if (declaredOrigin) {
+    try {
+      if (new URL(declaredOrigin).host !== host) {
+        return NextResponse.json({ ok: false, error: "Untrusted request origin" }, { status: 403 });
+      }
+    } catch {
+      return NextResponse.json({ ok: false, error: "Untrusted request origin" }, { status: 403 });
+    }
+  }
+
   const headers = new Headers(req.headers);
   headers.set("origin", `https://${host}`);
   const body = await req.arrayBuffer();

@@ -47,7 +47,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ mess
 
   let file: Buffer;
   try {
-    file = await downloadChatAttachment(attachment.path);
+    file = await downloadChatAttachment(attachment.path, attachment.bucket);
   } catch {
     return NextResponse.json({ error: "This file is no longer available." }, { status: 410 });
   }
