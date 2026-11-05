@@ -288,7 +288,8 @@ export async function getClientDelivery(id: string) {
             submitted_by_team_member_id, submitted_by_admin,
             external_url, cover_storage_bucket, cover_storage_path,
             cover_mime_type, cover_updated_at,
-            brand_identity_delivery_id, created_by
+            brand_identity_delivery_id, created_by,
+            source_design_request_id, source_task_id
        from public.client_deliveries
       where id = $1
       limit 1`,

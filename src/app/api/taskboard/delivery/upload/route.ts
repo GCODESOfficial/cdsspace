@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
-import { getTaskboardViewer, type TaskboardPortal } from "@/lib/taskboard/server";
+import { canEditBoard, getTaskboardViewer, type TaskboardPortal } from "@/lib/taskboard/server";
 import { approvalSummary, clearApprovals, getApprovalState } from "@/lib/delivery-approvals";
 import { openNextVersion } from "@/lib/client-delivery-folders";
 import {
@@ -42,12 +42,28 @@ export async function POST(request: Request) {
     const delivery = await getClientDelivery(deliveryId);
     if (!delivery) return NextResponse.json({ error: "Delivery was not found." }, { status: 404 });
 
-    // Who may add to a delivery: the admins, and the team members doing the
-    // work. "Doing the work" is the same test the team deliveries page uses,
-    // so a lead or a project assignee is not turned away merely because the
-    // task's assignee list does not name them.
+    // Who may add to a delivery, and send it: the admins, and the team members
+    // doing the work. "Doing the work" is deliberately wider than the task's
+    // assignee list, because most tasks never get one: a board carries its
+    // people as members and work is picked up from the column. A lead, a
+    // project assignee, the person who raised the task, or an editor of the
+    // board all count. Without this a team member could attach the finished
+    // files and then be refused at the send, which is the whole point of the
+    // screen.
+    const boardEditor = viewer.memberId && delivery.source_task_id
+      ? await (async () => {
+        const task = await glashMaybeOne<{ board_id: string; created_by_kind: string | null; created_by_id: string | null }>(
+          `select board_id, created_by_kind, created_by_id from public.task_board_tasks where id = $1`,
+          [delivery.source_task_id],
+        );
+        if (!task) return false;
+        if (task.created_by_kind === viewer.kind && task.created_by_id === viewer.id) return true;
+        return canEditBoard(viewer, task.board_id);
+      })()
+      : false;
     const allowed = viewer.isSuperAdmin
       || viewer.kind === "admin"
+      || boardEditor
       || (viewer.memberId
         ? Boolean(await glashMaybeOne<{ id: string }>(
           `select d.id
@@ -64,7 +80,7 @@ export async function POST(request: Request) {
           [deliveryId, viewer.memberId],
         ))
         : false);
-    if (!allowed) return NextResponse.json({ error: "Only someone assigned to this task can add to its delivery." }, { status: 403 });
+    if (!allowed) return NextResponse.json({ error: "You need to be on this task, or an editor of its board, to add to its delivery." }, { status: 403 });
 
     const title = String(form.get("title") || "").trim().slice(0, 180);
     const description = String(form.get("description") || "").trim().slice(0, 4000);

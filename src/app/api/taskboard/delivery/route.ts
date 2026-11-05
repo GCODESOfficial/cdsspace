@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { fileDeliveryForOrder } from "@/lib/client-delivery-folders";
-import { getTaskboardViewer, type TaskboardPortal } from "@/lib/taskboard/server";
+import { canEditBoard, getTaskboardViewer, type TaskboardPortal } from "@/lib/taskboard/server";
 import { approvalSummary, getApprovalState } from "@/lib/delivery-approvals";
 import { DeliveryWorkflowError, submitClientDelivery } from "@/lib/client-deliveries-server";
 
@@ -48,10 +48,14 @@ async function handlePost(request: Request) {
     notes: string | null;
     source_type: string | null;
     source_id: string | null;
+    board_id: string;
+    created_by_kind: string | null;
+    created_by_id: string | null;
     board_created_by_kind: string | null;
     board_created_by_id: string | null;
   }>(
-    `select t.id, t.title, t.notes, t.source_type, t.source_id,
+    `select t.id, t.title, t.notes, t.source_type, t.source_id, t.board_id,
+            t.created_by_kind, t.created_by_id,
             b.created_by_kind as board_created_by_kind, b.created_by_id as board_created_by_id
        from public.task_board_tasks t
        join public.task_boards b on b.id = t.board_id
@@ -60,19 +64,28 @@ async function handlePost(request: Request) {
   );
   if (!task) return NextResponse.json({ error: "Task not found." }, { status: 404 });
 
-  // Anyone who can act on the task can raise its delivery: the people doing the
-  // work, and the admins who own the board.
+  // Anyone who can act on the task can raise its delivery.
+  //
+  // This used to mean the task's named assignees and nobody else, which is a
+  // list most tasks never get: a board carries its people as members, and work
+  // is picked up from the column rather than handed out row by row. The effect
+  // was that a team member could open the task, attach the finished files, and
+  // then be refused at the only step that matters. Editing the board is the
+  // same authority as finishing its work, so that is the test: the assignees,
+  // whoever raised the task, the board's editors and owners, and the admins.
   const assigned = viewer.memberId
     ? await glashMaybeOne<{ task_id: string }>(
       `select task_id from public.task_board_task_assignees where task_id = $1 and team_member_id = $2`,
       [taskId, viewer.memberId],
     )
     : null;
+  const raisedIt = task.created_by_kind === viewer.kind && task.created_by_id === viewer.id;
   const ownsBoard = viewer.isSuperAdmin
     || (viewer.kind === "admin" && task.board_created_by_kind === "admin")
     || (task.board_created_by_kind === viewer.kind && task.board_created_by_id === viewer.id);
-  if (!assigned && !ownsBoard) {
-    return NextResponse.json({ error: "Only someone assigned to this task can open its delivery." }, { status: 403 });
+  const editsBoard = ownsBoard || raisedIt || await canEditBoard(viewer, task.board_id);
+  if (!assigned && !editsBoard) {
+    return NextResponse.json({ error: "You need to be on this task, or an editor of its board, to open its delivery." }, { status: 403 });
   }
 
   // A task routed from a client order already knows whose work it is, so the
