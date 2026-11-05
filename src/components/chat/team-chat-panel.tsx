@@ -1013,9 +1013,19 @@ export function TeamChatPanel({
       loadOlder();
   }, [loadOlder]);
 
+  /**
+   * Opening a thread means it has been read.
+   *
+   * This used to run for team members only, which quietly meant it never ran
+   * for anyone signed in as an admin: the chat viewer prefers the admin
+   * session, so a super admin who is also a team member counts as an admin
+   * here. They read a thread and its badge stayed, because nothing ever told
+   * the server. The server has always handled both, writing the participant's
+   * last_read_at for a member and read receipts for a super admin, so the
+   * guard was the whole bug.
+   */
   const markThreadRead = useCallback(
     async (threadId: string) => {
-      if (viewer?.kind !== "team") return;
       setThreads((prev) =>
         prev.map((thread) =>
           thread.id === threadId ? { ...thread, unread_count: 0 } : thread,
@@ -1031,7 +1041,7 @@ export function TeamChatPanel({
         /* ignore */
       }
     },
-    [viewer?.kind],
+    [],
   );
 
   useEffect(() => {

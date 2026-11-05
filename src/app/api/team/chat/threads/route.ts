@@ -199,6 +199,9 @@ export async function GET() {
         readMap[p.thread_id] = p.last_read_at;
       });
       lastMsgs.forEach((m: any) => {
+        // A deleted message is not something anyone can go and read, so
+        // counting it leaves a badge nobody can clear.
+        if (m.deleted_at) return;
         const rd = readMap[m.thread_id];
         if (!rd || new Date(m.created_at) > new Date(rd)) {
           if (m.sender_id !== memberId) {
