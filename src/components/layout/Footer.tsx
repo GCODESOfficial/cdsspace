@@ -64,6 +64,20 @@ export const Footer = () => {
             ]
         },
         {
+            // The internship programme has its own corner of the footer: the
+            // curriculum, who teaches it, how to get in and what it costs are
+            // the four things anyone looking it up wants to reach directly.
+            title: "FigmaCreatives",
+            links: [
+                { label: "The programme", href: "/figmacreatives" },
+                { label: "Curriculum", href: "/figmacreatives#curriculum" },
+                { label: "Instructors", href: "/figmacreatives#instructors" },
+                { label: "Admissions", href: "/figmacreatives#admissions" },
+                { label: "Tuition", href: "/figmacreatives#tuition" },
+                { label: "Apply", href: "/Contact?interest=figmacreatives" },
+            ]
+        },
+        {
             title: "Community",
             links: [
                 { label: "Career", href: "/Career" },
@@ -192,7 +206,7 @@ export const Footer = () => {
                     </div>
 
                     <div className="relative z-10 flex flex-col h-full">
-                        <div className="grid grid-cols-1 lg:grid-cols-[1.5fr_1px_3fr] gap-10 sm:gap-12 mb-14 md:mb-24 grow">
+                        <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1px_3.5fr] gap-10 sm:gap-12 mb-14 md:mb-24 grow">
                             {/* Company Branding */}
                             <div className="flex flex-col gap-6 w-full">
                                 <Link href="/" className="inline-block w-fit">
@@ -246,10 +260,10 @@ export const Footer = () => {
                             <div className="hidden lg:block w-px h-[360px] bg-white opacity-10 self-center" />
 
                             {/* Links columns */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-x-4 lg:gap-x-8 xl:gap-x-12 gap-y-8 sm:gap-y-10">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-x-4 lg:gap-x-6 xl:gap-x-6 2xl:gap-x-10 gap-y-8 sm:gap-y-10">
                                 {footerNavigation.map((section) => (
                                     <div key={section.title} className="flex flex-col gap-4 col-span-1">
-                                        <h3 className="text-white text-lg font-semibold tracking-[-0.18px] mb-2 py-[10.5px]">{section.title}</h3>
+                                        <h3 className="text-white text-lg xl:text-[17px] 2xl:text-lg font-semibold tracking-[-0.18px] mb-2 py-[10.5px] whitespace-nowrap">{section.title}</h3>
                                         <ul className={`flex flex-col ${section.title === 'Offices' ? 'gap-4' : 'gap-1'}`}>
                                             {section.links.map((link, idx) => (
                                                 <li key={idx} className="min-w-0">
