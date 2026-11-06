@@ -4,21 +4,21 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "FigmaCreatives internship",
+  title: "Figma Creative Bootcamp for interns",
   description:
-    "A twelve week, cohort based online design internship. Taught live by working designers: creative design, illustration, UI design, prototyping and design systems in Figma.",
+    "A twelve week, cohort based bootcamp for interns, taught on site at CDS Space HQ in Uyo. Creative design, illustration, UI design, prototyping and design systems in Figma.",
   alternates: { canonical: "https://cdsspace.pro/figmacreatives" },
   openGraph: {
-    title: "FigmaCreatives: a twelve week online design internship",
-    description: "Cohort based, taught live, built around weekly critique.",
+    title: "The Figma Creative Bootcamp for interns",
+    description: "Twelve weeks, cohort based, taught live and built around weekly critique.",
     url: "https://cdsspace.pro/figmacreatives",
     siteName: "CDS Space",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "FigmaCreatives: a twelve week online design internship",
-    description: "Cohort based, taught live, built around weekly critique.",
+    title: "The Figma Creative Bootcamp for interns",
+    description: "Twelve weeks, cohort based, taught live and built around weekly critique.",
   },
 };
 
@@ -41,9 +41,9 @@ export const metadata: Metadata = {
  */
 const PROGRAMME = {
   name: "FigmaCreatives",
-  founded: "October 2024",
+  pioneerCohort: "October 2024",
   headquarters: "Uyo, Nigeria",
-  format: "Remote, taught live",
+  format: "On site at CDS Space HQ",
   model: "Cohort based",
   length: "12 weeks",
   cohortSize: "20 to 30 interns",
@@ -139,7 +139,7 @@ const ADMISSIONS = [
 ];
 
 const FACTS = [
-  { label: "Founded", value: PROGRAMME.founded },
+  { label: "Pioneer cohort", value: PROGRAMME.pioneerCohort },
   { label: "Headquarters", value: PROGRAMME.headquarters },
   { label: "Cohort size", value: PROGRAMME.cohortSize },
   { label: "Intake", value: PROGRAMME.cohortsPerYear },
@@ -183,13 +183,13 @@ export default function FigmaCreativesPage() {
 
             <Image src="/figma-mark.svg" alt="Figma" width={30} height={45} className="h-10 w-auto" priority />
 
-            <h1 className="mt-7 max-w-[820px] text-balance text-center text-[30px] font-semibold leading-[1.15] tracking-[-0.9px] sm:text-[42px] md:text-[52px] md:leading-[1.12] md:tracking-[-1.3px] lg:text-[58px]">
-              Twelve weeks to design like it is your job.
+            <h1 className="mt-7 max-w-[860px] text-balance text-center text-[30px] font-semibold leading-[1.15] tracking-[-0.9px] sm:text-[42px] md:text-[52px] md:leading-[1.12] md:tracking-[-1.3px] lg:text-[58px]">
+              The Figma Creative Bootcamp for interns.
             </h1>
 
-            <p className="mt-5 max-w-[600px] text-pretty text-center text-[15px] font-medium leading-[1.55] tracking-[-0.2px] text-[#4B5563] sm:text-[18px] md:mt-7 lg:text-[19px]">
-              A cohort based online internship, taught live by working designers. Creative design, illustration, UI and
-              design systems, with a brief every week.
+            <p className="mt-5 max-w-[620px] text-pretty text-center text-[15px] font-medium leading-[1.55] tracking-[-0.2px] text-[#4B5563] sm:text-[18px] md:mt-7 lg:text-[19px]">
+              Twelve weeks, taught live by working designers. Creative design, illustration, UI and design systems, with
+              a brief to make every week.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3 md:mt-10">
@@ -208,7 +208,7 @@ export default function FigmaCreativesPage() {
             </div>
 
             <p className="mt-7 text-center text-[13px] font-medium text-[#6B7280]">
-              Teaching since {PROGRAMME.founded}, from {PROGRAMME.headquarters}.
+              Pioneer cohort {PROGRAMME.pioneerCohort}. Taught on site at CDS Space HQ, {PROGRAMME.headquarters}.
             </p>
           </div>
         </div>
@@ -328,7 +328,7 @@ export default function FigmaCreativesPage() {
             <div className="grid gap-x-16 gap-y-4 md:grid-cols-2">
               <p className="text-[15px] leading-7 text-[#4B5563]">
                 There is none. FigmaCreatives is an internship and it is taught free of charge, with no deposit and
-                nothing to pay at any stage. Bring a laptop, a connection and the time.
+                nothing to pay at any stage. Bring a laptop and the time; the studio is ours.
               </p>
               <p className="text-[15px] leading-7 text-[#4B5563]">
                 The programme is run for teaching. It takes no client work, and interns are never asked to do any.
