@@ -30,14 +30,6 @@ export const metadata: Metadata = {
  *
  * The facts live together in one place because they are what anyone checking
  * the programme looks for, and they must not drift apart across the page.
- *
- * BEFORE THIS PAGE IS ANNOUNCED, five of these need the real figure, which
- * only the programme's own records hold: staff, enrolledNow, enrolledPerYear,
- * completionRate and placementRate. A number nobody can check is worse than
- * none, so leave one blank rather than estimate it: every list here drops a
- * row with no value.
- *
- * contactEmail must be a mailbox that exists and is read.
  */
 const PROGRAMME = {
   name: "FigmaCreatives",
@@ -46,17 +38,8 @@ const PROGRAMME = {
   format: "On site at CDS Space HQ",
   model: "Cohort based",
   length: "12 weeks",
-  cohortSize: "20 to 30 interns",
-  cohortsPerYear: "Four a year, one a quarter",
-  commitment: "15 hours a week",
   tuition: "Free",
-  contactEmail: "figmacreatives@cdsspace.pro",
-  // --- confirm these five against the programme's own records ---
-  staff: "6",
-  enrolledNow: "",
-  enrolledPerYear: "",
-  completionRate: "",
-  placementRate: "",
+  contactEmail: "support@cdsspace.pro",
 } as const;
 
 /** The four numbers that answer most questions before they are asked. */
@@ -137,20 +120,6 @@ const ADMISSIONS = [
   { step: "03", title: "A conversation", copy: "Twenty minutes with an instructor about the brief and the schedule." },
   { step: "04", title: "Offer", copy: "Sent two weeks before the cohort opens, with everything you need." },
 ];
-
-const FACTS = [
-  { label: "Pioneer cohort", value: PROGRAMME.pioneerCohort },
-  { label: "Headquarters", value: PROGRAMME.headquarters },
-  { label: "Cohort size", value: PROGRAMME.cohortSize },
-  { label: "Intake", value: PROGRAMME.cohortsPerYear },
-  { label: "Commitment", value: PROGRAMME.commitment },
-  { label: "Teaching staff", value: PROGRAMME.staff },
-  { label: "Interns enrolled", value: PROGRAMME.enrolledNow },
-  { label: "Interns a year", value: PROGRAMME.enrolledPerYear },
-  { label: "Completion rate", value: PROGRAMME.completionRate },
-  { label: "Into design or tech roles", value: PROGRAMME.placementRate },
-  { label: "Contact", value: PROGRAMME.contactEmail },
-].filter((fact) => Boolean(fact.value));
 
 const FAQ = [
   { q: "Who is it for?", a: "Students, graduates and career changers who want design to be their work. Not professional development for a team that already designs." },
@@ -339,22 +308,6 @@ export default function FigmaCreativesPage() {
       </section>
 
       {/* The facts */}
-      <section id="facts" className="scroll-mt-28 px-4 py-20 sm:px-5 md:px-10 md:py-28">
-        <div className="mx-auto w-full max-w-[1200px]">
-          <h2 className="text-[26px] font-semibold leading-[1.2] tracking-[-0.7px] sm:text-[34px] md:text-[42px] md:tracking-[-1px]">
-            The programme in plain facts.
-          </h2>
-          <dl className="mt-12 grid gap-x-16 sm:grid-cols-2">
-            {FACTS.map((fact) => (
-              <div key={fact.label} className="flex items-start justify-between gap-6 border-b border-brand-stroke-ii py-4">
-                <dt className="text-[14px] text-[#6B7280]">{fact.label}</dt>
-                <dd className="text-right text-[14px] font-semibold">{fact.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </section>
-
       {/* Questions */}
       <section className="border-t border-brand-stroke-ii bg-white px-4 py-20 sm:px-5 md:px-10 md:py-28">
         {/* The same left edge as every other section, so the page keeps one
