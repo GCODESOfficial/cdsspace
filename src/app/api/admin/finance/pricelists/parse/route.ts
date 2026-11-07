@@ -37,7 +37,16 @@ export async function POST(req: NextRequest) {
 
     let buffer: Buffer;
     try {
-        const safe = await assertSafeUpload(file as File, { allow: ["pdf"], maxBytes: MAX_SIZE });
+        // This PDF is read for its prices and then dropped: it is never
+        // stored, and nothing hands it to anyone afterwards, so an embedded
+        // attachment has no reader to reach. Exporters routinely leave one
+        // behind, and refusing those made ordinary pricelists unuploadable.
+        // Everything that actually runs inside a PDF stays blocked.
+        const safe = await assertSafeUpload(file as File, {
+            allow: ["pdf"],
+            maxBytes: MAX_SIZE,
+            allowPdfAttachments: true,
+        });
         buffer = safe.buffer;
     } catch (error) {
         return NextResponse.json(

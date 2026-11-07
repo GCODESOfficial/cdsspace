@@ -285,7 +285,7 @@ function safeDesignAsset(buffer: Buffer, ext: string): SafeUpload {
   if (DESIGN_OPAQUE_EXTENSIONS.has(ext)) {
     return { buffer, contentType: "application/octet-stream", ext, kind: "document" };
   }
-  throw new UploadSecurityError(`The .${ext || "unknown"} file type is not allowed for a client delivery.`);
+  throw new UploadSecurityError(`The .${ext || "unknown"} file type is not allowed here.`);
 }
 
 /** EICAR test string, assembled at runtime so this source file isn't itself flagged by scanners. */
@@ -350,14 +350,45 @@ function pdfObjectText(buffer: Buffer): string {
     name.replace(/#([0-9a-fA-F]{2})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))));
 }
 
-function validatePdfStructure(buffer: Buffer) {
+/**
+ * Things inside a PDF that run.
+ *
+ * /OpenAction and /AA are only triggers (they commonly just set the initial
+ * view); what they could fire is what is blocked here.
+ */
+const PDF_ACTIVE_CONTENT = /\/(?:JavaScript|JS|Launch|RichMedia|XFA)(?![A-Za-z0-9])/;
+
+/**
+ * An attachment carried inside a PDF.
+ *
+ * This is a different thing from active content and it is kept separate for
+ * that reason. An embedded file does nothing on its own: it is a payload that
+ * only matters when a person opens the document in a reader and double-clicks
+ * it. Plenty of ordinary documents carry one, because exporters put the
+ * source file, an ICC profile or an invoice's XML in there, so refusing every
+ * PDF that has one turns a routine export into a dead end.
+ *
+ * It stays blocked by default, because most of our PDFs are stored and handed
+ * to someone later. A caller that only reads a PDF and throws it away can say
+ * so, and then the payload has nobody to reach.
+ */
+const PDF_ATTACHMENT = /\/EmbeddedFiles?(?![A-Za-z0-9])/;
+
+function validatePdfStructure(buffer: Buffer, opts: { allowAttachments?: boolean } = {}) {
   const text = buffer.toString("latin1");
-  // PDF names are case-sensitive. /OpenAction and /AA are only triggers (they
-  // commonly just set the initial view); the dangerous action types they could
-  // fire - JavaScript, Launch, embedded media/files, XFA forms - are blocked.
-  const riskyToken = /\/(?:JavaScript|JS|Launch|RichMedia|EmbeddedFiles?|XFA)(?![A-Za-z0-9])/.exec(pdfObjectText(buffer));
+  const objects = pdfObjectText(buffer);
+  // PDF names are case-sensitive.
+  const riskyToken = PDF_ACTIVE_CONTENT.exec(objects);
   if (riskyToken) {
     throw new UploadSecurityError(`Blocked: the PDF contains active content (${riskyToken[0]}).`);
+  }
+  if (!opts.allowAttachments) {
+    const attachment = PDF_ATTACHMENT.exec(objects);
+    if (attachment) {
+      throw new UploadSecurityError(
+        "Blocked: this PDF carries an embedded attachment. Re-export it without attached files, or print it to a new PDF, then upload that.",
+      );
+    }
   }
   if (/\/Encrypt\b/.test(text)) {
     throw new UploadSecurityError("Encrypted PDFs cannot be security-scanned. Upload an unlocked copy.");
@@ -489,11 +520,11 @@ export function assertCleanBuffer(buffer: Buffer, opts: { activeContent?: boolea
  */
 export async function assertSecureBuffer(
   buffer: Buffer,
-  opts: { activeContent?: boolean; fileName?: string; maxExpandedBytes?: number } = {},
+  opts: { activeContent?: boolean; fileName?: string; maxExpandedBytes?: number; allowPdfAttachments?: boolean } = {},
 ) {
   if (opts.fileName) assertSafeFilename(opts.fileName);
   assertCleanBuffer(buffer, { activeContent: opts.activeContent !== false });
-  if (startsWithAscii(buffer, "%PDF-")) validatePdfStructure(buffer);
+  if (startsWithAscii(buffer, "%PDF-")) validatePdfStructure(buffer, { allowAttachments: opts.allowPdfAttachments });
   if (DOC_MAGIC[1].test(buffer)) {
     inspectZip(buffer, opts.maxExpandedBytes ?? Math.min(Math.max(buffer.length * 40, 100 * 1024 * 1024), 1024 * 1024 * 1024));
   }
@@ -629,7 +660,19 @@ export interface SafeUpload {
  */
 export async function assertSafeUpload(
   file: Blob | { arrayBuffer: () => Promise<ArrayBuffer>; type?: string; size?: number; name?: string },
-  opts: { allow: UploadFamily[]; maxBytes?: number; imageMaxDimension?: number | null; imageMaxInputPixels?: number; preserveImageBytes?: boolean },
+  opts: {
+    allow: UploadFamily[];
+    maxBytes?: number;
+    imageMaxDimension?: number | null;
+    imageMaxInputPixels?: number;
+    preserveImageBytes?: boolean;
+    /**
+     * Accept a PDF that carries an embedded attachment. Only for callers that
+     * read the file and discard it: if the PDF is stored, or handed to anyone
+     * afterwards, the attachment goes with it and this must stay off.
+     */
+    allowPdfAttachments?: boolean;
+  },
 ): Promise<SafeUpload> {
   const maxBytes = opts.maxBytes ?? 25 * 1024 * 1024;
   const buffer = Buffer.from(await file.arrayBuffer());
@@ -642,7 +685,11 @@ export async function assertSafeUpload(
   }
 
   assertSafeFilename(originalName);
-  await assertSecureBuffer(buffer, { fileName: originalName, activeContent: false });
+  await assertSecureBuffer(buffer, {
+    fileName: originalName,
+    activeContent: false,
+    allowPdfAttachments: opts.allowPdfAttachments,
+  });
 
   // Image branch: re-use the strict image pipeline (which itself re-encodes).
   if (opts.allow.includes("image") && IMAGE_MAGIC.some((m) => m.test(buffer))) {
