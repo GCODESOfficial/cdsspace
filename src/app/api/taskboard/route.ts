@@ -17,6 +17,7 @@ import {
 import { TASK_PRIORITIES } from "@/lib/taskboard/types";
 import { notifyTaskboardEvent } from "@/lib/taskboard/notifications";
 import { canCompleteDirectly, canReviewTask, nextOccurrence, type TaskRepeatRule } from "@/lib/taskboard/review";
+import { removeTaskAttachmentFile } from "@/lib/taskboard/attachments";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -1219,6 +1220,14 @@ export async function POST(req: NextRequest) {
             where a.task_id = $1::uuid`,
           [sourceTaskId, duplicatedTask.id, viewer.kind, viewer.id],
         );
+        // A private file is read by attachment id, so each copy gets its own
+        // address, checked against the task it now belongs to.
+        await client.query(
+          `update public.task_board_attachments
+              set url = '/api/taskboard/attachment/' || id
+            where task_id = $1::uuid and storage_path like 'private/%'`,
+          [duplicatedTask.id],
+        );
         await client.query("commit");
       } catch (error) {
         await client.query("rollback");
@@ -1660,8 +1669,8 @@ export async function POST(req: NextRequest) {
 
     if (action === "remove_attachment") {
       const attachmentId = cleanText(body.attachment_id, 40);
-      const attachment = await glashMaybeOne<{ task_id: string }>(
-        `select a.task_id
+      const attachment = await glashMaybeOne<{ task_id: string; storage_path: string | null }>(
+        `select a.task_id, a.storage_path
            from public.task_board_attachments a
            join public.task_board_tasks t on t.id = a.task_id
           where a.id = $1 and t.board_id = $2
@@ -1677,6 +1686,7 @@ export async function POST(req: NextRequest) {
           where a.id = $1 and a.task_id = t.id and t.board_id = $2`,
         [attachmentId, boardId],
       );
+      await removeTaskAttachmentFile(attachment.storage_path).catch(() => undefined);
       return NextResponse.json({ ok: true });
     }
 

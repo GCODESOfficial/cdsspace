@@ -25,6 +25,8 @@ export type ProspectResearch = {
   is_public: boolean | null; stock_exchanges: string[]; ticker: string | null; is_startup: boolean | null;
   activity_status: string; activity_evidence: string | null;
   website_status: string; website_score: number | null; website_findings: string[]; issues: string[];
+  design_score?: number | null;
+  design_review?: { site_mismatch?: string; summary?: string; measured_score?: number; vision_score?: number; criteria?: Array<{ key: string; label: string; score: number; evidence: string }> } | null;
   /** What the site is built with, read off the live homepage by our own checker. */
   website_stack?: string | null; website_stack_platform?: string | null; website_stack_confidence?: string | null; website_stack_evidence?: string[];
   brand_consistency: Array<{ area: string; status: string; detail: string; evidence: string[] }>;
@@ -78,6 +80,7 @@ export function ProspectResearchPanel({
         suffix={company.website_score !== null ? `Website score ${company.website_score} out of 100` : ""}
         edit={editable("website_findings")}
       />
+      <DesignReviewBlock review={company.design_review} score={company.design_score} />
       <ListBlock title="Pain points" items={(value("pain_points") as string[]) || []} edit={editable("pain_points")} />
       <ListBlock title="How CDS Space helps" items={(value("how_we_help") as string[]) || []} edit={editable("how_we_help")} />
       <ServiceFitBlock items={(value("service_fit") as ServiceFit[]) || []} edit={editable("service_fit")} />
@@ -234,6 +237,42 @@ const parseServiceFit = (text: string): ServiceFit[] => parseList(text).map((lin
   const at = line.indexOf(":");
   return at === -1 ? { service: line, reason: "" } : { service: line.slice(0, at).trim(), reason: line.slice(at + 1).trim() };
 }).filter((entry) => entry.service);
+
+/**
+ * Why a website got its rating: how the rendered page reads against Material 3,
+ * WCAG and usability standards, area by area, with what was seen.
+ */
+function DesignReviewBlock({ review, score }: { review?: ProspectResearch["design_review"]; score?: number | null }) {
+  if (review?.site_mismatch) {
+    return (
+      <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 lg:col-span-2">
+        <p className="text-xs font-semibold text-amber-800">This address may not be this company&apos;s website</p>
+        <p className="mt-0.5 text-sm text-amber-800">{review.site_mismatch} It has not been rated. Check the address before using anything about the website.</p>
+      </div>
+    );
+  }
+  if (!review?.criteria?.length || score === null || score === undefined) return null;
+  return (
+    <div className="lg:col-span-2">
+      <p className="text-xs font-semibold text-slate-600">Design review <span className="font-normal text-slate-400">{score} out of 100</span></p>
+      {review.summary && <p className="mt-1 text-sm text-slate-600">{review.summary}</p>}
+      <ul className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+        {review.criteria.map((entry) => (
+          <li key={entry.key} className="text-sm">
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate font-medium text-[#07133B]">{entry.label}</span>
+              <span className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                <span className={`block h-full rounded-full ${entry.score >= 7 ? "bg-emerald-500" : entry.score >= 5 ? "bg-amber-400" : "bg-rose-500"}`} style={{ width: `${entry.score * 10}%` }} />
+              </span>
+              <span className="w-9 shrink-0 text-end text-xs tabular-nums text-slate-500">{entry.score}/10</span>
+            </div>
+            {entry.evidence && <p className="mt-0.5 text-xs text-slate-500">{entry.evidence}</p>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 function TextBlock({ title, text, empty = "", edit, boxed }: { title: string; text: string | null | undefined; empty?: string; edit?: EditProps; boxed?: boolean }) {
   const body = <p className={`mt-1 whitespace-pre-wrap text-sm leading-6 ${boxed ? "rounded-xl bg-slate-50 p-3 text-slate-700" : "text-slate-600"}`}>{text || <span className="text-slate-500">{empty}</span>}</p>;

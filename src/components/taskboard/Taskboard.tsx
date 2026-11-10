@@ -82,6 +82,9 @@ import {
   type TaskRepeatRule,
 } from "@/lib/taskboard/review";
 
+/** How many files one selection can attach to a task. */
+const MAX_FILES_PER_SELECTION = 30;
+
 interface Props {
   portal: "admin" | "team";
 }
@@ -1689,6 +1692,7 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
   const [deliveryOpen, setDeliveryOpen] = useState(false);
 
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
   const [link, setLink] = useState({ title: "", url: "" });
   const [selectedDoc, setSelectedDoc] = useState("");
 
@@ -1755,23 +1759,44 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
     }
   }
 
-  async function uploadFile(file: File) {
+  /**
+   * Attaches one file, or a whole selection. Each file is its own request and
+   * passes the server's checks on its own, so one refused file never loses the
+   * rest: what went wrong is listed by name at the end.
+   */
+  async function uploadFiles(selected: File[]) {
+    if (!selected.length) return;
+    const files = selected.slice(0, MAX_FILES_PER_SELECTION);
+    if (selected.length > files.length) toast.error(`Only the first ${MAX_FILES_PER_SELECTION} files were taken. Add the rest in another selection.`);
     setUploading(true);
-    try {
-      const formData = new FormData();
-      formData.set("portal", portal);
-      formData.set("task_id", task.id);
-      formData.set("file", file);
-      const res = await fetch("/api/taskboard/upload", { method: "POST", credentials: "include", body: formData });
-      const json = await res.json();
-      if (!res.ok || !json.ok) throw new Error(json.error || "Upload failed.");
-      setAttachments((current) => [...current, json.attachment]);
-      toast.success("File attached.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Upload failed.");
-    } finally {
-      setUploading(false);
-    }
+    setUploadProgress({ done: 0, total: files.length });
+    const failures: string[] = [];
+    let attached = 0;
+    const queue = [...files];
+    await Promise.all(Array.from({ length: Math.min(3, files.length) }, async () => {
+      for (;;) {
+        const file = queue.shift();
+        if (!file) return;
+        try {
+          const formData = new FormData();
+          formData.set("task_id", task.id);
+          formData.set("file", file);
+          const res = await fetch(`/api/taskboard/upload?portal=${portal}`, { method: "POST", credentials: "include", body: formData });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok || !json.ok) throw new Error(json.error || "Upload failed.");
+          attached += 1;
+          setAttachments((current) => [...current, json.attachment]);
+        } catch (error) {
+          failures.push(`${file.name}: ${error instanceof Error ? error.message : "Upload failed."}`);
+        } finally {
+          setUploadProgress((current) => current && { ...current, done: current.done + 1 });
+        }
+      }
+    }));
+    setUploading(false);
+    setUploadProgress(null);
+    if (attached) toast.success(attached === 1 ? "File attached." : `${attached} files attached.`);
+    for (const failure of failures) toast.error(failure);
   }
 
   // Paste an image (e.g. a screenshot from the clipboard) anywhere in the modal
@@ -1786,7 +1811,7 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
           const file = item.getAsFile();
           if (file) {
             event.preventDefault();
-            void uploadFile(file);
+            void uploadFiles([file]);
           }
           return;
         }
@@ -2009,11 +2034,11 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
             <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Upload internal file</p>
             <label className="mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-blue-200 bg-blue-50/60 px-3 py-3 text-[11.5px] font-semibold text-[#0A4FE8] hover:bg-blue-50">
               {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              {uploading ? "Uploading…" : "Choose document or image"}
-              <input type="file" className="hidden" disabled={uploading} onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) void uploadFile(file);
+              {uploadProgress ? `Uploading ${uploadProgress.done} of ${uploadProgress.total}…` : "Choose documents or images"}
+              <input type="file" multiple className="hidden" disabled={uploading} onChange={(event) => {
+                const files = Array.from(event.target.files || []);
                 event.currentTarget.value = "";
+                void uploadFiles(files);
               }} />
             </label>
             <p className="mt-2 text-center text-[10.5px] text-slate-400">…or paste an image (Cmd/Ctrl + V) to attach it</p>

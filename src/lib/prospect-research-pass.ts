@@ -3,6 +3,7 @@ import "server-only";
 import { glashQuery } from "@/lib/glashdb/postgres";
 import { companyNameKey } from "@/lib/prospect-directory";
 import { enrichCompany } from "@/lib/prospect-enrichment";
+import { applyDesignVerdict } from "@/lib/prospect-design-review";
 import { promoteCompanyToChecklist } from "@/lib/prospect-checklist";
 
 /**
@@ -97,6 +98,10 @@ export async function runEnrichmentPass(input: {
           result.issues,
         ],
       );
+
+      // Clean code alone cannot read "modern": a review already on file is kept
+      // against the new code score, and with none the site waits for one.
+      await applyDesignVerdict({ companyId: row.id, actor, codeScore: result.website_score, review: null }).catch(() => undefined);
 
       // Research often reveals further countries of operation. They attach to
       // this one company row rather than creating duplicates per country.

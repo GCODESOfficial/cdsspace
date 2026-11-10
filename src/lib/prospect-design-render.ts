@@ -74,7 +74,7 @@ function measurePage(): PageMeasurements {
   let worstContrast: number | null = null;
 
   for (const element of Array.from(document.body.querySelectorAll("*")).slice(0, 6000)) {
-    if (["SCRIPT", "STYLE", "NOSCRIPT", "SVG", "OPTION"].includes(element.tagName.toUpperCase())) continue;
+    if (["SCRIPT", "STYLE", "NOSCRIPT", "SVG", "OPTION"].includes(String(element.nodeName).toUpperCase())) continue;
     const text = ownText(element);
     if (text.length < 3 || !visible(element)) continue;
     textElements += 1;
@@ -206,7 +206,18 @@ export type RenderedSite = {
   mobileJpeg: Buffer;
 };
 
+/** A page that redirects as it loads destroys the first attempt: try once more. */
 export async function renderSite(browser: Browser, url: string): Promise<RenderedSite> {
+  try {
+    return await renderOnce(browser, url);
+  } catch (error) {
+    if (!/context was destroyed|detached|navigation/i.test(error instanceof Error ? error.message : "")) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return renderOnce(browser, url);
+  }
+}
+
+async function renderOnce(browser: Browser, url: string): Promise<RenderedSite> {
   const wide = await openAt(browser, url, DESKTOP, AGENT, false);
   try {
     const desktop = await wide.page.evaluate(measurePage);

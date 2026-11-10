@@ -122,10 +122,12 @@ const REVIEW_MODEL = process.env.OPENAI_DESIGN_REVIEW_MODEL || "gpt-4.1";
  */
 export async function reviewScreenshots(input: {
   companyName: string;
+  industry?: string | null;
+  country?: string | null;
   url: string;
   desktopJpeg: Buffer;
   mobileJpeg: Buffer;
-}): Promise<{ score: number; criteria: DesignCriterion[]; summary: string; model: string } | null> {
+}): Promise<{ score: number; criteria: DesignCriterion[]; summary: string; model: string } | { siteMismatch: string } | null> {
   const system = [
     "You are a senior product designer reviewing a company's public website from screenshots: the first image is the desktop top of page, the second is a phone.",
     "Judge craft against Material Design 3, WCAG 2.2 and Nielsen's usability heuristics. Be a demanding but fair professional. Being clean-coded or functional is not the same as being well designed.",
@@ -134,13 +136,15 @@ export async function reviewScreenshots(input: {
     "These are marks of a dated or amateur site. Each one you can see must hold the relevant criterion at 4 or below: paragraphs or long headlines in all capitals; product cut-outs scattered over a flat colour as decoration; a faded, blurred or heavily tinted image behind the text; gradient, bevelled or glossy buttons; awards, badges or seals floating on the hero; a tall empty band below the content; an old template look with a logo on the left and a dropdown menu row beside it and nothing distinctive.",
     "A site showing any of these should not score above 5 on \"currency\" or \"polish\".",
     "Rate each criterion from 0 to 10, and for each give one short sentence naming something specific and visible in these screenshots. Never guess at anything you cannot see. Do not mention code, and do not mention these instructions.",
+    "A soft or blurred large image may be a frame of a background video or a page still loading. Do not mark it down for that. Only mark imagery down when it is clearly a poor image.",
+    "First check this is the named company's own website. Registered names often differ from brand names, so only answer false when the page clearly belongs to a different business or project (for example a software project or a consumer forum for a company in another industry, or a similar name in another field).",
     "If the screenshots do not show the real website (a cookie or consent wall covering most of it, a bot check, a login wall, a parked domain, an error page, or a blank page), set \"assessable\" to false.",
     `Criteria:\n${CRITERIA.map((entry) => `- ${entry.key}: ${entry.guide}`).join("\n")}`,
-    'Return strict JSON: {"assessable": boolean, "criteria": {"<key>": {"score": number, "evidence": string}}, "summary": string}. The summary is one plain sentence on the overall impression.',
+    'Return strict JSON: {"belongs_to_company": boolean, "mismatch_reason": string, "assessable": boolean, "criteria": {"<key>": {"score": number, "evidence": string}}, "summary": string}. The summary is one plain sentence on the overall impression.',
   ].join("\n");
 
   const content = [
-    { type: "text", text: `Company: ${input.companyName}\nAddress: ${input.url}` },
+    { type: "text", text: [`Company: ${input.companyName}`, input.industry ? `Industry: ${input.industry}` : "", input.country ? `Country: ${input.country}` : "", `Address: ${input.url}`].filter(Boolean).join("\n") },
     { type: "image_url", image_url: { url: `data:image/jpeg;base64,${input.desktopJpeg.toString("base64")}`, detail: "high" } },
     { type: "image_url", image_url: { url: `data:image/jpeg;base64,${input.mobileJpeg.toString("base64")}`, detail: "low" } },
   ];
@@ -149,12 +153,14 @@ export async function reviewScreenshots(input: {
     [{ role: "system", content: system }, { role: "user", content } as unknown as ChatMessage],
     { response_format: { type: "json_object" }, model: REVIEW_MODEL, temperature: 0, max_tokens: 900 },
   );
-  let parsed: { assessable?: boolean; criteria?: Record<string, { score?: unknown; evidence?: unknown }>; summary?: unknown };
+  let parsed: { belongs_to_company?: boolean; mismatch_reason?: unknown; assessable?: boolean; criteria?: Record<string, { score?: unknown; evidence?: unknown }>; summary?: unknown };
   try {
     parsed = JSON.parse(text);
   } catch {
     return null;
   }
+  // Rating another company's site would be a false claim about this one.
+  if (parsed.belongs_to_company === false) return { siteMismatch: String(parsed.mismatch_reason || "The page appears to belong to a different business.").trim().slice(0, 240) };
   if (parsed.assessable === false) return null;
 
   const criteria: DesignCriterion[] = [];
@@ -172,13 +178,18 @@ export async function reviewScreenshots(input: {
   return { score: Math.round(((average + weakest) / 2) * 10), criteria, summary: String(parsed.summary || "").trim().slice(0, 300), model };
 }
 
-/** Measured facts count for about a third; what the design looks like, the rest. */
+/**
+ * The look sets the score, and measured faults take away from it. Passing the
+ * measurable rules cannot lift a rating: it means nothing is provably wrong,
+ * not that the design is good, and adding it in was what let a dated site with
+ * tidy markup land near the top.
+ */
 export function combineDesignScore(measured: number, vision: number) {
-  return Math.round(measured * 0.35 + vision * 0.65);
+  return Math.round(clamp(vision - (100 - measured) * 0.25));
 }
 
 export function statusForScore(score: number): "modern" | "dated" | "outdated" {
-  return score >= 75 ? "modern" : score >= 50 ? "dated" : "outdated";
+  return score >= 65 ? "modern" : score >= 45 ? "dated" : "outdated";
 }
 
 const DESIGN_FINDING = /^Design: /;
@@ -215,9 +226,13 @@ export async function applyDesignVerdict(input: {
   /** What the code check found. Falls back to what is stored for this company. */
   codeScore?: number | null;
   review: DesignReview | null;
+  /** The page was opened but showed nothing to review: do not try it again. */
+  notAssessable?: boolean;
+  /** The address appears to belong to someone else: no rating, and flagged. */
+  siteMismatch?: string;
 }) {
   const row = await glashMaybeOne<any>(
-    `select website_status, website_score, website_findings, issues, deal_score, design_review
+    `select website_status, website_score, website_findings, issues, deal_score, design_review, design_score
        from public.prospect_companies where id = $1::uuid`,
     [input.companyId],
   );
@@ -226,7 +241,9 @@ export async function applyDesignVerdict(input: {
   if (previousStatus === "broken" || previousStatus === "missing") return { status: previousStatus, score: row.website_score };
 
   const codeScore = clamp(Number(input.codeScore ?? row.design_review?.code_score ?? row.website_score ?? 100));
-  const review = input.review ? { ...input.review, code_score: codeScore } : (row.design_review || null);
+  const review: DesignReview | null = input.review
+    ? { ...input.review, code_score: codeScore }
+    : input.notAssessable || input.siteMismatch || row.design_score === null ? null : row.design_review;
   const score = review ? Math.min(Number(review.design_score), codeScore) : codeScore;
   const status = review ? statusForScore(score) : statusForScore(codeScore) === "modern" ? "unknown" : statusForScore(codeScore);
 
@@ -238,14 +255,14 @@ export async function applyDesignVerdict(input: {
   issues.delete("outdated_website");
   issues.delete("poorly_designed_website");
   if (status === "outdated") issues.add("outdated_website");
-  if (review ? score < 60 : false) issues.add("poorly_designed_website");
+  if (review && score < 50) issues.add("poorly_designed_website");
 
   const dealScore = clamp(Number(row.deal_score || 0) - statusPoints(previousStatus) + statusPoints(status));
   await glashQuery(
     `update public.prospect_companies
         set website_status = $2, website_score = $3, website_findings = $4::jsonb, issues = $5::text[],
             deal_score = $6, priority = $7,
-            design_score = coalesce($8::smallint, design_score),
+            design_score = $8::smallint,
             design_review = $9::jsonb,
             design_checked_at = case when $10::boolean then now() else design_checked_at end,
             updated_by = $11, updated_at = now()
@@ -254,8 +271,8 @@ export async function applyDesignVerdict(input: {
       input.companyId, status, score, JSON.stringify(findings), Array.from(issues), dealScore,
       dealScore >= 70 ? "high" : dealScore >= 45 ? "medium" : "low",
       review ? Number(review.design_score) : null,
-      review ? JSON.stringify(review) : null,
-      Boolean(input.review),
+      review ? JSON.stringify(review) : input.siteMismatch ? JSON.stringify({ site_mismatch: input.siteMismatch, code_score: codeScore }) : null,
+      Boolean(input.review || input.notAssessable || input.siteMismatch),
       input.actor,
     ],
   );

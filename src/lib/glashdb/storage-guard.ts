@@ -43,7 +43,7 @@ export class StoragePathError extends Error {
 /** Every bucket this product owns. A key for anything else is a mistake. */
 export const KNOWN_BUCKETS = new Set([
   "ai-training-docs", "applications", "bank-statements", "banners",
-  "brand-identity-deliveries", "chat-attachments", "client-brand-assets",
+  "brand-identity-deliveries", "chat-attachments", "client-brand-assets", "task-attachments",
   "client-deliverables", "client-drives", "consultation-uploads",
   "create-private-assets", "deals-assets", "equipment-private",
   "executive-board", "hr-personnel", "intelligence-documents", "media",
