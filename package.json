@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "prebuild": "npm run check:content-style && npm run check:browser-modals && npm run check:upload-security && npm run check:storage-paths && npm run check:stored-file-auth && npm run check:email-logo && npm run check:client-navigation && npm run check:auth-browser && npm run check:static-assets && npm run check:dashboard-auth && npm run check:subscription && npm run check:prospect-issue-rule",
+    "prebuild": "npm run check:worktree && npm run check:content-style && npm run check:browser-modals && npm run check:upload-security && npm run check:storage-paths && npm run check:stored-file-auth && npm run check:email-logo && npm run check:client-navigation && npm run check:auth-browser && npm run check:static-assets && npm run check:dashboard-auth && npm run check:subscription && npm run check:prospect-issue-rule",
     "build": "next build",
     "build:next": "npm run check:content-style && next build",
     "check:content-style": "node scripts/check-content-style.mjs",
@@ -28,7 +28,9 @@
     "import-prospect-emails": "npx --yes esbuild@0.24.0 scripts/import-prospect-emails.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/import-prospect-emails.cjs --alias:@=./src --alias:server-only=./scripts/server-only-stub.js --external:pg --log-level=warning && node -r dotenv/config node_modules/.cache/import-prospect-emails.cjs",
     "research-prospect-batch": "npx --yes esbuild@0.24.0 scripts/research-prospect-batch.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/research-prospect-batch.cjs --alias:@=./src --alias:server-only=./scripts/server-only-stub.js --external:pg --external:sharp --external:unpdf --external:@napi-rs/canvas --external:pdfjs-dist --log-level=warning && node -r dotenv/config node_modules/.cache/research-prospect-batch.cjs",
     "check:storage-paths": "node --test tests/storage-path-gate.test.mjs",
-    "check:stored-file-auth": "node --test tests/stored-file-authorisation.test.mjs"
+    "check:stored-file-auth": "node --test tests/stored-file-authorisation.test.mjs",
+    "check:worktree": "node scripts/check-worktree-intact.mjs",
+    "restore:missing": "node scripts/restore-missing.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
