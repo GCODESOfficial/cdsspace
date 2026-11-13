@@ -4,6 +4,7 @@ import { adminMobileJson, authenticateAdminLogin, issueAdminMobileToken, seriali
 import { clientRequestContext, consumeSecurityRateLimit } from "@/lib/client-login-security";
 import { insertActivityLog } from "@/lib/activity-log";
 import { BLOCKED_EMAIL_MESSAGE, isBlockedEmail } from "@/lib/security/email-blocklist";
+import { isSuperAdminIdentity } from "@/lib/super-admin-identity";
 import { clearPasswordFailures, lockedMessage, passwordAttemptState, recordPasswordFailure } from "@/lib/security/password-attempts";
 
 export const runtime = "nodejs";
@@ -30,10 +31,15 @@ export async function POST(req: NextRequest) {
   // The same counter the browser sign-in uses, keyed on the same surface, so
   // the three-guess limit cannot be sidestepped by moving to the app.
   const attempts = { surface: "admin", identity: email, networkHash: context.ipHash };
+  // Sub admins can now reset themselves with an emailed code. The super admin
+  // password lives in the environment, so no email can change it: that one
+  // account is told the truth instead of being offered a code that cannot work.
+  const resetRoute = isSuperAdminIdentity({ email }) ? "administrator" as const : "self" as const;
+  const canReset = resetRoute === "self";
   const lock = await passwordAttemptState(attempts);
   if (!lock.allowed) {
     return adminMobileJson(
-      { ok: false, error: lockedMessage(lock, "administrator"), lockedForSeconds: lock.retryAfterSeconds, canResetPassword: false },
+      { ok: false, error: lockedMessage(lock, resetRoute), lockedForSeconds: lock.retryAfterSeconds, canResetPassword: canReset },
       429,
     );
   }
@@ -59,7 +65,7 @@ export async function POST(req: NextRequest) {
       const spent = await recordPasswordFailure(attempts);
       if (!spent.allowed) {
         return adminMobileJson(
-          { ok: false, error: lockedMessage(spent, "administrator"), lockedForSeconds: spent.retryAfterSeconds, canResetPassword: false },
+          { ok: false, error: lockedMessage(spent, resetRoute), lockedForSeconds: spent.retryAfterSeconds, canResetPassword: canReset },
           429,
         );
       }

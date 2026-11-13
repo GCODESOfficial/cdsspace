@@ -5,6 +5,7 @@ import { ADMIN_MFA_PENDING_COOKIE, adminMfaOptions, issueMfaPending, mfaPendingC
 import { clearSecurityRateLimit, clientRequestContext, consumeSecurityRateLimit } from "@/lib/client-login-security";
 import { clearPasswordFailures, lockedMessage, passwordAttemptState, recordPasswordFailure } from "@/lib/security/password-attempts";
 import { BLOCKED_EMAIL_MESSAGE, isBlockedEmail } from "@/lib/security/email-blocklist";
+import { isSuperAdminIdentity } from "@/lib/super-admin-identity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,10 +33,15 @@ export async function POST(req: NextRequest) {
   // the password is looked at, so a locked account never has its password
   // checked at all.
   const attempts = { surface: "admin", identity: email, networkHash: context.ipHash };
+  // Sub admins can now reset themselves with an emailed code. The super admin
+  // password lives in the environment, so no email can change it: that one
+  // account is told the truth instead of being offered a code that cannot work.
+  const resetRoute = isSuperAdminIdentity({ email }) ? "administrator" as const : "self" as const;
+  const canReset = resetRoute === "self";
   const state = await passwordAttemptState(attempts);
   if (!state.allowed) {
     return NextResponse.json(
-      { error: lockedMessage(state, "administrator"), lockedForSeconds: state.retryAfterSeconds, canResetPassword: false },
+      { error: lockedMessage(state, resetRoute), lockedForSeconds: state.retryAfterSeconds, canResetPassword: canReset },
       { status: 429, headers: { "Retry-After": String(state.retryAfterSeconds) } },
     );
   }
@@ -65,12 +71,12 @@ export async function POST(req: NextRequest) {
       const after = await recordPasswordFailure(attempts);
       if (!after.allowed) {
         return NextResponse.json(
-          { error: lockedMessage(after, "administrator"), lockedForSeconds: after.retryAfterSeconds, canResetPassword: false },
+          { error: lockedMessage(after, resetRoute), lockedForSeconds: after.retryAfterSeconds, canResetPassword: canReset },
           { status: 429, headers: { "Retry-After": String(after.retryAfterSeconds) } },
         );
       }
       return NextResponse.json(
-        { error: result.error, attemptsRemaining: after.attemptsRemaining, canResetPassword: false },
+        { error: result.error, attemptsRemaining: after.attemptsRemaining, canResetPassword: canReset },
         { status: result.status },
       );
     }

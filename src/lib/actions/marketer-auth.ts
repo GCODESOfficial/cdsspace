@@ -33,7 +33,7 @@ export async function marketerLogin(input: { email: string; password: string }) 
   const attempts = { surface: "marketer", identity: input.email, networkHash: context.ipHash };
   const lock = await passwordAttemptState(attempts);
   if (!lock.allowed) {
-    return { error: lockedMessage(lock, "administrator"), lockedForSeconds: lock.retryAfterSeconds };
+    return { error: lockedMessage(lock), lockedForSeconds: lock.retryAfterSeconds };
   }
 
   const db = await createClient();
@@ -41,7 +41,7 @@ export async function marketerLogin(input: { email: string; password: string }) 
   if (error || !data.user) {
     const spent = await recordPasswordFailure(attempts);
     if (!spent.allowed) {
-      return { error: lockedMessage(spent, "administrator"), lockedForSeconds: spent.retryAfterSeconds };
+      return { error: lockedMessage(spent), lockedForSeconds: spent.retryAfterSeconds };
     }
     return { error: error?.message || "Could not sign in.", attemptsRemaining: spent.attemptsRemaining };
   }

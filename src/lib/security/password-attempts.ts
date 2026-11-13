@@ -16,7 +16,8 @@ import { checkIntelligenceRateLimit } from "@/lib/intelligence/rate-limit";
  * involve waiting. Anyone can start a password reset and receive a one-time
  * code by email, which is a different proof of the same identity, and that
  * path is never throttled by this. Without it, forgetting your password on a
- * Friday evening would cost you until Saturday morning.
+ * Friday evening would cost you until Saturday morning. Clients go through
+ * sendClientPasswordReset; staff go through src/lib/security/staff-password-reset.ts.
  *
  * It is worth being honest about the cost of a limit keyed to the account:
  * somebody who knows a colleague's email address can spend three wrong
@@ -187,10 +188,11 @@ export async function clearPasswordFailures(input: {
  * What the person is told, and how they get back in.
  *
  * A limit this tight is only fair if the way past it is real, so the message
- * only offers a reset where one actually exists. Client accounts can reset
- * themselves and receive a code by email. Team members and admins currently
- * cannot, so they are told the truth: ask an administrator. Promising them an
- * email that never arrives would be worse than the wait.
+ * only offers a reset where one actually exists. Clients, team members, sub
+ * admins and marketers can all reset themselves and receive a code by email.
+ * The super admin password lives in the environment, where no email can change
+ * it, so that one account is told the truth instead: ask an administrator.
+ * Promising somebody an email that never arrives would be worse than the wait.
  */
 export type ResetRoute = "self" | "administrator";
 

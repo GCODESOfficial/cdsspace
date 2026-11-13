@@ -43,9 +43,9 @@ export async function POST(req: NextRequest) {
   const attempts = { surface: "team", identity: identifier, networkHash: context.ipHash };
   const lock = await passwordAttemptState(attempts);
   if (!lock.allowed) {
-    return fail(lockedMessage(lock, "administrator"), 429, {
+    return fail(lockedMessage(lock), 429, {
       lockedForSeconds: lock.retryAfterSeconds,
-      canResetPassword: false,
+      canResetPassword: true,
     });
   }
 
@@ -65,9 +65,9 @@ export async function POST(req: NextRequest) {
   if (!member || !member.password_hash || hashPassword(password, member.password_salt) !== member.password_hash) {
     const spent = await recordPasswordFailure(attempts);
     if (!spent.allowed) {
-      return fail(lockedMessage(spent, "administrator"), 429, {
+      return fail(lockedMessage(spent), 429, {
         lockedForSeconds: spent.retryAfterSeconds,
-        canResetPassword: false,
+        canResetPassword: true,
       });
     }
     return fail("Invalid credentials", 401, { attemptsRemaining: spent.attemptsRemaining });

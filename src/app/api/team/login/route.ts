@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
   const lock = await passwordAttemptState(attempts);
   if (!lock.allowed) {
     return NextResponse.json(
-      { ok: false, error: lockedMessage(lock, "administrator"), lockedForSeconds: lock.retryAfterSeconds, canResetPassword: false },
+      { ok: false, error: lockedMessage(lock), lockedForSeconds: lock.retryAfterSeconds, canResetPassword: true },
       { status: 429, headers: { "Retry-After": String(lock.retryAfterSeconds) } },
     );
   }
@@ -86,12 +86,12 @@ export async function POST(req: NextRequest) {
     const after = await recordPasswordFailure(attempts);
     if (!after.allowed) {
       return NextResponse.json(
-        { ok: false, error: lockedMessage(after, "administrator"), lockedForSeconds: after.retryAfterSeconds, canResetPassword: false },
+        { ok: false, error: lockedMessage(after), lockedForSeconds: after.retryAfterSeconds, canResetPassword: true },
         { status: 429, headers: { "Retry-After": String(after.retryAfterSeconds) } },
       );
     }
     return NextResponse.json(
-      { ok: false, error: "Invalid credentials", attemptsRemaining: after.attemptsRemaining, canResetPassword: false },
+      { ok: false, error: "Invalid credentials", attemptsRemaining: after.attemptsRemaining, canResetPassword: true },
       { status: 401 },
     );
   }
