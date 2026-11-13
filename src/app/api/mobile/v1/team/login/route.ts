@@ -5,6 +5,7 @@ import { hashPassword } from "@/lib/team-auth";
 import { createTeamSession, locationFromPayload } from "@/lib/team-login-security";
 import { clientRequestContext, consumeSecurityRateLimit } from "@/lib/client-login-security";
 import { BLOCKED_EMAIL_MESSAGE, isBlockedEmail } from "@/lib/security/email-blocklist";
+import { clearPasswordFailures, lockedMessage, passwordAttemptState, recordPasswordFailure } from "@/lib/security/password-attempts";
 import { teamBearerToken } from "@/lib/team-mobile-session-core.mjs";
 import { serializeTeamMember, teamAccessTokenMember } from "@/lib/team-mobile";
 
@@ -37,6 +38,17 @@ export async function POST(req: NextRequest) {
   ]);
   if (networkBlocked || identityBlocked) return fail("Too many sign-in attempts. Wait a while and try again.", 429);
 
+  // Shared with the browser sign-in under the same surface name, so the app is
+  // not a second set of three guesses.
+  const attempts = { surface: "team", identity: identifier, networkHash: context.ipHash };
+  const lock = await passwordAttemptState(attempts);
+  if (!lock.allowed) {
+    return fail(lockedMessage(lock, "administrator"), 429, {
+      lockedForSeconds: lock.retryAfterSeconds,
+      canResetPassword: false,
+    });
+  }
+
   const member = await glashMaybeOne<{
     id: string;
     email: string;
@@ -51,8 +63,16 @@ export async function POST(req: NextRequest) {
     [identifier],
   );
   if (!member || !member.password_hash || hashPassword(password, member.password_salt) !== member.password_hash) {
-    return fail("Invalid credentials", 401);
+    const spent = await recordPasswordFailure(attempts);
+    if (!spent.allowed) {
+      return fail(lockedMessage(spent, "administrator"), 429, {
+        lockedForSeconds: spent.retryAfterSeconds,
+        canResetPassword: false,
+      });
+    }
+    return fail("Invalid credentials", 401, { attemptsRemaining: spent.attemptsRemaining });
   }
+  await clearPasswordFailures(attempts);
   if (!member.is_active) return fail("Account is inactive", 403);
   if (isBlockedEmail(member.email)) return fail(BLOCKED_EMAIL_MESSAGE, 403);
   if (member.id !== accessMemberId) {

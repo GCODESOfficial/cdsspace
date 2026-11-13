@@ -30,8 +30,9 @@ export async function POST(req: NextRequest) {
   }
 
   // This sign-in had no limit of any kind: a password could be guessed at
-  // machine speed. Three attempts, then twelve hours, then three more, with
-  // the reset path always open.
+  // machine speed. Three attempts, then twelve hours, then three more. Team
+  // accounts have no self-serve reset yet, so the message says to ask an
+  // administrator rather than promising an email that will not arrive.
   const context = await clientRequestContext();
   const attempts = { surface: "team", identity: id, networkHash: context.ipHash };
   const lock = await passwordAttemptState(attempts);
