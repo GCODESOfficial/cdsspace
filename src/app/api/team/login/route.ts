@@ -8,6 +8,8 @@ import { glashMaybeOne } from "@/lib/glashdb/postgres";
 import { createTeamSession, locationFromPayload } from "@/lib/team-login-security";
 import { BLOCKED_EMAIL_MESSAGE, isBlockedEmail } from "@/lib/security/email-blocklist";
 import { isSuperAdminIdentity } from "@/lib/super-admin-identity";
+import { clientRequestContext } from "@/lib/client-login-security";
+import { clearPasswordFailures, lockedMessage, passwordAttemptState, recordPasswordFailure } from "@/lib/security/password-attempts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +27,19 @@ export async function POST(req: NextRequest) {
   const id = String(identifier).trim().toLowerCase();
   if (isBlockedEmail(id)) {
     return NextResponse.json({ ok: false, error: BLOCKED_EMAIL_MESSAGE }, { status: 403 });
+  }
+
+  // This sign-in had no limit of any kind: a password could be guessed at
+  // machine speed. Three attempts, then twelve hours, then three more, with
+  // the reset path always open.
+  const context = await clientRequestContext();
+  const attempts = { surface: "team", identity: id, networkHash: context.ipHash };
+  const lock = await passwordAttemptState(attempts);
+  if (!lock.allowed) {
+    return NextResponse.json(
+      { ok: false, error: lockedMessage(lock, "administrator"), lockedForSeconds: lock.retryAfterSeconds, canResetPassword: false },
+      { status: 429, headers: { "Retry-After": String(lock.retryAfterSeconds) } },
+    );
   }
   // Same rule as the admin portal: a lookup that could not run is an outage,
   // not a wrong password, and must not be reported as one.
@@ -67,8 +82,19 @@ export async function POST(req: NextRequest) {
 
   const expected = hashPassword(password, member.password_salt);
   if (expected !== member.password_hash) {
-    return NextResponse.json({ ok: false, error: "Invalid credentials" }, { status: 401 });
+    const after = await recordPasswordFailure(attempts);
+    if (!after.allowed) {
+      return NextResponse.json(
+        { ok: false, error: lockedMessage(after, "administrator"), lockedForSeconds: after.retryAfterSeconds, canResetPassword: false },
+        { status: 429, headers: { "Retry-After": String(after.retryAfterSeconds) } },
+      );
+    }
+    return NextResponse.json(
+      { ok: false, error: "Invalid credentials", attemptsRemaining: after.attemptsRemaining, canResetPassword: false },
+      { status: 401 },
+    );
   }
+  await clearPasswordFailures(attempts);
   // The super admin reaches the team portal from the admin portal only, so
   // the admin sign-in and its second step always come first.
   if (isSuperAdminIdentity(member)) {
