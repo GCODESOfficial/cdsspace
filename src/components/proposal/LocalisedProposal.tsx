@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
-import ProposalDeckView from "@/components/proposal/ProposalDeck";
-import type { ProposalDeck } from "@/lib/proposal-deck";
+import ProposalDeckView, { ProposalKindProvider } from "@/components/proposal/ProposalDeck";
+import type { ProposalDeck, ProposalKind } from "@/lib/proposal-deck";
 import { useSelectedLanguage } from "@/lib/use-selected-language";
 
 /**
@@ -20,12 +20,15 @@ export function LocalisedProposalDeck({
   brandName,
   createdAt,
   coverUrl,
+  kind = "standard",
 }: {
   deck: ProposalDeck;
   token: string;
   brandName: string;
   createdAt: string;
   coverUrl: string | null;
+  /** Standard deck or Christmas offer; decides the artwork on every slide. */
+  kind?: ProposalKind;
 }) {
   const lang = useSelectedLanguage();
   const [translated, setTranslated] = useState<ProposalDeck | null>(null);
@@ -52,7 +55,9 @@ export function LocalisedProposalDeck({
           <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0A4FE8]" /> Preparing your language
         </p>
       )}
-      <ProposalDeckView deck={translated || deck} brandName={brandName} createdAt={createdAt} coverUrl={coverUrl} />
+      <ProposalKindProvider kind={kind}>
+        <ProposalDeckView deck={translated || deck} brandName={brandName} createdAt={createdAt} coverUrl={coverUrl} />
+      </ProposalKindProvider>
     </div>
   );
 }

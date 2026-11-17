@@ -19,7 +19,7 @@ import { countryIsoFrom, dedupeChannels, outreachMessageWithLink, socialChannel,
 import { listProposalVisits } from "@/lib/proposal-views";
 import { warmProposalPreview } from "@/lib/proposal-preview";
 import { sweepSocialPresence } from "@/lib/deal-audit-social";
-import { normalizeDeck, PROPOSAL_STAGES, type ProposalDeck } from "@/lib/proposal-deck";
+import { emptyDeck, normalizeDeck, proposalKind, PROPOSAL_STAGES, type ProposalDeck } from "@/lib/proposal-deck";
 import { writeProcessColumns } from "@/lib/proposal-process-columns";
 import { clientSafeClaims } from "@/lib/prospect-claims";
 import { stackPitch } from "@/lib/prospect-stack-pitch";
@@ -520,15 +520,31 @@ export async function POST(req: NextRequest) {
       // spoken to the client, and the model has not.
       const recommendations = str(body.recommendations, PROPOSAL_FOCUS_MAX);
 
-      const [content, deck] = await Promise.all([
-        buildDealProposalContent({ brandName, focusArea, recommendations, targetUrl, socialUrl, research, marketSources }),
-        buildProposalDeck({ brandName, focusArea, recommendations, targetUrl, socialUrl, title: generationTitle, research, marketSources }),
-      ]);
+      // Standard deck or Christmas offer. The Christmas deck is written out in
+      // full in proposal-deck.ts rather than generated: its discount tiers are
+      // a commercial commitment and a model must never be in a position to
+      // reword or round one. The team edits it in the normal editor afterwards.
+      const kind = proposalKind(body.kind);
+
+      const [content, deck] = kind === "xmas"
+        ? [
+          await buildDealProposalContent({ brandName, focusArea, recommendations, targetUrl, socialUrl, research, marketSources }),
+          emptyDeck(brandName, focusArea, generationTitle, "xmas"),
+        ] as const
+        : await Promise.all([
+          buildDealProposalContent({ brandName, focusArea, recommendations, targetUrl, socialUrl, research, marketSources }),
+          buildProposalDeck({ brandName, focusArea, recommendations, targetUrl, socialUrl, title: generationTitle, research, marketSources }),
+        ]);
       // The process table's five steps are how we work; its first and last
       // columns are this client's problem and this client's payoff. They are
       // written from the deck's own argument, so they cannot fall back to a
       // stock list a reader may have seen in somebody else's proposal.
-      const columns = await writeProcessColumns({ brandName, focusArea, recommendations, deck }).catch(() => null);
+      // A Christmas deck's two outer columns are the items we produce and what
+      // the client gains from them, both already written. Only the standard
+      // deck needs them argued from the research.
+      const columns = kind === "xmas"
+        ? null
+        : await writeProcessColumns({ brandName, focusArea, recommendations, deck }).catch(() => null);
       if (columns) {
         deck.process.problems = columns.problems;
         deck.process.payoff = columns.payoff;
@@ -545,10 +561,10 @@ export async function POST(req: NextRequest) {
       }
       const proposal = await glashMaybeOne<any>(
         `insert into public.deal_proposals
-          (brand_name,target_url,social_url,recipient_email,focus_area,title,status,stage,cover_storage_path,cover_mime_type,content,deck,sources,email_subject,owner_email,created_by,updated_by,prospect_id,audit_id,recommendations)
-         values ($1,$2,$3,$4,$5,$6,'ready','ready',$7,$8,$9,$10,$11,$12,$13,$13,$13,$14,$15,$16)
+          (brand_name,target_url,social_url,recipient_email,focus_area,title,status,stage,cover_storage_path,cover_mime_type,content,deck,sources,email_subject,owner_email,created_by,updated_by,prospect_id,audit_id,recommendations,kind)
+         values ($1,$2,$3,$4,$5,$6,'ready','ready',$7,$8,$9,$10,$11,$12,$13,$13,$13,$14,$15,$16,$17)
          returning *`,
-        [brandName, targetUrl || null, socialUrl || null, str(body.recipient_email, 320).toLowerCase() || seed.recipient_email || null, focusArea, title, coverPath || null, coverPath ? "image/webp" : null, JSON.stringify(content), JSON.stringify(deck), JSON.stringify(sources), `A proposal for ${friendlyCompanyName(brandName)}`, session.email, prospect?.id || null, seed.audit_id, recommendations || null],
+        [brandName, targetUrl || null, socialUrl || null, str(body.recipient_email, 320).toLowerCase() || seed.recipient_email || null, focusArea, title, coverPath || null, coverPath ? "image/webp" : null, JSON.stringify(content), JSON.stringify(deck), JSON.stringify(sources), `A proposal for ${friendlyCompanyName(brandName)}`, session.email, prospect?.id || null, seed.audit_id, recommendations || null, kind],
       );
       if (proposal?.id) await recordProposalEvent({ proposalId: proposal.id, type: "created", actor: session.email, detail: prospect ? `${title} (from the checklist entry for ${prospect.display_name})` : title });
       // The link preview is drawn from the deck that was just written, so it
@@ -572,7 +588,7 @@ export async function POST(req: NextRequest) {
       const title = str(body.title, 240) || existing.title;
       const focusArea = str(body.focus_area, PROPOSAL_FOCUS_MAX) || existing.focus_area;
       const content = proposalContent(body.content) || existing.content;
-      const deck: ProposalDeck = normalizeDeck(body.deck ?? existing.deck, { brandName: existing.brand_name, focusArea, title });
+      const deck: ProposalDeck = normalizeDeck(body.deck ?? existing.deck, { brandName: existing.brand_name, focusArea, title, kind: proposalKind(existing.kind) });
       const updated = await glashMaybeOne<any>(
         `update public.deal_proposals
             set title=$2, recipient_email=nullif($3,''), focus_area=$4,
@@ -612,7 +628,7 @@ export async function POST(req: NextRequest) {
       // becomes model context, and only the requested string is returned.
       const title = str(body.title, 240) || proposal.title;
       const focusArea = str(body.focus_area, PROPOSAL_FOCUS_MAX) || proposal.focus_area;
-      const deck = normalizeDeck(body.deck ?? proposal.deck, { brandName: proposal.brand_name, focusArea, title });
+      const deck = normalizeDeck(body.deck ?? proposal.deck, { brandName: proposal.brand_name, focusArea, title, kind: proposalKind(proposal.kind) });
       const value = await rewriteProposalField({
         brandName: proposal.brand_name,
         focusArea,
@@ -694,7 +710,7 @@ export async function POST(req: NextRequest) {
       if (!checkIntelligenceRateLimit(`deal-proposal-message:${session.email}`, 30, 60 * 60_000).allowed) {
         return NextResponse.json({ ok: false, error: "Draft limit reached. Please wait before generating another." }, { status: 429 });
       }
-      const deck = normalizeDeck(proposal.deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title });
+      const deck = normalizeDeck(proposal.deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title, kind: proposalKind(proposal.kind) });
       const input = { brandName: proposal.brand_name, focusArea: proposal.focus_area, deck };
       const drafted = recommended ? await buildStraightforwardProposalEmail(input) : await buildProposalEmail(input);
       return NextResponse.json({ ok: true, message: drafted.message, subject: drafted.subject, source: "written" });
@@ -752,7 +768,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const deck = normalizeDeck(proposal.deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title });
+      const deck = normalizeDeck(proposal.deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title, kind: proposalKind(proposal.kind) });
       const link = `${siteUrl()}/proposal/${proposal.public_token}`;
       // The sender can ask for it to be rewritten; the first open just uses
       // what is already on the proposal rather than spending a model call.

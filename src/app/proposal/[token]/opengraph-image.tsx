@@ -19,7 +19,7 @@ import { OG_SIZE, OG_CONTENT_TYPE, renderSolidBlueCard } from "@/lib/og/brand-ca
 import { renderProposalCoverCard } from "@/lib/og/proposal-cover-card";
 import { getOgFonts } from "@/lib/og/fonts";
 import { glashMaybeOne } from "@/lib/glashdb/postgres";
-import { normalizeDeck } from "@/lib/proposal-deck";
+import { normalizeDeck, proposalKind } from "@/lib/proposal-deck";
 import { renderProposalArt } from "@/lib/proposal-art";
 import { getSupabaseAdmin } from "@/lib/supabase";
 
@@ -37,6 +37,7 @@ type Row = {
   focus_area: string;
   cover_storage_path: string | null;
   deck: unknown;
+  kind: string;
   created_at: string;
 };
 
@@ -68,7 +69,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
 
   const proposal = /^[0-9a-f-]{36}$/i.test(token)
     ? await glashMaybeOne<Row>(
-        `select brand_name,title,focus_area,cover_storage_path,deck,created_at
+        `select brand_name,title,focus_area,cover_storage_path,deck,kind,created_at
            from public.deal_proposals
           where public_token=$1 and status in ('ready','sent','viewed','accepted')`,
         [token],
@@ -83,6 +84,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
     brandName: proposal.brand_name,
     focusArea: proposal.focus_area,
     title: proposal.title,
+    kind: proposalKind(proposal.kind),
   });
 
   const [cover, map] = await Promise.all([

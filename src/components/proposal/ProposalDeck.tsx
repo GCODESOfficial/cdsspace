@@ -9,19 +9,43 @@
  *
  * Decorative artwork comes from the standalone illustrations in
  * /public/proposal-svg, with one window still cropped out of an approved deck
- * export in /public/proposal.
+ * export in /public/proposal. A Christmas proposal draws the same slots from
+ * /public/proposal-xmas instead: the slides ask for a slot, never a file, so
+ * the seasonal deck needed no changes here beyond the lookup.
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import {
+  PROCESS_COLUMN_LABELS,
   PROCESS_TABLE_COLORS,
   PROPOSAL_ART,
   SLIDE_SOURCE_HEIGHT,
   SLIDE_SOURCE_WIDTH,
+  artFor,
   deckListLimit,
-  type ProposalArtKey,
+  proposalKind,
+  type ArtSlot,
   type ProposalDeck as Deck,
+  type ProposalKind,
 } from "@/lib/proposal-deck";
+
+/**
+ * Which kind of proposal these slides are rendering.
+ *
+ * Carried in context rather than passed down, because every slide would
+ * otherwise have to take and forward a prop it does not itself use. A deck
+ * rendered without a provider is a standard one, which is what every existing
+ * caller means.
+ */
+const ProposalKindContext = createContext<ProposalKind>("standard");
+
+export function ProposalKindProvider({ kind, children }: { kind: ProposalKind; children: React.ReactNode }) {
+  return <ProposalKindContext.Provider value={proposalKind(kind)}>{children}</ProposalKindContext.Provider>;
+}
+
+export function useProposalKind() {
+  return useContext(ProposalKindContext);
+}
 
 /**
  * Inline editing, off by default.
@@ -203,8 +227,9 @@ const BLUE = "#0050DB";
 const DEEP = "#003BA6";
 const INK = "#07133B";
 
-function Art({ art, className, style }: { art: ProposalArtKey; className?: string; style?: React.CSSProperties }) {
-  const source = PROPOSAL_ART[art];
+function Art({ slot, className, style }: { slot: ArtSlot; className?: string; style?: React.CSSProperties }) {
+  const kind = useProposalKind();
+  const source = PROPOSAL_ART[artFor(kind, slot)];
   const src = encodeURI(`/${source.src}`);
   const crop = "crop" in source ? source.crop : undefined;
 
@@ -321,6 +346,7 @@ export interface ProposalDeckProps {
 }
 
 export function CoverSlide({ deck, brandName, createdAt, coverUrl }: ProposalDeckProps) {
+  const kind = useProposalKind();
   return (
     <Slide dark>
       {coverUrl ? (
@@ -330,8 +356,13 @@ export function CoverSlide({ deck, brandName, createdAt, coverUrl }: ProposalDec
         </>
       ) : (
         <>
-          <Art art="worldMap" style={{ left: 0, right: 0, bottom: 0, height: "70%" }} />
-          <div style={{ position: "absolute", top: "9cqw", left: "7.2cqw", right: "24cqw" }}>
+          {/* The standard cover map runs the full width under the title. The
+              Christmas figure is a standalone illustration, so it sits to the
+              right of the text instead of behind it. */}
+          {kind === "xmas"
+            ? <Art slot="cover" style={{ right: "3cqw", bottom: "6cqw", width: "40%", height: "62%" }} />
+            : <Art slot="cover" style={{ left: 0, right: 0, bottom: 0, height: "70%" }} />}
+          <div style={{ position: "absolute", top: "9cqw", left: "7.2cqw", right: kind === "xmas" ? "46cqw" : "24cqw" }}>
             <h1 style={{ margin: 0, fontSize: "4.3cqw", lineHeight: 1.05, fontWeight: 700, letterSpacing: "-0.015em" }}><T path="cover.title">{deck.cover.title}</T></h1>
             <p style={{ margin: "1.2cqw 0 0", fontSize: "1.9cqw", lineHeight: 1.35, color: "rgba(255,255,255,0.92)" }}><T path="cover.subtitle">{deck.cover.subtitle}</T></p>
           </div>
@@ -352,7 +383,7 @@ export function CoverSlide({ deck, brandName, createdAt, coverUrl }: ProposalDec
 export function WhoWeAreSlide({ deck }: { deck: Deck }) {
   return (
     <Slide page={2}>
-      <Art art="flag" style={{ right: 0, top: "4%", width: "40%", height: "78%" }} />
+      <Art slot="whoWeAre" style={{ right: 0, top: "4%", width: "40%", height: "78%" }} />
       <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", width: "50%" }}>
         <Heading><T path="who_we_are.heading">{deck.who_we_are.heading}</T></Heading>
         <div style={{ marginTop: "2.4cqw", display: "grid", gap: "1.2cqw", fontSize: "1.35cqw", lineHeight: 1.55, color: "#1F2A44" }}>
@@ -370,7 +401,7 @@ export function WhoWeAreSlide({ deck }: { deck: Deck }) {
 export function BigPictureSlide({ deck }: { deck: Deck }) {
   return (
     <Slide page={3}>
-      <Art art="people" style={{ right: 0, top: "12%", width: "34%", height: "66%" }} />
+      <Art slot="bigPicture" style={{ right: 0, top: "12%", width: "34%", height: "66%" }} />
       <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", width: "62%" }}>
         <Heading><T path="big_picture.heading">{deck.big_picture.heading}</T></Heading>
         <p style={{ margin: "1.6cqw 0 0", fontSize: "1.35cqw", lineHeight: 1.55, color: "#1F2A44" }}><T path="big_picture.intro">{deck.big_picture.intro}</T></p>
@@ -397,7 +428,7 @@ export function BigPictureSlide({ deck }: { deck: Deck }) {
 export function RewindSlide({ deck }: { deck: Deck }) {
   return (
     <Slide dark page={4}>
-      <Art art="puzzle" style={{ right: 0, top: 0, width: "34%", height: "78%" }} />
+      <Art slot="opportunities" style={{ right: 0, top: 0, width: "34%", height: "78%" }} />
       <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", width: "57%" }}>
         <Heading dark><T path="rewind.heading">{deck.rewind.heading}</T></Heading>
         <p style={{ margin: "1.6cqw 0 0", fontSize: "1.4cqw", lineHeight: 1.55, color: "rgba(255,255,255,0.92)" }}><T path="rewind.intro">{deck.rewind.intro}</T></p>
@@ -455,10 +486,11 @@ function ProcessCheck() {
 }
 
 export function ProcessSlide({ deck }: { deck: Deck }) {
+  const kind = useProposalKind();
   const colors = PROCESS_TABLE_COLORS;
   const process = deck.process;
   const columns: Array<{ key: string; title: string; titlePath?: string; caption?: string; summary?: string; listLabel?: string; items: string[]; listPath: string; output?: string }> = [
-    { key: "problem", title: "The Problem", items: process.problems, listPath: "process.problems" },
+    { key: "problem", title: PROCESS_COLUMN_LABELS[kind].first, items: process.problems, listPath: "process.problems" },
     ...process.stages.map((stage, index) => ({
       key: `stage-${index}`,
       title: stage.step,
@@ -470,7 +502,7 @@ export function ProcessSlide({ deck }: { deck: Deck }) {
       listPath: `process.stages.${index}.items`,
       output: stage.output,
     })),
-    { key: "payoff", title: "The Payoff", items: process.payoff, listPath: "process.payoff" },
+    { key: "payoff", title: PROCESS_COLUMN_LABELS[kind].last, items: process.payoff, listPath: "process.payoff" },
   ];
 
   return (
@@ -528,7 +560,7 @@ export function ProcessSlide({ deck }: { deck: Deck }) {
 export function PayoffSlide({ deck }: { deck: Deck }) {
   return (
     <Slide dark page={7}>
-      <Art art="keyhole" style={{ right: 0, top: "8%", width: "32%", height: "76%" }} />
+      <Art slot="payoff" style={{ right: 0, top: "8%", width: "32%", height: "76%" }} />
       <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", width: "58%" }}>
         <Heading dark><T path="payoff.heading">{deck.payoff.heading}</T></Heading>
         <p style={{ margin: "1.2cqw 0 0", fontSize: "1.3cqw", lineHeight: 1.5, color: "rgba(255,255,255,0.92)" }}><T path="payoff.intro">{deck.payoff.intro}</T></p>

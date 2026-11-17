@@ -2,6 +2,25 @@
 // the public proposal page, and the PDF renderer so every surface renders the
 // same nine slides in the same order.
 
+/**
+ * Which proposal this is.
+ *
+ * Both kinds render the same nine slides in the same order, through the same
+ * components. A Christmas offer differs in two ways only: the words it starts
+ * with, and the artwork beside them. Keeping it to that is deliberate, because
+ * the standard deck is the one that has been designed, reviewed and proven in
+ * front of clients, and a seasonal variant that drifts into its own layout
+ * stops benefitting from any of that work.
+ */
+export type ProposalKind = "standard" | "xmas";
+
+export const PROPOSAL_KINDS: ProposalKind[] = ["standard", "xmas"];
+
+/** Anything that is not a known kind is a standard proposal. */
+export function proposalKind(value: unknown): ProposalKind {
+  return value === "xmas" ? "xmas" : "standard";
+}
+
 export interface DeckPoint {
   title: string;
   detail: string;
@@ -189,7 +208,178 @@ function processStages(value: unknown, fallback: ProcessStage[]): ProcessStage[]
   });
 }
 
-export function emptyDeck(brandName: string, focusArea: string, title: string): ProposalDeck {
+/**
+ * The Christmas corporate gifting offer.
+ *
+ * Written out in full rather than generated, because the numbers in it are a
+ * commercial commitment. The discount tiers are the approved ones and a model
+ * must never be in a position to round 26% to 25% or invent a tier that does
+ * not exist, so nothing here is left to one. The brand name is the only thing
+ * that varies, and the person raising the proposal can edit any of it before
+ * it goes out.
+ */
+export const XMAS_DISCOUNT_TIERS = [
+  { quantity: "100 pieces", discount: "25% off" },
+  { quantity: "200 pieces", discount: "26% off" },
+  { quantity: "500 pieces", discount: "27% off" },
+  { quantity: "1,000 pieces", discount: "28% off" },
+  { quantity: "5,000 pieces", discount: "29% off" },
+  { quantity: "10,000 pieces", discount: "30% off" },
+] as const;
+
+export const XMAS_ITEMS = [
+  "Table calendars",
+  "Branded journals",
+  "Water flasks",
+  "T-shirts and caps",
+  "Tote bags",
+  "Mugs",
+  "Notepads",
+  "Corporate gift boxes",
+  "Greeting cards",
+  "Pens and keyholders",
+] as const;
+
+/**
+ * The five steps of a gifting order.
+ *
+ * The standard deck's stages describe a brand transformation, which is the
+ * wrong thing to tell somebody ordering five hundred calendars: the table
+ * would promise them market entry research and brand governance. Same table,
+ * same five columns, the work that is actually done.
+ */
+const XMAS_STAGES: ProcessStage[] = [
+  {
+    step: "1. Choose",
+    caption: "Pick The Right Items",
+    summary: "We work out who the gifts are for and which items those people will actually keep and use.",
+    list_label: "We agree:",
+    items: ["Recipients", "Quantities", "Items", "Budget", "Timeline"],
+    output: "Agreed Gift List",
+  },
+  {
+    step: "2. Design",
+    caption: "Put Your Brand On It",
+    summary: "Your identity is applied to each item, along with the greeting or offer that travels with it.",
+    list_label: "We design:",
+    items: ["Item Branding", "Greeting Card", "Packaging", "Campaign Message", "QR Or Offer"],
+    output: "Approved Artwork",
+  },
+  {
+    step: "3. Produce",
+    caption: "Make It Properly",
+    summary: "Printing, embroidery and finishing, run at the quantity and quality agreed.",
+    list_label: "We produce:",
+    items: ["Printing", "Embroidery", "Branding", "Finishing", "Bulk Production"],
+    output: "Finished Merchandise",
+  },
+  {
+    step: "4. Check",
+    caption: "Before Anything Ships",
+    summary: "Every batch is inspected against the approved artwork and the agreed specification.",
+    list_label: "We check:",
+    items: ["Colour Accuracy", "Print Quality", "Item Condition", "Counts", "Packing"],
+    output: "Quality Checked Order",
+  },
+  {
+    step: "5. Deliver",
+    caption: "Into The Right Hands",
+    summary: "Packed, coordinated and delivered to the addresses you give us, in time for the season.",
+    list_label: "We manage:",
+    items: ["Packaging", "Labelling", "Delivery", "Scheduling", "Handover"],
+    output: "Delivered Christmas Package",
+  },
+];
+
+export function christmasDeck(brandName: string, title: string): ProposalDeck {
+  const company = brandName.trim() || "your business";
+  return {
+    cover: {
+      title: title || "Christmas corporate branding and gifting",
+      subtitle: "Give your customers something that keeps working long after the season ends",
+      prepared_for: company,
+    },
+    who_we_are: {
+      heading: "Who We Are",
+      body: [
+        "CDS Space is a full-service branding agency. We design and produce brand systems, printed work and branded merchandise, and we manage the whole run from the first sketch to the delivery of the finished order.",
+        `For ${company}, that means one team accountable for the Christmas package end to end: what to give, how it should look, how it is produced, and what message travels with it.`,
+      ],
+    },
+    big_picture: {
+      heading: "The Big Picture",
+      intro: "Most Christmas spending disappears the moment the season does. A useful branded item does not.",
+      outcomes: [
+        { title: "It stays in the room", detail: "A calendar can sit on a desk for a year. A journal goes into meetings. A flask travels every day. Your name goes with them." },
+        { title: "It reaches where your team cannot", detail: "Branded items carry your identity into offices, homes and workspaces no sales visit was ever going to reach." },
+        { title: "It is remembered as a gift, not an advert", detail: "Something useful is kept and used. That is a different kind of attention from anything bought by the impression." },
+      ],
+    },
+    rewind: {
+      heading: "Rewind",
+      intro: "First, the problem with most seasonal spending.",
+      problems: [
+        "Adverts, flyers, promotions and campaigns stop working the day the campaign ends.",
+        "A generic gift is appreciated, then forgotten, and carries nothing back to the business that sent it.",
+        "Gifts chosen late are chosen on what is available rather than on what the customer will actually keep.",
+      ],
+    },
+    opportunities: {
+      heading: "Give With Intention",
+      intro: "The item gets you into the room. The message that travels with it gives the customer a reason to act.",
+      items: [
+        { title: "Appreciation and a reason to return", detail: "A greeting that thanks the customer for the year, carrying a New Year offer they can use.", value: "Retention" },
+        { title: "A route to a larger order", detail: "Introduce the next service up, or a more accessible option for customers not ready for the premium one.", value: "Upsell and downsell" },
+        { title: "An introduction you did not have to buy", detail: "A referral offer turns a satisfied customer into the person who makes the introduction.", value: "Referrals" },
+        { title: "A measurable next step", detail: "A QR code, a catalogue or a named contact, so the gift ends somewhere you can count.", value: "Call to action" },
+      ],
+    },
+    process: {
+      heading: "Our Process",
+      intro: `From choosing the right items to delivering the finished order for ${company}.`,
+      duration_note: "Christmas production runs to a fixed calendar. Bulk orders need to be confirmed early enough for production, branding and delivery before the season.",
+      problems: [...XMAS_ITEMS],
+      stages: XMAS_STAGES.map((stage) => ({ ...stage, items: [...stage.items] })),
+      payoff: [
+        "Visibility after Christmas",
+        "Stronger brand recall",
+        "Closer client relationships",
+        "Repeat business",
+        "Customer retention",
+        "Referral opportunities",
+        "Goodwill with staff and partners",
+        "A reason to make contact again",
+      ],
+    },
+    payoff: {
+      heading: "The Christmas Offer",
+      intro: "Up to 30% off qualifying bulk orders on selected Christmas gifts and branded merchandise.",
+      items: XMAS_DISCOUNT_TIERS.map((tier) => `${tier.quantity}: ${tier.discount}`),
+    },
+    kickoff: {
+      heading: "Kickoff",
+      intro: "Five steps, usually settled in one or two conversations.",
+      steps: [
+        { title: "Tell us who it is for", detail: "Customers, staff, partners or all three, and roughly how many of each." },
+        { title: "We recommend the items", detail: "What suits those recipients, what carries your branding well, and what the quantity makes sensible." },
+        { title: "We design the branding", detail: "Your identity applied to each item, plus the greeting, offer or card that travels with it." },
+        { title: "We produce and check", detail: "Printing, embroidery, finishing and quality control before anything is packed." },
+        { title: "We pack and deliver", detail: "Packaged, coordinated and delivered to the addresses you give us." },
+      ],
+    },
+    cta: {
+      heading: "Let us build your Christmas package",
+      body: "Tell us the quantity and who it is for, and we will come back with the items, the branding and the price. We respond within one business day.",
+      primary_label: "Schedule a meeting",
+      secondary_label: "Respond by email",
+      primary_url: PROPOSAL_CTA_URL,
+      email: PROPOSAL_CTA_EMAIL,
+    },
+  };
+}
+
+export function emptyDeck(brandName: string, focusArea: string, title: string, kind: ProposalKind = "standard"): ProposalDeck {
+  if (kind === "xmas") return christmasDeck(brandName, title);
   const cleanedFocus = focusArea.replace(/\s+/g, " ").trim();
   const focusSentence = cleanedFocus.match(/^[^.!?]+[.!?]?/)?.[0]?.slice(0, 180) || "the agreed project";
   const projectFocus = focusSentence.replace(/[.!?]+$/, "");
@@ -349,8 +539,14 @@ function clientProcessColumn(written: string[], source: string[], canned: readon
   return derived.length >= 3 ? derived : [...canned];
 }
 
-export function normalizeDeck(value: unknown, context: { brandName: string; focusArea: string; title: string }): ProposalDeck {
-  const base = emptyDeck(context.brandName, context.focusArea, context.title);
+export function normalizeDeck(
+  value: unknown,
+  context: { brandName: string; focusArea: string; title: string; kind?: ProposalKind },
+): ProposalDeck {
+  // The fallbacks a half-filled deck lands on have to match the kind, or a
+  // Christmas proposal missing one section would quietly grow a slide of
+  // standard agency copy.
+  const base = emptyDeck(context.brandName, context.focusArea, context.title, proposalKind(context.kind));
   const input = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, any> : {};
   const section = (key: string) => (input[key] && typeof input[key] === "object" && !Array.isArray(input[key]) ? input[key] as Record<string, unknown> : {});
 
@@ -515,7 +711,64 @@ export const PROPOSAL_ART = {
   puzzle: { src: "proposal-svg/Assets 02.svg", w: 1134, h: 1173 },
   flag: { src: "proposal-svg/Assets 03.svg", w: 1049, h: 1059 },
   keyhole: { src: "proposal-svg/Assets 04.svg", w: 602, h: 915 },
+
+  // The Christmas set. Same blue as the standard deck, so the two kinds sit
+  // beside each other without the seasonal one looking like a different
+  // company. Dimensions are each file's own viewBox: the art is letterboxed
+  // into its box and never stretched, so these have to be right.
+  xmasGiftCouple: { src: "proposal-xmas/gift-couple.svg", w: 860, h: 1171 },
+  xmasGrowthCurve: { src: "proposal-xmas/growth-curve.svg", w: 716, h: 587 },
+  xmasPackingGifts: { src: "proposal-xmas/packing-gifts.svg", w: 672, h: 687 },
+  xmasThankYouStar: { src: "proposal-xmas/thank-you-star.svg", w: 561, h: 561 },
+  xmasCarryingGift: { src: "proposal-xmas/carrying-gift.svg", w: 681, h: 619 },
+  xmasStarReach: { src: "proposal-xmas/star-reach.svg", w: 442, h: 697 },
+  xmasNewYearClock: { src: "proposal-xmas/new-year-clock.svg", w: 550, h: 673 },
+  xmasGiftHandover: { src: "proposal-xmas/gift-handover.svg", w: 938, h: 732 },
 } as const satisfies Record<string, ProposalArtSource>;
+
+/**
+ * Where artwork goes, rather than which file goes there.
+ *
+ * The slides ask for a slot and the kind decides the file, so a seasonal deck
+ * needs no changes in the renderer and the PDF cannot drift from the web. The
+ * cover slot is the one exception worth noting: the standard cover is a
+ * cropped world map that spans the full width, and the Christmas cover is a
+ * standalone figure, so the cover slide sizes its box per kind.
+ */
+export type ArtSlot = "cover" | "whoWeAre" | "bigPicture" | "opportunities" | "payoff";
+
+export const ART_SLOTS: Record<ProposalKind, Record<ArtSlot, ProposalArtKey>> = {
+  standard: {
+    cover: "worldMap",
+    whoWeAre: "flag",
+    bigPicture: "people",
+    opportunities: "puzzle",
+    payoff: "keyhole",
+  },
+  xmas: {
+    cover: "xmasGiftHandover",
+    whoWeAre: "xmasGiftCouple",
+    bigPicture: "xmasGrowthCurve",
+    opportunities: "xmasPackingGifts",
+    payoff: "xmasCarryingGift",
+  },
+};
+
+export function artFor(kind: ProposalKind, slot: ArtSlot): ProposalArtKey {
+  return ART_SLOTS[kind][slot];
+}
+
+/**
+ * The first and last columns of the process table.
+ *
+ * The five middle steps are how CDS Space works and never change. The outer
+ * two are the client's situation, and a Christmas order is not a transformation
+ * problem, so naming them "The Problem" there would be wrong.
+ */
+export const PROCESS_COLUMN_LABELS: Record<ProposalKind, { first: string; last: string }> = {
+  standard: { first: "The Problem", last: "The Payoff" },
+  xmas: { first: "What We Produce", last: "What You Gain" },
+};
 
 /**
  * Colours of the "Our Process" table, from the approved design

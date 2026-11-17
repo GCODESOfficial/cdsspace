@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { buildDealProposalPdf, dealProposalFileName, type DealProposalDocument } from "@/lib/deal-proposal-pdf";
-import { normalizeDeck } from "@/lib/proposal-deck";
+import { normalizeDeck, proposalKind } from "@/lib/proposal-deck";
 import { translateDeck, translateProposalHeading } from "@/lib/proposal-translate";
 import { normalizeLang } from "@/lib/translate-server";
 
@@ -23,7 +23,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
     const { data } = await storage.storage.from("deals-assets").download(proposal.cover_storage_path);
     if (data) cover = { bytes: new Uint8Array(await (data as Blob).arrayBuffer()), mime: proposal.cover_mime_type || "image/webp" };
   }
-  const deck = normalizeDeck((proposal as any).deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title });
+  const deck = normalizeDeck((proposal as any).deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title, kind: proposalKind((proposal as any).kind) });
   await glashQuery(
     `insert into public.deal_proposal_events (proposal_id,event_type,detail)
      select id,'downloaded','Client downloaded the PDF' from public.deal_proposals where public_token=$1`,

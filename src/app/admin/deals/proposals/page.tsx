@@ -5,16 +5,17 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import Link from "next/link";
 import {
   ArrowDown, ArrowUp, CalendarClock, Check, ChevronRight, ChevronsUpDown, Copy, Download, ExternalLink, Eye, FileImage, FileText, Instagram,
-  Facebook, Linkedin, ListChecks, Loader2, Mail, MessageCircle, Paperclip, PenLine, Plus, RotateCw, Search, Send, SquarePen, Trash2, Upload, Users, X, Youtube,
+  Facebook, Gift, Linkedin, ListChecks, Loader2, Mail, MessageCircle, Paperclip, PenLine, Plus, RotateCw, Search, Send, SquarePen, Trash2, Upload, Users, X, Youtube,
 } from "lucide-react";
-import ProposalDeckView, { ProposalEditProvider } from "@/components/proposal/ProposalDeck";
+import ProposalDeckView, { ProposalEditProvider, ProposalKindProvider } from "@/components/proposal/ProposalDeck";
 import { useSelectedLanguage } from "@/lib/use-selected-language";
 import { appConfirm } from "@/lib/app-notify";
 import { BusinessHoursBadge, outsideHours } from "@/components/deals/BusinessHoursBadge";
 import { ProposalVisitsPanel } from "@/components/deals/ProposalVisitsPanel";
 import { clockStatus, waitLabel, type CompanyClock } from "@/lib/business-hours";
 import {
-  insertDeckItem, normalizeDeck, PROPOSAL_STAGES, removeDeckItem, setDeckValue, type ProposalDeck, type ProposalStage,
+  insertDeckItem, normalizeDeck, proposalKind, PROPOSAL_STAGES, removeDeckItem, setDeckValue,
+  type ProposalDeck, type ProposalKind, type ProposalStage,
 } from "@/lib/proposal-deck";
 import { PageNotice } from "@/components/ui/PageNotice";
 import { whatsAppChannel, type OutreachChannel } from "@/lib/proposal-outreach";
@@ -31,6 +32,8 @@ type Proposal = {
   /** The subject last sent, or the one written when the proposal was raised. */
   email_subject?: string | null;
   deck: ProposalDeck; content: any; sources: Array<{ title?: string; url: string; kind?: string }>;
+  /** Standard deck or Christmas offer. Decides the artwork and the starting copy. */
+  kind?: ProposalKind | null;
   cover_preview_url?: string | null; deal_value: string | null; expected_close_on: string | null;
   client_note: string | null; view_count: number; send_count: number; last_viewed_at: string | null;
   last_sent_at: string | null; created_at: string; updated_at: string;
@@ -56,7 +59,7 @@ type ProposalFieldRewriteContextValue = {
 };
 const ProposalFieldRewriteContext = createContext<ProposalFieldRewriteContextValue>({ activePath: "", rewrite: () => {} });
 
-const EMPTY_FORM = { brand_name: "", target_url: "", social_url: "", recipient_email: "", focus_area: "", title: "", prospect_id: "" };
+const EMPTY_FORM = { brand_name: "", target_url: "", social_url: "", recipient_email: "", focus_area: "", title: "", prospect_id: "", kind: "standard" as ProposalKind };
 const PROSPECT_STATUS_LABEL: Record<string, string> = {
   to_research: "To research", ready: "Ready", contacted: "Contacted",
   follow_up: "Follow up", converted: "Converted",
@@ -276,10 +279,13 @@ export default function DealProposalsPage() {
    */
   const applyProspect = (id: string) => {
     const prospect = prospects.find((item) => item.id === id);
-    if (!prospect) { setForm({ ...EMPTY_FORM }); return; }
+    // Picking a prospect fills the company's details. It must not undo the
+    // kind the person already chose, which is asked before any of this.
+    if (!prospect) { setForm((current) => ({ ...EMPTY_FORM, kind: current.kind })); return; }
     const focus = [prospect.next_action, prospect.notes].map((value) => (value || "").trim()).filter(Boolean).join("\n\n")
       || (prospect.research_brief || "").trim().slice(0, 900);
-    setForm({
+    setForm((current) => ({
+      ...current,
       prospect_id: prospect.id,
       brand_name: prospect.company_name || prospect.display_name,
       target_url: prospect.website || "",
@@ -287,7 +293,7 @@ export default function DealProposalsPage() {
       recipient_email: prospect.email || "",
       title: "",
       focus_area: focus,
-    });
+    }));
   };
   useEffect(() => {
     load().catch((error) => setNotice({ tone: "error", text: error.message })).finally(() => setLoading(false));
@@ -335,7 +341,7 @@ export default function DealProposalsPage() {
       deal_value: selected.deal_value ? String(Number(selected.deal_value)) : "",
       expected_close_on: selected.expected_close_on ? String(selected.expected_close_on).slice(0, 10) : "",
       client_note: selected.client_note || "",
-      deck: normalizeDeck(selected.deck, { brandName: selected.brand_name, focusArea: selected.focus_area, title: selected.title }),
+      deck: normalizeDeck(selected.deck, { brandName: selected.brand_name, focusArea: selected.focus_area, title: selected.title, kind: proposalKind(selected.kind) }),
     };
     setEditor(next);
     lastSaved.current = JSON.stringify(next);
@@ -884,6 +890,42 @@ export default function DealProposalsPage() {
             <div><h2 className="font-bold text-[#07133B]">Create a proposal</h2><p className="text-xs text-slate-400">Public website or social link is required.</p></div>
           </div>
 
+          {/* Asked first, because it changes what the rest of the form produces.
+              A standard proposal is written from the research. A Christmas
+              offer starts from the approved seasonal copy and its discount
+              tiers, which are a commercial commitment and are not generated. */}
+          <div className="mb-5">
+            <span className="mb-1.5 block text-xs font-semibold text-slate-600">What kind of proposal is this?</span>
+            <div className="grid gap-2 sm:grid-cols-2 sm:max-w-[560px]">
+              {([
+                ["standard", "Standard proposal", "Written from the research for this company.", FileText],
+                ["xmas", "Christmas offer", "Corporate gifting and branded merchandise, up to 30% off bulk orders.", Gift],
+              ] as const).map(([value, label, hint, Icon]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setForm((current) => ({ ...current, kind: value }))}
+                  aria-pressed={form.kind === value}
+                  className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition ${
+                    form.kind === value
+                      ? "border-[#0A4FE8] bg-blue-50/60 shadow-sm"
+                      : "border-slate-200 bg-white hover:border-slate-300"
+                  }`}
+                >
+                  <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg ${
+                    form.kind === value ? "bg-[#0A4FE8] text-white" : "bg-slate-100 text-slate-500"
+                  }`}>
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span>
+                    <span className="block text-sm font-semibold text-[#07133B]">{label}</span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">{hint}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Two ways in. Both end at the same fields, because the proposal is
               generated from the fields either way and nobody should have to
               trust a reading they have not seen. */}
@@ -1265,12 +1307,16 @@ export default function DealProposalsPage() {
                 <div className="rounded-2xl bg-[#EEF3FC] p-3 sm:p-5">
                   {lang === "en" ? (
                     <ProposalEditProvider onChange={editSlide} onInsert={insertSlideItem} onRemove={removeSlideItem}>
-                      <ProposalDeckView deck={editor.deck} brandName={selected.brand_name} createdAt={selected.created_at} coverUrl={selected.cover_preview_url || null} />
+                      <ProposalKindProvider kind={proposalKind(selected.kind)}>
+                        <ProposalDeckView deck={editor.deck} brandName={selected.brand_name} createdAt={selected.created_at} coverUrl={selected.cover_preview_url || null} />
+                      </ProposalKindProvider>
                     </ProposalEditProvider>
                   ) : translating && !translatedDeck ? (
                     <div className="grid min-h-48 place-items-center text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin text-[#0A4FE8]" /></div>
                   ) : (
-                    <ProposalDeckView deck={translatedDeck || editor.deck} brandName={selected.brand_name} createdAt={selected.created_at} coverUrl={selected.cover_preview_url || null} />
+                    <ProposalKindProvider kind={proposalKind(selected.kind)}>
+                      <ProposalDeckView deck={translatedDeck || editor.deck} brandName={selected.brand_name} createdAt={selected.created_at} coverUrl={selected.cover_preview_url || null} />
+                    </ProposalKindProvider>
                   )}
                 </div>
               </div>

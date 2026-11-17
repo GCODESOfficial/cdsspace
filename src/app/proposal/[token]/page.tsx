@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CalendarCheck } from "lucide-react";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { normalizeDeck } from "@/lib/proposal-deck";
+import { normalizeDeck, proposalKind } from "@/lib/proposal-deck";
 import { LocalisedProposalDeck, LocalisedProposalDownload } from "@/components/proposal/LocalisedProposal";
 import { cookies, headers } from "next/headers";
 import { after } from "next/server";
@@ -30,8 +30,8 @@ export async function generateMetadata({ params }: { params: Promise<{ token: st
   const { token } = await params;
   const url = `https://cdsspace.pro/proposal/${token}`;
   const proposal = /^[0-9a-f-]{36}$/i.test(token)
-    ? await glashMaybeOne<{ brand_name: string; title: string; focus_area: string; deck: unknown }>(
-        `select brand_name,title,focus_area,deck from public.deal_proposals
+    ? await glashMaybeOne<{ brand_name: string; title: string; focus_area: string; deck: unknown; kind: string }>(
+        `select brand_name,title,focus_area,deck,kind from public.deal_proposals
           where public_token=$1 and status in ('ready','sent','viewed','accepted')`,
         [token],
       ).catch(() => null)
@@ -45,6 +45,7 @@ export async function generateMetadata({ params }: { params: Promise<{ token: st
     brandName: proposal.brand_name,
     focusArea: proposal.focus_area,
     title: proposal.title,
+    kind: proposalKind(proposal.kind),
   });
   const title = `${deck.cover.title || proposal.brand_name} - proposal from CDS Space`;
   const description = deck.cover.subtitle || `A proposal prepared for ${proposal.brand_name} by CDS Space.`;
@@ -67,6 +68,7 @@ type ProposalRow = {
   focus_area: string;
   cover_storage_path: string | null;
   deck: unknown;
+  kind: string;
   created_at: string;
 };
 
@@ -74,7 +76,7 @@ export default async function PublicDealProposalPage({ params }: { params: Promi
   const { token } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(token)) notFound();
   const proposal = await glashMaybeOne<ProposalRow>(
-    `select id,public_token,brand_name,title,focus_area,cover_storage_path,deck,created_at
+    `select id,public_token,brand_name,title,focus_area,cover_storage_path,deck,kind,created_at
        from public.deal_proposals
       where public_token=$1 and status in ('ready','sent','viewed','accepted')`,
     [token],
@@ -120,10 +122,12 @@ export default async function PublicDealProposalPage({ params }: { params: Promi
     coverUrl = data?.signedUrl || "";
   }
 
+  const kind = proposalKind(proposal.kind);
   const deck = normalizeDeck(proposal.deck, {
     brandName: proposal.brand_name,
     focusArea: proposal.focus_area,
     title: proposal.title,
+    kind,
   });
 
   return (
@@ -163,7 +167,7 @@ export default async function PublicDealProposalPage({ params }: { params: Promi
 
       <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-10">
         {visit.visitId && visit.kind !== "preview" && <ProposalViewBeacon token={proposal.public_token} visitId={visit.visitId} />}
-        <LocalisedProposalDeck deck={deck} token={proposal.public_token} brandName={proposal.brand_name} createdAt={proposal.created_at} coverUrl={coverUrl || null} />
+        <LocalisedProposalDeck deck={deck} token={proposal.public_token} brandName={proposal.brand_name} createdAt={proposal.created_at} coverUrl={coverUrl || null} kind={kind} />
         <footer className="py-10 text-center text-sm text-slate-500">
           Prepared by CDS Space Branding Agency · cdsspace.pro
         </footer>
