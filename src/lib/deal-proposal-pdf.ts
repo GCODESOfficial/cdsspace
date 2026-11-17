@@ -399,20 +399,31 @@ export async function buildDealProposalPdf(
   // Both buttons are live links in the PDF, not pictures of buttons: a reader
   // with the file open should be able to book or reply from it, and the one
   // who wants to ask something first is the one a single "book a time" loses.
-  doc.setFillColor(255, 255, 255);
-  doc.roundedRect(MARGIN, y, 190, 40, 20, 20, "F");
-  setText(BLUE, 12, true);
-  doc.textWithLink(deck.cta.primary_label, MARGIN + 95, y + 25, { align: "center", url: deck.cta.primary_url });
-
+  const BUTTON_W = 190;
+  const BUTTON_H = 40;
   const replyX = MARGIN + 206;
+  const replyUrl = `mailto:${deck.cta.email}?subject=${encodeURIComponent(`Re: ${deck.cover.title}`)}`;
+
+  doc.setFillColor(255, 255, 255);
+  doc.roundedRect(MARGIN, y, BUTTON_W, BUTTON_H, 20, 20, "F");
+  setText(BLUE, 12, true);
+  doc.text(deck.cta.primary_label, MARGIN + BUTTON_W / 2, y + 25, { align: "center" });
+
   doc.setDrawColor(255, 255, 255);
   doc.setLineWidth(1.2);
-  doc.roundedRect(replyX, y, 190, 40, 20, 20, "S");
+  doc.roundedRect(replyX, y, BUTTON_W, BUTTON_H, 20, 20, "S");
   setText([255, 255, 255], 12, true);
-  doc.textWithLink(deck.cta.secondary_label, replyX + 95, y + 25, {
-    align: "center",
-    url: `mailto:${deck.cta.email}?subject=${encodeURIComponent(`Re: ${deck.cover.title}`)}`,
-  });
+  doc.text(deck.cta.secondary_label, replyX + BUTTON_W / 2, y + 25, { align: "center" });
+
+  // The whole pill is the link, not just the words inside it.
+  //
+  // textWithLink measures the text and makes only that a hotspot, so a button
+  // 190 points wide was clickable across the 100 points its label happened to
+  // occupy. Everything a reader would read as the button - the padding, the
+  // rounded ends - did nothing, and a reader who pressed there and got no
+  // response concluded the button was decorative and stopped trying.
+  doc.link(MARGIN, y, BUTTON_W, BUTTON_H, { url: deck.cta.primary_url });
+  doc.link(replyX, y, BUTTON_W, BUTTON_H, { url: replyUrl });
 
   setText([219, 232, 255], 11);
   doc.textWithLink(deck.cta.primary_url, MARGIN, y + 70, { url: deck.cta.primary_url });
