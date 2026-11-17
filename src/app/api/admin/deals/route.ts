@@ -395,8 +395,23 @@ export async function GET(req: NextRequest) {
       // Each entry carries the directory record its research came from, if any,
       // with the headline figures its row shows before the details are opened.
       const prospects = await glashQuery<any>(`
-        select p.*, r.id research_company_id, to_jsonb(r) research_summary
+        select p.*, r.id research_company_id, to_jsonb(r) research_summary,
+               coalesce(pr.sent_count, 0) proposals_sent,
+               coalesce(pr.draft_count, 0) proposals_drafted,
+               pr.last_sent_at proposal_last_sent_at,
+               pr.last_stage proposal_stage
           from public.deal_prospects p
+          -- What has already gone out to this prospect. A prospect can carry
+          -- more than one proposal, so these are counts rather than a flag:
+          -- a second one being drafted does not undo the first being sent.
+          left join lateral (
+            select count(*) filter (where d.sent_at is not null)::int sent_count,
+                   count(*) filter (where d.sent_at is null and d.status <> 'archived')::int draft_count,
+                   max(d.last_sent_at) last_sent_at,
+                   (array_agg(d.stage order by d.sent_at desc nulls last))[1] last_stage
+              from public.deal_proposals d
+             where d.prospect_id = p.id
+          ) pr on true
           left join lateral (
             select c.id, c.deal_score, c.priority, c.activity_status, c.website_status, c.website_score, c.issues,
                    c.is_public, c.stock_exchanges, c.ticker, c.industry, c.city, coalesce(c.hq_country, c.country) country,

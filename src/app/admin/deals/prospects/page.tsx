@@ -25,7 +25,10 @@ type ImportReading = {
 };
 
 type ResearchSummary = { id: string; deal_score: number; priority: string; activity_status: string; website_status: string; website_score: number | null; issues: string[] | null; is_public: boolean | null; stock_exchanges: string[] | null; ticker: string | null; industry: string | null; city: string | null; country: string | null; founded_year: number | null; employee_count: number | null; domain: string | null; enriched_at: string | null };
-type Prospect = { id: string; research_summary?: ResearchSummary | null; research_brief: string | null; category: string; display_name: string; company_name: string | null; website: string | null; social_url: string | null; email: string | null; phone: string | null; location: string | null; notes: string | null; next_action: string | null; follow_up_at: string | null; status: string; updated_at: string; research_company_id?: string | null; research_overrides?: ResearchOverrides };
+type Prospect = { id: string; research_summary?: ResearchSummary | null; research_brief: string | null; category: string; display_name: string; company_name: string | null; website: string | null; social_url: string | null; email: string | null; phone: string | null; location: string | null; notes: string | null; next_action: string | null; follow_up_at: string | null; status: string; updated_at: string; research_company_id?: string | null; research_overrides?: ResearchOverrides;
+  /** What has already gone out to this prospect, counted rather than flagged:
+   *  a second proposal being drafted does not undo the first being sent. */
+  proposals_sent?: number; proposals_drafted?: number; proposal_last_sent_at?: string | null; proposal_stage?: string | null };
 type ProspectForm = Omit<Prospect, "id" | "updated_at" | "research_company_id" | "research_overrides" | "research_summary"> & { id?: string };
 /** What a recheck changed, shown above the research it refreshed. */
 type RecheckResult = { at: number; scoreBefore: number | null; scoreAfter: number | null; added: string[]; removed: string[]; editedKept: string[]; failed?: string };
@@ -33,7 +36,7 @@ const EMPTY: ProspectForm = { research_brief: "", category: "potential_client", 
 const CATEGORIES = [{ value: "potential_client", label: "Potential clients" }, { value: "investor", label: "Investors" }, { value: "influencer", label: "Influencers" }, { value: "industry_leader", label: "Industry leaders" }];
 const STATUSES = [{ value: "to_research", label: "To research" }, { value: "ready", label: "Ready" }, { value: "contacted", label: "Contacted" }, { value: "follow_up", label: "Follow up" }, { value: "converted", label: "Converted" }, { value: "not_relevant", label: "Not relevant" }];
 
-function formFrom(prospect: Prospect): ProspectForm { const { research_company_id: _link, research_overrides: _edits, research_summary: _summary, ...rest } = prospect; void _link; void _edits; void _summary; return { ...rest, research_brief: prospect.research_brief || "", company_name: prospect.company_name || "", website: prospect.website || "", social_url: prospect.social_url || "", email: prospect.email || "", phone: prospect.phone || "", location: prospect.location || "", notes: prospect.notes || "", next_action: prospect.next_action || "", follow_up_at: prospect.follow_up_at ? new Date(prospect.follow_up_at).toISOString().slice(0, 16) : "" }; }
+function formFrom(prospect: Prospect): ProspectForm { const { research_company_id: _link, research_overrides: _edits, research_summary: _summary, proposals_sent: _sent, proposals_drafted: _drafted, proposal_last_sent_at: _lastSent, proposal_stage: _stage, ...rest } = prospect; void _sent; void _drafted; void _lastSent; void _stage; void _link; void _edits; void _summary; return { ...rest, research_brief: prospect.research_brief || "", company_name: prospect.company_name || "", website: prospect.website || "", social_url: prospect.social_url || "", email: prospect.email || "", phone: prospect.phone || "", location: prospect.location || "", notes: prospect.notes || "", next_action: prospect.next_action || "", follow_up_at: prospect.follow_up_at ? new Date(prospect.follow_up_at).toISOString().slice(0, 16) : "" }; }
 
 export default function DealProspectsPage() {
   const [prospects, setProspects] = useState<Prospect[]>([]);
@@ -60,7 +63,28 @@ export default function DealProspectsPage() {
   const [importText, setImportText] = useState("");
   const [reading, setReading] = useState<ImportReading | null>(null);
   const proposalSource = useMemo(() => proposalFor ? { from_prospect_id: proposalFor.id } : null, [proposalFor]);
-  const visible = useMemo(() => filter === "all" ? prospects : prospects.filter((item) => item.category === filter), [prospects, filter]);
+    /**
+   * A prospect a proposal has already gone out to.
+   *
+   * Sent is the line, not drafted: a proposal still being written is work in
+   * front of you, and hiding it would lose it. Once it has actually left, the
+   * prospect is waiting on a reply rather than on the next action in this
+   * list, which is why the working views set it aside.
+   */
+  const proposalSent = (item: Prospect) => Number(item.proposals_sent || 0) > 0;
+
+  const sentCount = useMemo(() => prospects.filter(proposalSent).length, [prospects]);
+  /**
+   * The working views leave out anyone a proposal has already gone to, so the
+   * checklist stays a list of people still to act on rather than a record of
+   * everyone ever touched. They are not lost: the count says how many are set
+   * aside, and the Proposal sent tab holds them.
+   */
+  const visible = useMemo(() => {
+    if (filter === "proposal_sent") return prospects.filter(proposalSent);
+    const working = prospects.filter((item) => !proposalSent(item));
+    return filter === "all" ? working : working.filter((item) => item.category === filter);
+  }, [prospects, filter]);
 
   const load = async () => {
     const response = await fetch("/api/admin/deals?resource=prospects", { cache: "no-store" }); const json = await response.json().catch(() => ({}));
@@ -477,7 +501,25 @@ export default function DealProspectsPage() {
       </section>
     )}
 
-    <div className="mb-5 flex gap-2 overflow-x-auto pb-1"><button onClick={() => setFilter("all")} className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold ${filter === "all" ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-500"}`}>All ({prospects.length})</button>{CATEGORIES.map((category) => <button key={category.value} onClick={() => setFilter(category.value)} className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold ${filter === category.value ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-500"}`}>{category.label} ({prospects.filter((item) => item.category === category.value).length})</button>)}</div>
+    <div className="mb-2 flex gap-2 overflow-x-auto pb-1">
+      <button onClick={() => setFilter("all")} className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold ${filter === "all" ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-500"}`}>All ({prospects.filter((item) => !proposalSent(item)).length})</button>
+      {CATEGORIES.map((category) => <button key={category.value} onClick={() => setFilter(category.value)} className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold ${filter === category.value ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-500"}`}>{category.label} ({prospects.filter((item) => item.category === category.value && !proposalSent(item)).length})</button>)}
+      <button onClick={() => setFilter("proposal_sent")} className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold ${filter === "proposal_sent" ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-500"}`}>
+        <Send className="h-3.5 w-3.5" /> Proposal sent ({sentCount})
+      </button>
+    </div>
+    {/* Say where they went. A count that silently drops rows reads as a bug,
+        and somebody looking for a company they remember adding needs to know
+        it is one tab away rather than deleted. */}
+    {filter !== "proposal_sent" && sentCount > 0 && (
+      <p className="mb-5 text-[12.5px] text-slate-500">
+        {sentCount} {sentCount === 1 ? "prospect is" : "prospects are"} set aside because a proposal has already gone out.{" "}
+        <button type="button" onClick={() => setFilter("proposal_sent")} className="font-semibold text-[#0A4FE8] underline">See them</button>
+      </p>
+    )}
+    {filter === "proposal_sent" && (
+      <p className="mb-5 text-[12.5px] text-slate-500">These are waiting on a reply, not on a next action. They are left out of the other views.</p>
+    )}
     {loading ? <div className="grid place-items-center py-24"><Loader2 className="h-6 w-6 animate-spin text-[#0A4FE8]" /></div> : visible.length === 0 ? <div className="grid min-h-72 place-items-center rounded-[24px] border border-dashed border-slate-200 bg-white text-center"><div><UsersRound className="mx-auto h-7 w-7 text-slate-300" /><p className="mt-3 text-sm text-slate-400">No prospects in this category.</p></div></div> : <ul className="space-y-3">{visible.map((prospect) => {
       const summary = prospect.research_summary || null;
       const company = prospect.research_company_id ? research[prospect.research_company_id] : undefined;
@@ -491,6 +533,25 @@ export default function DealProspectsPage() {
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-bold text-[#07133B]">{prospect.display_name}</h2>
               <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-[#0A4FE8]">{STATUSES.find((item) => item.value === prospect.status)?.label}</span>
+              {/* Where this prospect stands on a proposal, said on the row
+                  rather than only by which tab they appear under: somebody
+                  reading one card should not have to work out why it is here.
+                  A draft is shown too, because that is work half done and the
+                  easiest thing to start twice. */}
+              {proposalSent(prospect) ? (
+                <span
+                  title={prospect.proposal_last_sent_at ? `Sent ${new Date(prospect.proposal_last_sent_at).toLocaleString()}` : "A proposal has been sent"}
+                  className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"
+                >
+                  <Send className="h-3 w-3" />
+                  Proposal sent{Number(prospect.proposals_sent || 0) > 1 ? ` (${prospect.proposals_sent})` : ""}
+                  {prospect.proposal_last_sent_at ? ` · ${new Date(prospect.proposal_last_sent_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}
+                </span>
+              ) : Number(prospect.proposals_drafted || 0) > 0 ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">
+                  <FileText className="h-3 w-3" /> Proposal drafted
+                </span>
+              ) : null}
               {summary && <>
                 <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${PRIORITY_TONE[summary.priority] || PRIORITY_TONE.low}`} title="Deal score out of 100">{summary.deal_score} score</span>
                 <span className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${ACTIVITY_TONE[summary.activity_status] || ACTIVITY_TONE.unknown}`}>{summary.activity_status}</span>
