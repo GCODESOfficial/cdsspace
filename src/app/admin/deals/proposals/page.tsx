@@ -121,6 +121,12 @@ export default function DealProposalsPage() {
   const [companyProfile, setCompanyProfile] = useState<{ file_name: string; size_bytes: number; uploaded_at: string; uploaded_by: string | null } | null>(null);
   const [profileBusy, setProfileBusy] = useState<"" | "upload" | "remove">("");
   const [attachProfile, setAttachProfile] = useState(false);
+  /**
+   * The proposal itself as a file. On by default: the recipient should get to
+   * choose how to read it, and an attachment is what survives a reader who
+   * will not click a link in a message from somebody they do not know.
+   */
+  const [attachProposal, setAttachProposal] = useState(true);
   // The send window: To (every address on file, editable), CC and BCC.
   const [sendOpen, setSendOpen] = useState(false);
   // Email is one way in. The other is their WhatsApp or a social inbox, which
@@ -659,6 +665,7 @@ export default function DealProposalsPage() {
     message: sendMessage, subject: sendSubject,
     recipient_name: sendRecipientName, cover_storage_path: emailCover?.path || "",
     attach_profile: Boolean(attachProfile && companyProfile),
+    attach_proposal: attachProposal,
   });
 
   /** The send waiting on the proposal that is open, if there is one. */
@@ -728,12 +735,14 @@ export default function DealProposalsPage() {
         message: sendMessage, subject: sendSubject,
         recipient_name: sendRecipientName, cover_storage_path: emailCover?.path || "",
         attach_profile: Boolean(attachProfile && companyProfile),
+        attach_proposal: attachProposal,
       }, "send");
       setEditor({ ...editor, recipient_email: sendTo[0] });
       setSendOpen(false);
       await load();
       const extra = [sendCc.length ? `CC ${sendCc.length}` : "", sendBcc.length ? `BCC ${sendBcc.length}` : ""].filter(Boolean).join(", ");
-      const sentText = `Proposal sent to ${sendTo.join(", ")}${extra ? ` (${extra})` : ""}${attachProfile && companyProfile ? ", with the proposal PDF and the company profile attached" : ""}.`;
+      const attachedNames = [attachProposal ? "the proposal PDF" : "", attachProfile && companyProfile ? "the company profile" : ""].filter(Boolean);
+      const sentText = `Proposal sent to ${sendTo.join(", ")}${extra ? ` (${extra})` : ""}${attachedNames.length ? `, with ${attachedNames.join(" and ")} attached` : ""}.`;
       // Accepted by the mail server is not the same as landing in an inbox.
       setNotice(sendResult?.deliverability
         ? { tone: "error", text: `${sentText} Delivery warning: ${sendResult.deliverability}` }
@@ -1396,7 +1405,27 @@ export default function DealProposalsPage() {
                 {sendTab === "email" ? (
                 <div className="p-5">
                 <p className="mt-1 text-xs text-slate-500">Sent in the CEO&apos;s name with the branded link and the PDF download. Sending moves the proposal to Sent.</p>
-                <label className={`mt-3 flex items-start gap-2.5 rounded-xl border bg-white px-3 py-2.5 ${companyProfile ? "cursor-pointer border-slate-200" : "border-dashed border-slate-200 opacity-80"}`}>
+                {/* Two separate choices, side by side, because they answer
+                    different questions: whether the proposal travels as a file
+                    as well as a link, and whether the company profile rides
+                    along with it. */}
+                <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+                  <input
+                    type="checkbox"
+                    checked={attachProposal}
+                    onChange={(event) => setAttachProposal(event.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-[#0A4FE8]"
+                  />
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 text-sm font-semibold text-[#07133B]"><FileText className="h-3.5 w-3.5 text-[#0A4FE8]" /> Attach the proposal as a PDF</span>
+                    <span className="block text-xs text-slate-500">
+                      {attachProposal
+                        ? "They get the file and the link, and can read it whichever way suits them."
+                        : "The email carries the link only. Untick this and a reader who will not open a link has nothing to read."}
+                    </span>
+                  </span>
+                </label>
+                <label className={`mt-2 flex items-start gap-2.5 rounded-xl border bg-white px-3 py-2.5 ${companyProfile ? "cursor-pointer border-slate-200" : "border-dashed border-slate-200 opacity-80"}`}>
                   <input
                     type="checkbox"
                     checked={attachProfile && Boolean(companyProfile)}
@@ -1408,7 +1437,9 @@ export default function DealProposalsPage() {
                     <span className="flex items-center gap-1.5 text-sm font-semibold text-[#07133B]"><Paperclip className="h-3.5 w-3.5 text-[#0A4FE8]" /> Attach our company profile</span>
                     <span className="block text-xs text-slate-500">
                       {companyProfile
-                        ? `The email carries two PDFs: this proposal and ${companyProfile.file_name}.`
+                        ? attachProfile
+                          ? `${companyProfile.file_name} goes with it${attachProposal ? ", so the email carries two PDFs" : ""}.`
+                          : `Send ${companyProfile.file_name} alongside the proposal.`
                         : "Upload the company profile at the top of this page to attach it."}
                     </span>
                   </span>
@@ -1643,7 +1674,7 @@ export default function DealProposalsPage() {
             </div>
             ) : (
             <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50/70 px-5 py-4">
-              <p className="text-xs text-slate-500">{sendTo.length} {sendTo.length === 1 ? "recipient" : "recipients"}{sendCc.length ? ` · ${sendCc.length} CC` : ""}{sendBcc.length ? ` · ${sendBcc.length} BCC` : ""}{attachProfile && companyProfile ? " · 2 PDFs attached" : ""}</p>
+              <p className="text-xs text-slate-500">{sendTo.length} {sendTo.length === 1 ? "recipient" : "recipients"}{sendCc.length ? ` · ${sendCc.length} CC` : ""}{sendBcc.length ? ` · ${sendBcc.length} BCC` : ""}{(() => { const n = (attachProposal ? 1 : 0) + (attachProfile && companyProfile ? 1 : 0); return n ? ` · ${n} ${n === 1 ? "PDF" : "PDFs"} attached` : " · no attachment"; })()}</p>
               <div className="flex flex-wrap items-center gap-2">
                 {/* Offered only when there is a moment to wait for: the clock
                     already knows when they open, so the sender picks that hour

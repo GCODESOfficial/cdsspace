@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "prebuild": "npm run check:worktree && npm run check:env-duplicates && npm run check:content-style && npm run check:browser-modals && npm run check:upload-security && npm run check:storage-paths && npm run check:stored-file-auth && npm run check:email-logo && npm run check:client-navigation && npm run check:auth-browser && npm run check:static-assets && npm run check:dashboard-auth && npm run check:subscription && npm run check:prospect-issue-rule",
+    "prebuild": "npm run check:worktree && npm run check:env-duplicates && npm run check:content-style && npm run check:browser-modals && npm run check:upload-security && npm run check:storage-paths && npm run check:stored-file-auth && npm run check:proposal-attachments && npm run check:email-logo && npm run check:client-navigation && npm run check:auth-browser && npm run check:static-assets && npm run check:dashboard-auth && npm run check:subscription && npm run check:prospect-issue-rule",
     "build": "next build",
     "build:next": "npm run check:content-style && next build",
     "check:content-style": "node scripts/check-content-style.mjs",
@@ -31,7 +31,8 @@
     "check:stored-file-auth": "node --test tests/stored-file-authorisation.test.mjs",
     "check:worktree": "node scripts/check-worktree-intact.mjs",
     "restore:missing": "node scripts/restore-missing.mjs",
-    "check:env-duplicates": "node scripts/check-env-duplicates.mjs"
+    "check:env-duplicates": "node scripts/check-env-duplicates.mjs",
+    "check:proposal-attachments": "node --test tests/proposal-attachments.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",

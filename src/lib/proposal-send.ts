@@ -36,6 +36,7 @@ export type ProposalSendInput = {
   recipient_name?: unknown;
   cover_storage_path?: unknown;
   attach_profile?: unknown;
+  attach_proposal?: unknown;
 };
 
 export type ProposalSendResult =
@@ -96,6 +97,22 @@ export function validateRecipients(input: ProposalSendInput, fallback?: unknown)
   return { error: "", toList, ccList, bccList };
 }
 
+/**
+ * Which files go with a send.
+ *
+ * Pulled out as a plain function because the interesting case is one that is
+ * hard to reach by hand: a proposal sent before this choice existed, resent
+ * afterwards. Its recorded send has no attach_proposal at all, and reading
+ * that absence as "no" would quietly drop an attachment the recipient got the
+ * first time. The absence means "whatever the profile flag used to imply",
+ * which is what the old code did.
+ */
+export function resolveAttachments(body: ProposalSendInput) {
+  const attachProfile = body.attach_profile === true;
+  const unset = body.attach_proposal === undefined || body.attach_proposal === null;
+  return { attachProfile, attachProposal: unset ? attachProfile : body.attach_proposal === true };
+}
+
 export async function sendProposalNow(options: {
   proposalId: string;
   actor: string;
@@ -123,6 +140,7 @@ export async function sendProposalNow(options: {
       recipient_name: typeof last.recipient_name === "string" ? last.recipient_name : "",
       cover_storage_path: typeof last.cover_storage_path === "string" ? last.cover_storage_path : "",
       attach_profile: last.attach_profile === true,
+      attach_proposal: last.attach_proposal,
     });
   }
 
@@ -153,21 +171,27 @@ export async function sendProposalNow(options: {
   }
   const cover = coverPath ? await loadEmailCover(coverPath) : null;
 
-  // Ticking "Attach our company profile" sends two documents: the proposal PDF
-  // and the profile uploaded on the Proposals page.
-  const attachProfile = body.attach_profile === true;
+  // What rides along with the link. The two are chosen separately: a reader
+  // who will not open a link in a cold email still opens an attachment, and a
+  // reader on a phone would rather have the page than a download. Letting the
+  // sender pick both is the point, so the recipient chooses how to read it.
+  //
+  // The proposal PDF used to be attached only as a side effect of ticking the
+  // company profile, which meant there was no way to send the proposal itself
+  // as a file without also sending a profile the sender may not have wanted.
+  const { attachProfile, attachProposal } = resolveAttachments(body);
   const documents: Array<{ filename: string; content: Buffer; contentType: string }> = [];
-  if (attachProfile) {
-    const profile = await currentCompanyProfile();
-    if (!profile) {
-      return { ok: false, status: 400, error: "Upload the company profile on the Proposals page first, or untick it." };
-    }
-    try {
-      documents.push(await proposalPdf(proposal));
+  const profile = attachProfile ? await currentCompanyProfile() : null;
+  if (attachProfile && !profile) {
+    return { ok: false, status: 400, error: "Upload the company profile on the Proposals page first, or untick it." };
+  }
+  try {
+    if (attachProposal) documents.push(await proposalPdf(proposal));
+    if (profile) {
       documents.push({ filename: profile.file_name, content: await companyProfileBytes(profile), contentType: "application/pdf" });
-    } catch (error) {
-      return { ok: false, status: 500, error: error instanceof Error ? error.message : "The attachments could not be prepared." };
     }
+  } catch (error) {
+    return { ok: false, status: 500, error: error instanceof Error ? error.message : "The attachments could not be prepared." };
   }
 
   const html = brandedEmailHtml(`
@@ -176,9 +200,13 @@ export async function sendProposalNow(options: {
     ${intro.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean).map((paragraph) => `<p style="margin:0 0 16px;">${escapeHtml(paragraph)}</p>`).join("")}
     <p style="margin:0 0 6px;">The proposal, <strong>${escapeHtml(deck.cover.title)}</strong>, is ready for you here:</p>
     <table role="presentation" cellpadding="0" cellspacing="0" style="margin:16px 0 22px;"><tr><td style="border-radius:10px;background:#0A4FE8;"><a href="${escapeHtml(link)}" style="display:inline-block;padding:13px 22px;color:#ffffff;text-decoration:none;font-weight:700;">View the proposal</a></td></tr></table>
-    <p style="margin:0 0 16px;">It sets out what we understood about ${escapeHtml(friendlyCompanyName(proposal.brand_name))}, where we see the opportunity, and how we would approach the work. ${documents.length
+    <p style="margin:0 0 16px;">It sets out what we understood about ${escapeHtml(friendlyCompanyName(proposal.brand_name))}, where we see the opportunity, and how we would approach the work. ${attachProposal && profile
       ? "I have also attached the proposal as a PDF, together with our company profile, so you have both to hand."
-      : "You can also download it as a PDF from the same page."}</p>
+      : attachProposal
+        ? "I have also attached the proposal as a PDF, so you can read it however suits you."
+        : profile
+          ? "I have also attached our company profile. The proposal itself can be downloaded as a PDF from the same page."
+          : "You can also download it as a PDF from the same page."}</p>
     <p style="margin:0 0 16px;">If it resonates, the simplest next step is a short conversation to shape the scope together. You can choose a time at <a href="${escapeHtml(deck.cta.primary_url)}" style="color:#0A4FE8;">${escapeHtml(deck.cta.primary_url)}</a>, or simply reply to this email.</p>
     <p style="margin:0 0 4px;">Best regards,</p>
     <p style="margin:0;"><strong>${escapeHtml(CDS_SENDER.name)}</strong><br/>${escapeHtml(CDS_SENDER.title)}</p>
@@ -211,7 +239,7 @@ export async function sendProposalNow(options: {
       where id=$1`,
     [id, recipient, options.actor, subject, JSON.stringify({
       to: toList, cc: ccList, bcc: bccList, message: intro, subject,
-      recipient_name: recipientName, cover_storage_path: coverPath, attach_profile: attachProfile,
+      recipient_name: recipientName, cover_storage_path: coverPath, attach_profile: attachProfile, attach_proposal: attachProposal,
     })],
   );
   await recordProposalEvent({
