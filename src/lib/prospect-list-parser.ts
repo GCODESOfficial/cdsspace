@@ -65,6 +65,24 @@ const SOCIAL = /(instagram\.com|facebook\.com|linkedin\.com|twitter\.com|x\.com|
 // Nigerian mobile and landline shapes, with or without spaces.
 const PHONE = /(?:\+?234|0)\d[\d\s-]{7,16}\d/;
 
+const WHOLE_EMAIL = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i;
+
+/**
+ * An address an exporter broke in half.
+ *
+ * A narrow column wraps a long address mid-word, and the two halves come back
+ * with a space between them. No email contains a space, so a space inside one
+ * is damage from the export rather than data: closing it up is a repair, not a
+ * guess. If closing it up does not produce a single valid address, the cell
+ * held more than one and the first is used instead.
+ */
+function repairEmail(value: string): string {
+  if (!value || !value.includes(" ")) return value;
+  const joined = value.replace(/\s+/g, "");
+  if (WHOLE_EMAIL.test(joined)) return joined;
+  return firstMatch(value, EMAIL);
+}
+
 function firstMatch(value: string, pattern: RegExp) {
   const found = value.match(pattern);
   return found ? found[0].trim() : "";
@@ -166,6 +184,7 @@ function readTableLine(cells: string[], map: Array<keyof ParsedProspect | "skip"
 
   // A cell can hold several things at once: a column of "0803 ... info@x.com".
   if (!row.email) row.email = firstMatch(cells.join(" "), EMAIL);
+  row.email = repairEmail(row.email);
   if (!row.phone) row.phone = firstMatch(cells.join(" "), PHONE);
   if (row.website && SOCIAL.test(row.website) && !row.social_url) {
     row.social_url = row.website;

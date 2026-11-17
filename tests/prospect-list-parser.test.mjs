@@ -150,3 +150,22 @@ test("two brands that share a switchboard stay two prospects", () => {
 function blank() {
   return { display_name: "", company_name: "", website: "", social_url: "", email: "", phone: "", location: "", notes: "", next_action: "" };
 }
+
+test("an address broken across a line is closed up, not stored with a gap", () => {
+  // A narrow column wraps a long address mid-word on export. No email holds a
+  // space, so the gap is damage from the file rather than data.
+  const rows = parseProspectRows([
+    "Brand Name\tPrimary Email",
+    "Golden Tulip\treservations@goldentulipportharcourt.co m",
+  ].join("\n")).rows;
+  assert.equal(rows[0].email, "reservations@goldentulipportharcourt.com");
+});
+
+test("two addresses in one cell are not welded into one", () => {
+  // Closing the gap here would invent an address nobody can receive mail at.
+  const rows = parseProspectRows([
+    "Brand Name\tPrimary Email",
+    "Oak Haven\tfrontdesk@oakhaven.com sales@oakhaven.com",
+  ].join("\n")).rows;
+  assert.equal(rows[0].email, "frontdesk@oakhaven.com");
+});
