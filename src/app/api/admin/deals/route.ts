@@ -9,6 +9,7 @@ import { checkIntelligenceRateLimit } from "@/lib/intelligence/rate-limit";
 import { fetchPublicPage, researchPublicSite, searchOpenWeb, type SiteResearch } from "@/lib/sales-growth-research";
 import { AUDIT_TOUCHPOINTS, buildDealBrandAudit, buildDealProposalContent, buildProposalDeck, buildProposalDirectMessage, buildProposalEmail, readProposalBrief, buildProposalEmailOpening, buildStraightforwardProposalEmail, firstEmailAsProposalMessage, proposalRewriteSpec, rewriteProposalField, type DealAuditContent, type DealProposalContent } from "@/lib/deals-ai";
 import { assessBrandConsistency, type BrandFinding } from "@/lib/prospect-brand";
+import { dedupeProspects, parseProspectRows } from "@/lib/prospect-list-parser";
 import { buildPipeline, recordProspectEvent } from "@/lib/deal-pipeline";
 import { buildPipelineDetail } from "@/lib/deal-pipeline-detail";
 import { CONVERSATION_CHANNELS } from "@/lib/deal-pipeline-stages";
@@ -1066,6 +1067,81 @@ export async function POST(req: NextRequest) {
         : await glashMaybeOne<any>(`insert into public.deal_prospects (category,display_name,company_name,website,social_url,email,phone,location,notes,next_action,follow_up_at,status,created_by,updated_by,research_brief) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::timestamptz,$12,$13,$13,$14) returning *`, values);
       await logActivity({ action: id ? "deals.prospect.update" : "deals.prospect.create", page: "deals/prospects", resource_type: "deal_prospect", resource_id: prospect?.id, resource_label: displayName, metadata: { category, status } });
       return NextResponse.json({ ok: true, prospect }, { status: id ? 200 : 201 });
+    }
+
+    if (action === "read_prospect_import") {
+      // Reads only. The team sees every row and corrects it before a single
+      // one is written, because an import that files a phone number as a
+      // company name is found weeks later by somebody ringing it.
+      const text = str(body.text, 400_000);
+      if (!text.trim()) return NextResponse.json({ ok: false, error: "Paste the list, or choose a PDF." }, { status: 400 });
+      const reading = parseProspectRows(text);
+      const rows = dedupeProspects(reading.rows);
+      return NextResponse.json({
+        ok: true,
+        reading: { ...reading, rows, duplicates: reading.rows.length - rows.length },
+      });
+    }
+
+    if (action === "import_prospects") {
+      const incoming = Array.isArray(body.rows) ? body.rows.slice(0, 500) : [];
+      if (!incoming.length) return NextResponse.json({ ok: false, error: "Nothing to import." }, { status: 400 });
+
+      // A name already on the checklist is not added twice. Matched on the
+      // name rather than the email, because one group's brands share an inbox
+      // and they are still separate companies.
+      const existing = await glashQuery<{ display_name: string }>(
+        `select display_name from public.deal_prospects`,
+      ).catch(() => []);
+      const known = new Set((existing || []).map((row) => row.display_name.trim().toLowerCase()));
+
+      const added: Array<Record<string, unknown>> = [];
+      const skipped: Array<{ name: string; reason: string }> = [];
+
+      for (const entry of incoming) {
+        const row = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
+        const displayName = str(row.display_name, 180);
+        if (!displayName) { skipped.push({ name: "(no name)", reason: "No company name" }); continue; }
+        if (known.has(displayName.trim().toLowerCase())) {
+          skipped.push({ name: displayName, reason: "Already on the checklist" });
+          continue;
+        }
+        known.add(displayName.trim().toLowerCase());
+
+        const prospect = await glashMaybeOne<any>(
+          `insert into public.deal_prospects
+             (category,display_name,company_name,website,social_url,email,phone,location,notes,next_action,status,created_by,updated_by)
+           values ('potential_client',$1,$2,$3,$4,$5,$6,$7,$8,$9,'to_research',$10,$10)
+           returning *`,
+          [
+            displayName,
+            str(row.company_name, 180) || null,
+            publicUrl(row.website) || null,
+            publicUrl(row.social_url) || null,
+            str(row.email, 320).toLowerCase() || null,
+            str(row.phone, 60) || null,
+            str(row.location, 180) || null,
+            str(row.notes, 4000) || null,
+            str(row.next_action, 1000) || null,
+            session.email,
+          ],
+        ).catch((error) => {
+          console.error("[deals] prospect import row failed:", error instanceof Error ? error.message : error);
+          return null;
+        });
+
+        if (prospect) added.push(prospect);
+        else skipped.push({ name: displayName, reason: "Could not be saved" });
+      }
+
+      await logActivity({
+        action: "deals.prospect.import",
+        page: "deals/prospects",
+        resource_type: "deal_prospect",
+        resource_label: `${added.length} prospects imported`,
+        metadata: { added: added.length, skipped: skipped.length },
+      });
+      return NextResponse.json({ ok: true, added, skipped }, { status: 201 });
     }
 
     if (action === "save_research_overrides") {

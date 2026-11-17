@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ChevronDown, ChevronUp, ExternalLink, FileText, Landmark, Loader2, Mail, MapPin, Pencil, PenLine, Plus, RefreshCw, Send, Trash2, UsersRound, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, ExternalLink, FileText, Landmark, Loader2, Mail, MapPin, Pencil, PenLine, Plus, RefreshCw, Send, Trash2, Upload, UsersRound, X } from "lucide-react";
 import { appConfirm } from "@/lib/app-notify";
 import { issueLabel } from "@/lib/prospect-issues";
 import { ACTIVITY_TONE, PRIORITY_TONE, ProspectResearchPanel, WEBSITE_TONE, type ProspectResearch, type ResearchEditHandler } from "@/components/deals/ProspectResearchPanel";
@@ -11,6 +11,18 @@ import { ProposalPreviewModal } from "@/components/deals/ProposalPreviewModal";
 import { FirstEmailComposer, recipientsFor } from "@/components/deals/FirstEmailComposer";
 import type { ResearchOverrides } from "@/lib/prospect-research-overrides";
 import { PageNotice } from "@/components/ui/PageNotice";
+
+type ImportedRow = {
+  display_name: string; company_name: string; website: string; social_url: string;
+  email: string; phone: string; location: string; notes: string; next_action: string;
+};
+type ImportReading = {
+  rows: ImportedRow[];
+  skipped: Array<{ line: string; reason: string }>;
+  shape: "table" | "fields" | "empty";
+  columns: string[];
+  duplicates: number;
+};
 
 type ResearchSummary = { id: string; deal_score: number; priority: string; activity_status: string; website_status: string; website_score: number | null; issues: string[] | null; is_public: boolean | null; stock_exchanges: string[] | null; ticker: string | null; industry: string | null; city: string | null; country: string | null; founded_year: number | null; employee_count: number | null; domain: string | null; enriched_at: string | null };
 type Prospect = { id: string; research_summary?: ResearchSummary | null; research_brief: string | null; category: string; display_name: string; company_name: string | null; website: string | null; social_url: string | null; email: string | null; phone: string | null; location: string | null; notes: string | null; next_action: string | null; follow_up_at: string | null; status: string; updated_at: string; research_company_id?: string | null; research_overrides?: ResearchOverrides };
@@ -41,6 +53,12 @@ export default function DealProspectsPage() {
   const [recheckSeconds, setRecheckSeconds] = useState(0);
   const [recheckResults, setRecheckResults] = useState<Record<string, RecheckResult>>({});
   const [proposalFor, setProposalFor] = useState<Prospect | null>(null);
+  // Bringing in a list. Nothing is written until the reading below is
+  // confirmed, so a misread column is caught by the person, not by a
+  // colleague ringing a number that was never a number.
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [reading, setReading] = useState<ImportReading | null>(null);
   const proposalSource = useMemo(() => proposalFor ? { from_prospect_id: proposalFor.id } : null, [proposalFor]);
   const visible = useMemo(() => filter === "all" ? prospects : prospects.filter((item) => item.category === filter), [prospects, filter]);
 
@@ -97,6 +115,68 @@ export default function DealProspectsPage() {
     } catch (error) { setNotice({ tone: "error", text: error instanceof Error ? error.message : "Prospect could not be saved." }); }
     finally { setBusy(""); }
   };
+  const readImport = async (payload: { text?: string; file?: File }) => {
+    setBusy("import");
+    setReading(null);
+    try {
+      const response = payload.file
+        ? await (async () => {
+          const body = new FormData();
+          body.append("file", payload.file as File);
+          return fetch("/api/admin/deals/prospects/import", { method: "POST", body });
+        })()
+        : await fetch("/api/admin/deals", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "read_prospect_import", text: payload.text || "" }),
+        });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.ok) throw new Error(json.error || "That list could not be read.");
+      setReading(json.reading);
+      if (!json.reading.rows.length) {
+        setNotice({ tone: "error", text: "No companies were found in that list. Check the headings, or paste it as a table." });
+      }
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "That list could not be read." });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const dropImportRow = (index: number) => {
+    setReading((current) => (current ? { ...current, rows: current.rows.filter((_, position) => position !== index) } : current));
+  };
+
+  const confirmImport = async () => {
+    if (!reading?.rows.length) return;
+    setBusy("import-save");
+    try {
+      const response = await fetch("/api/admin/deals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "import_prospects", rows: reading.rows }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.ok) throw new Error(json.error || "The import could not be saved.");
+      const addedCount = (json.added || []).length;
+      const skippedCount = (json.skipped || []).length;
+      setNotice({
+        tone: "success",
+        text: skippedCount
+          ? `${addedCount} added to the checklist. ${skippedCount} skipped: ${(json.skipped as Array<{ name: string; reason: string }>).slice(0, 3).map((item) => `${item.name} (${item.reason.toLowerCase()})`).join(", ")}${skippedCount > 3 ? ", and more" : ""}.`
+          : `${addedCount} added to the checklist.`,
+      });
+      setReading(null);
+      setImportText("");
+      setImportOpen(false);
+      await load();
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "The import could not be saved." });
+    } finally {
+      setBusy("");
+    }
+  };
+
   const edit = (prospect: Prospect) => { const next = formFrom(prospect); setForm(next); lastSaved.current = JSON.stringify(next); setSaveState("saved"); setFormOpen(true); };
   const remove = async (prospect: Prospect) => {
     if (!(await appConfirm({ title: "Remove prospect?", message: `Remove ${prospect.display_name} from the checklist?`, confirmLabel: "Remove" }))) return;
@@ -244,15 +324,158 @@ export default function DealProspectsPage() {
   return <main className="mx-auto max-w-[1550px] p-4 sm:p-7">
     <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div><p className="text-sm font-semibold text-[#0A4FE8]">Deals</p><h1 className="mt-1 text-3xl font-bold text-[#07133B]">Prospect checklist</h1><p className="mt-2 text-sm text-slate-500">Keep prospect context, next actions, and follow-up dates organised across four relationship types.</p></div>
-      <button
-        type="button"
-        onClick={() => setFormOpen(true)}
-        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white shadow-sm hover:bg-[#0846cf]"
-      >
-        <Plus className="h-4 w-4" />{form.id ? "Continue editing" : hasNewDraft ? "Continue draft" : "Add prospect"}
-      </button>
+      <div className="flex shrink-0 flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setImportOpen((open) => !open)}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 hover:border-slate-300"
+        >
+          <Upload className="h-4 w-4" /> Import a list
+        </button>
+        <button
+          type="button"
+          onClick={() => setFormOpen(true)}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white shadow-sm hover:bg-[#0846cf]"
+        >
+          <Plus className="h-4 w-4" />{form.id ? "Continue editing" : hasNewDraft ? "Continue draft" : "Add prospect"}
+        </button>
+      </div>
     </header>
     <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
+
+    {importOpen && (
+      <section className="mb-6 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <h2 className="font-bold text-[#07133B]">Import a list</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Paste a table from a spreadsheet, or choose a PDF. Nothing is added until you have seen what it read.
+            </p>
+          </div>
+          <button type="button" onClick={() => { setImportOpen(false); setReading(null); }} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" aria-label="Close">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-slate-600">Paste the list</span>
+          <textarea
+            value={importText}
+            onChange={(event) => setImportText(event.target.value)}
+            rows={6}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-mono text-xs outline-none focus:border-[#0A4FE8]"
+            placeholder={"Brand Name\tCity\tPrimary Phone\tPrimary Email\nHotel Lahana\tUyo\t0707 577 7866\tinfo@hotellahana.com"}
+          />
+        </label>
+        <p className="mt-2 text-xs text-slate-500">
+          Copy straight out of a spreadsheet and the headings are used. Without headings, each line is read by what the values look like.
+          Lines like &quot;Name: Acme&quot; work too.
+        </p>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => readImport({ text: importText })}
+            disabled={busy === "import" || !importText.trim()}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white disabled:opacity-60"
+          >
+            {busy === "import" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />} Read the list
+          </button>
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 hover:border-slate-300">
+            <Upload className="h-4 w-4" /> Choose a PDF
+            <input
+              type="file"
+              accept="application/pdf,.pdf"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) readImport({ file });
+              }}
+            />
+          </label>
+          <span className="text-xs text-slate-400">A scanned PDF has no text in it. Paste those as a table instead.</span>
+        </div>
+
+        {reading && (
+          <div className="mt-5 rounded-2xl border border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+              <p className="text-sm font-semibold text-[#07133B]">
+                {reading.rows.length} {reading.rows.length === 1 ? "company" : "companies"} read
+                {reading.duplicates > 0 ? `, ${reading.duplicates} duplicate merged` : ""}
+                {reading.skipped.length > 0 ? `, ${reading.skipped.length} line${reading.skipped.length === 1 ? "" : "s"} skipped` : ""}
+              </p>
+              {reading.columns.length > 0 && (
+                <p className="text-xs text-slate-400">Headings used: {reading.columns.slice(0, 6).join(", ")}{reading.columns.length > 6 ? ", and more" : ""}</p>
+              )}
+            </div>
+
+            <div className="max-h-[380px] overflow-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Company</th>
+                    <th className="px-3 py-2 font-semibold">Where</th>
+                    <th className="px-3 py-2 font-semibold">Phone</th>
+                    <th className="px-3 py-2 font-semibold">Email</th>
+                    <th className="px-3 py-2 font-semibold">Link</th>
+                    <th className="px-3 py-2" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {reading.rows.map((row, index) => (
+                    <tr key={`${row.display_name}-${index}`} className="border-t border-slate-100 align-top">
+                      <td className="px-3 py-2 font-semibold text-[#07133B]">
+                        {row.display_name}
+                        {row.next_action ? <span className="mt-0.5 block font-normal text-slate-400">{row.next_action}</span> : null}
+                      </td>
+                      <td className="px-3 py-2 text-slate-500">{row.location || <span className="text-slate-300">-</span>}</td>
+                      <td className="px-3 py-2 text-slate-500">{row.phone || <span className="text-slate-300">-</span>}</td>
+                      <td className="px-3 py-2 text-slate-500">{row.email || <span className="text-slate-300">-</span>}</td>
+                      <td className="px-3 py-2 text-slate-500">{row.website || row.social_url || <span className="text-slate-300">-</span>}</td>
+                      <td className="px-3 py-2 text-right">
+                        <button type="button" onClick={() => dropImportRow(index)} className="rounded-lg p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-500" aria-label={`Remove ${row.display_name}`}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {reading.skipped.length > 0 && (
+              <details className="border-t border-slate-200 px-4 py-3">
+                <summary className="cursor-pointer text-xs font-semibold text-slate-500">
+                  {reading.skipped.length} line{reading.skipped.length === 1 ? "" : "s"} were not read
+                </summary>
+                <ul className="mt-2 space-y-1 text-xs text-slate-400">
+                  {reading.skipped.slice(0, 20).map((item, index) => (
+                    <li key={index}><span className="text-slate-500">{item.reason}:</span> {item.line}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-4 py-3">
+              <button
+                type="button"
+                onClick={confirmImport}
+                disabled={busy === "import-save" || !reading.rows.length}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                {busy === "import-save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                Add {reading.rows.length} to the checklist
+              </button>
+              <button type="button" onClick={() => setReading(null)} className="min-h-11 rounded-xl px-4 text-sm font-semibold text-slate-500 hover:text-slate-700">
+                Discard
+              </button>
+              <span className="text-xs text-slate-400">A company already on the checklist is skipped, not added twice.</span>
+            </div>
+          </div>
+        )}
+      </section>
+    )}
 
     <div className="mb-5 flex gap-2 overflow-x-auto pb-1"><button onClick={() => setFilter("all")} className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold ${filter === "all" ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-500"}`}>All ({prospects.length})</button>{CATEGORIES.map((category) => <button key={category.value} onClick={() => setFilter(category.value)} className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold ${filter === category.value ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-500"}`}>{category.label} ({prospects.filter((item) => item.category === category.value).length})</button>)}</div>
     {loading ? <div className="grid place-items-center py-24"><Loader2 className="h-6 w-6 animate-spin text-[#0A4FE8]" /></div> : visible.length === 0 ? <div className="grid min-h-72 place-items-center rounded-[24px] border border-dashed border-slate-200 bg-white text-center"><div><UsersRound className="mx-auto h-7 w-7 text-slate-300" /><p className="mt-3 text-sm text-slate-400">No prospects in this category.</p></div></div> : <ul className="space-y-3">{visible.map((prospect) => {
@@ -407,7 +630,7 @@ function RecheckSummary({ result, onDismiss }: { result: RecheckResult; onDismis
       {!result.added.length && !result.removed.length && <p className="mt-1">The website findings are the same as before.</p>}
       {result.added.length > 0 && <div className="mt-2"><p className="text-xs font-semibold">New findings</p><ul className="mt-1 list-disc pl-4">{result.added.map((item) => <li key={item}>{item}</li>)}</ul></div>}
       {result.removed.length > 0 && <div className="mt-2"><p className="text-xs font-semibold">No longer found</p><ul className="mt-1 list-disc pl-4">{result.removed.map((item) => <li key={item} className="line-through opacity-70">{item}</li>)}</ul></div>}
-      {result.editedKept.length > 0 && <p className="mt-2 text-xs">Your corrections were kept. Use "Reset to research" on a section to see what the recheck found there.</p>}
+      {result.editedKept.length > 0 && <p className="mt-2 text-xs">Your corrections were kept. Use &quot;Reset to research&quot; on a section to see what the recheck found there.</p>}
     </>}
   </div>;
 }
