@@ -229,7 +229,10 @@ const INK = "#07133B";
 
 function Art({ slot, className, style }: { slot: ArtSlot; className?: string; style?: React.CSSProperties }) {
   const kind = useProposalKind();
-  const source = PROPOSAL_ART[artFor(kind, slot)];
+  const art = artFor(kind, slot);
+  // A kind may leave a slot empty, and the slide then runs without the figure.
+  if (!art) return null;
+  const source = PROPOSAL_ART[art];
   const src = encodeURI(`/${source.src}`);
   const crop = "crop" in source ? source.crop : undefined;
 

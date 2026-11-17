@@ -156,7 +156,10 @@ export async function buildDealProposalPdf(
   /** The box the artwork actually occupies once it is letterboxed and centred. */
   const fittedBox = (slot: ArtSlot) => {
     const box = ART_BOXES[slot];
-    const source = PROPOSAL_ART[artFor(kind, slot)];
+    const key = artFor(kind, slot);
+    // A kind may leave a slot empty, and that page then prints without a figure.
+    if (!key) return box;
+    const source = PROPOSAL_ART[key];
     if ("crop" in source) return box;
     const scale = Math.min(box.w / source.w, box.h / source.h);
     const w = source.w * scale;
@@ -167,8 +170,10 @@ export async function buildDealProposalPdf(
   // Rasterize every image up front so the drawing pass stays synchronous.
   const artEntries = await Promise.all(
     (Object.keys(ART_BOXES) as ArtSlot[]).map(async (slot) => {
+      const key = artFor(kind, slot);
+      if (!key) return [slot, null] as const;
       const box = fittedBox(slot);
-      return [slot, await renderProposalArt(artFor(kind, slot), box.w, box.h)] as const;
+      return [slot, await renderProposalArt(key, box.w, box.h)] as const;
     }),
   );
   const artwork = new Map(artEntries);

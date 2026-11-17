@@ -737,7 +737,7 @@ export const PROPOSAL_ART = {
  */
 export type ArtSlot = "cover" | "whoWeAre" | "bigPicture" | "opportunities" | "payoff";
 
-export const ART_SLOTS: Record<ProposalKind, Record<ArtSlot, ProposalArtKey>> = {
+export const ART_SLOTS: Record<ProposalKind, Record<ArtSlot, ProposalArtKey | null>> = {
   standard: {
     cover: "worldMap",
     whoWeAre: "flag",
@@ -748,13 +748,15 @@ export const ART_SLOTS: Record<ProposalKind, Record<ArtSlot, ProposalArtKey>> = 
   xmas: {
     cover: "xmasGiftHandover",
     whoWeAre: "xmasGiftCouple",
-    bigPicture: "xmasGrowthCurve",
+    // No side art. The Christmas big-picture slide is the one page where the
+    // figure crowded the copy instead of supporting it, so it runs plain.
+    bigPicture: null,
     opportunities: "xmasPackingGifts",
     payoff: "xmasCarryingGift",
   },
 };
 
-export function artFor(kind: ProposalKind, slot: ArtSlot): ProposalArtKey {
+export function artFor(kind: ProposalKind, slot: ArtSlot): ProposalArtKey | null {
   return ART_SLOTS[kind][slot];
 }
 

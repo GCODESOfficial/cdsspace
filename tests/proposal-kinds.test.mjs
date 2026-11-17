@@ -89,6 +89,10 @@ test("every artwork slot resolves to a file that is actually there", () => {
   for (const kind of ["standard", "xmas"]) {
     for (const slot of Object.keys(ART_SLOTS[kind])) {
       const key = artFor(kind, slot);
+      // null is a deliberate "this page runs without a figure". undefined is a
+      // slot someone forgot to map, which must still fail here.
+      assert.ok(key !== undefined, `${kind}/${slot} is not mapped at all`);
+      if (key === null) continue;
       const source = PROPOSAL_ART[key];
       const file = path.join(root, "public", source.src);
       assert.ok(existsSync(file), `${kind}/${slot} points at ${source.src}, which is not in /public`);
@@ -111,7 +115,9 @@ test("the Christmas artwork is light enough to put on a page", () => {
   // them. Those are not usable on a slide, and this keeps one from being
   // wired in later without someone noticing.
   for (const slot of Object.keys(ART_SLOTS.xmas)) {
-    const source = PROPOSAL_ART[artFor("xmas", slot)];
+    const key = artFor("xmas", slot);
+    if (!key) continue;
+    const source = PROPOSAL_ART[key];
     const bytes = statSync(path.join(root, "public", source.src)).size;
     assert.ok(bytes < 500 * 1024, `${source.src} is ${Math.round(bytes / 1024)}KB, too heavy for a slide`);
   }
