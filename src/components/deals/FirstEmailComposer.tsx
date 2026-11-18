@@ -41,6 +41,8 @@ function companyClock(company: ProspectResearch): CompanyClock | null {
 }
 
 type HuntedEmail = { email: string; source_url: string; kind: string; channel: string; on_domain: boolean };
+/** An address built from a pattern and put to the company's mail server. */
+type GuessedEmail = { email: string; basis: string; kind: "role" | "person"; state: "valid" | "unknown"; detail: string; person?: string };
 type AuditFinding = { area: "ai_search" | "website" | "social" | "video"; title: string; detail: string; severity: "high" | "medium" | "low"; evidence: string };
 type AiAudit = { findings: AuditFinding[]; strengths: string[]; checked: string[]; unreachable: boolean };
 type Compose = {
@@ -52,7 +54,7 @@ type Compose = {
   hunting: boolean;
   sending: boolean;
   preview: boolean;
-  hunt: { found: HuntedEmail[]; added: number; visited: string[]; channels: string[] } | null;
+  hunt: { found: HuntedEmail[]; added: number; visited: string[]; channels: string[]; guesses: GuessedEmail[]; guessNote: string } | null;
   rewriting: boolean;
   audit: AiAudit | null;
   showAudit: boolean;
@@ -192,7 +194,23 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
         // Everything found is put on the line, because the reviewer removes what
         // does not belong far faster than they retype what does.
         const merged = Array.from(new Set([...current.recipients, ...found.map((entry) => entry.email)]));
-        return { ...current, hunting: false, recipients: merged, hunt: { found, added: json.added || 0, visited: json.visited || [], channels: json.channels || [] } };
+        // Only what was read off a page goes on the line. A guess, even one
+        // the mail server accepted, is offered for the person to add: the
+        // difference between found and likely is the whole point of showing
+        // them apart.
+        return {
+          ...current,
+          hunting: false,
+          recipients: merged,
+          hunt: {
+            found,
+            added: json.added || 0,
+            visited: json.visited || [],
+            channels: json.channels || [],
+            guesses: json.guesses || [],
+            guessNote: json.guess_note || "",
+          },
+        };
       });
       onChanged?.();
     } catch (error) {
@@ -409,6 +427,39 @@ function ComposeEmailModal({
                 <p className="mt-1 text-xs text-slate-500">
                   Searched: {hunt.channels.join(", ") || "the open web"}. Try a social account instead, or add an address by hand.
                 </p>
+              )}
+
+              {/* Built from the usual mailbox names and from the people
+                  research found, then put to the company's own mail server.
+                  Kept apart from what was read off a page, and never added to
+                  the line on their own: an address the server merely failed to
+                  reject is still a guess. */}
+              {hunt.guesses.length > 0 && (
+                <div className="mt-3 border-t border-slate-200 pt-2.5">
+                  <p className="text-xs font-semibold text-slate-600">Likely addresses</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">{hunt.guessNote || "Built from the usual mailbox names and the people we found."}</p>
+                  <ul className="mt-2 space-y-1">
+                    {hunt.guesses.map((guess) => (
+                      <li key={guess.email} className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                        <button
+                          type="button"
+                          onClick={() => onPatch({ recipients: Array.from(new Set([...compose.recipients, guess.email])) })}
+                          disabled={compose.recipients.includes(guess.email)}
+                          className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-[#0A4FE8] disabled:opacity-50"
+                        >
+                          {compose.recipients.includes(guess.email) ? "Added" : "Use"}
+                        </button>
+                        <span className="font-semibold text-[#07133B]">{guess.email}</span>
+                        {guess.state === "valid" ? (
+                          <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700">their mail server accepted it</span>
+                        ) : (
+                          <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700">unconfirmed</span>
+                        )}
+                        <span className="text-[11px] text-slate-500">{guess.basis}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </div>
           )}
