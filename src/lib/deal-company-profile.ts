@@ -4,7 +4,7 @@ import "server-only";
 import { glashMaybeOne } from "@/lib/glashdb/postgres";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { buildDealProposalPdf, dealProposalFileName, type DealProposalDocument } from "@/lib/deal-proposal-pdf";
-import { normalizeDeck } from "@/lib/proposal-deck";
+import { proposalKind, normalizeDeck } from "@/lib/proposal-deck";
 
 /**
  * The CDS Space company profile (one PDF, uploaded on the Proposals page) and
@@ -83,7 +83,12 @@ export async function proposalPdf(proposal: DealProposalDocument & { cover_stora
     const { data } = await storage.storage.from(DEALS_ASSETS_BUCKET).download(proposal.cover_storage_path);
     if (data) cover = { bytes: new Uint8Array(await (data as Blob).arrayBuffer()), mime: proposal.cover_mime_type || "image/webp" };
   }
-  const deck = normalizeDeck((proposal as any).deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title });
+  // The kind decides the artwork and the starting copy, so leaving it out
+  // prints a Christmas offer with the standard deck's illustrations.
+  const deck = normalizeDeck((proposal as any).deck, {
+    brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title,
+    kind: proposalKind((proposal as any).kind),
+  });
   const pdf = await buildDealProposalPdf({ ...proposal, deck }, cover);
   return { filename: dealProposalFileName(proposal), content: Buffer.from(new Uint8Array(pdf)), contentType: "application/pdf" };
 }

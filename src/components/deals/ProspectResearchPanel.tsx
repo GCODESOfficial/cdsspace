@@ -40,6 +40,13 @@ export type ProspectResearch = {
   enrichment_status: string; enrichment_error: string | null; review_status: string; prospect_id: string | null;
   enriched_at?: string | null;
   contacts: ProspectContact[];
+  /** What we last wrote to them, so a follow-up can be written from it. */
+  last_outreach_subject?: string | null;
+  last_outreach_message?: string | null;
+  last_outreach_at?: string | null;
+  outreach_count?: number | null;
+  /** Proposals written for this company, each attachable as a PDF. */
+  proposals?: Array<{ id: string; title: string | null; status: string | null; created_at: string }>;
 };
 
 export const ACTIVITY_TONE: Record<string, string> = { active: "bg-emerald-50 text-emerald-700 border-emerald-200", dormant: "bg-amber-50 text-amber-700 border-amber-200", inactive: "bg-rose-50 text-rose-700 border-rose-200", unknown: "bg-slate-50 text-slate-600 border-slate-200" };

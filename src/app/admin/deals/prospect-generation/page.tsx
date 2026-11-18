@@ -252,6 +252,22 @@ export default function ProspectGenerationPage() {
     return full;
   }, []);
 
+  /**
+   * Forgets what we hold about a company so the next open re-reads it.
+   *
+   * Sending an email changes the record: the next composer has to know a first
+   * email exists, or it offers to write the first one again.
+   */
+  const forgetDetail = useCallback((id: string) => {
+    delete detailsRef.current[id];
+    setDetails((current) => {
+      if (!current[id]) return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }, []);
+
   // A pipeline timeline links back to the exact research record that created
   // its checklist entry. Fetch that record directly, narrow the directory to
   // it and open its details without depending on which result page it was on.
@@ -1384,8 +1400,8 @@ export default function ProspectGenerationPage() {
       {composeCompany && <FirstEmailComposer
         company={composeCompany}
         onClose={() => setComposeCompany(null)}
-        onSent={setNotice}
-        onChanged={() => void refresh()}
+        onSent={(notice) => { forgetDetail(composeCompany.id); setNotice(notice); }}
+        onChanged={() => { forgetDetail(composeCompany.id); void refresh(); }}
       />}
       {proposalCompany && proposalSource && (
         <ProposalPreviewModal

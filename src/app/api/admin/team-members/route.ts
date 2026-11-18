@@ -10,6 +10,7 @@ import { notifyTeamMember } from "@/lib/notify-team";
 import { lagosDate } from "@/lib/timebook";
 import { BLOCKED_EMAIL_MESSAGE, isBlockedEmail } from "@/lib/security/email-blocklist";
 import { enforceDailyTeamSessionCutoff } from "@/lib/team-session-cutoff";
+import { archiveRecords } from "@/lib/deleted-archive";
 
 export const runtime = "nodejs";
 
@@ -368,6 +369,31 @@ export async function DELETE(req: Request) {
     .eq("id", id)
     .maybeSingle();
 
+  // Kept before it goes, with the records that belonged to them: a payroll
+  // question or a dispute about work done arrives long after the account is
+  // closed, and by then the row is the only account of it.
+  let archived = 0;
+  try {
+    archived = await archiveRecords({
+      table: "team_members",
+      ids: [String(id)],
+      actor: admin.email || null,
+      reason: "Removed from the team",
+      labelColumns: ["full_name", "email", "username"],
+      related: [
+        { table: "team_payroll_entries", column: "team_member_id" },
+        { table: "team_device_sessions", column: "team_member_id" },
+      ],
+    });
+  } catch (archiveError) {
+    return NextResponse.json({
+      ok: false,
+      error: archiveError instanceof Error
+        ? `Nothing was deleted: the record could not be archived first (${archiveError.message}).`
+        : "Nothing was deleted: the record could not be archived first.",
+    }, { status: 500 });
+  }
+
   const { error } = await db.from("team_members").delete().eq("id", id);
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
 
@@ -377,6 +403,7 @@ export async function DELETE(req: Request) {
     resource_type: "team_member",
     resource_id: id,
     resource_label: before?.full_name || before?.email || id,
+    metadata: { archived },
   });
 
   return NextResponse.json({ ok: true });

@@ -2,6 +2,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-api-auth";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
+import { proposalPdf } from "@/lib/deal-company-profile";
+import { buildFollowUpEmail } from "@/lib/prospect-followup";
 import { assertTrustedMutationOrigin } from "@/lib/intelligence/security";
 import { checkIntelligenceRateLimit } from "@/lib/intelligence/rate-limit";
 import { runDomainDiscoveryPass } from "@/lib/prospect-domain-discovery";
@@ -585,7 +587,14 @@ export async function GET(req: NextRequest) {
            (select coalesce(json_agg(to_jsonb(pc) order by pc.seniority, pc.full_name), '[]'::json)
               from public.prospect_company_contacts pc where pc.company_id = $1) contacts,
            (select coalesce(json_agg(pcc.country order by pcc.is_headquarters desc, pcc.country), '[]'::json)
-              from public.prospect_company_countries pcc where pcc.company_id = $1) countries`,
+              from public.prospect_company_countries pcc where pcc.company_id = $1) countries,
+           -- The proposals written for this company, so a follow-up can carry
+           -- one as a PDF without leaving the page to find it.
+           (select coalesce(json_agg(json_build_object('id', dp.id, 'title', dp.title, 'status', dp.status, 'created_at', dp.created_at)
+                     order by dp.created_at desc), '[]'::json)
+              from public.deal_proposals dp
+             where dp.prospect_id = (select c2.prospect_id from public.prospect_companies c2 where c2.id = $1)
+               and dp.prospect_id is not null) proposals`,
         [id],
       );
       if (!bundle?.company) return NextResponse.json({ error: "That company is no longer in the directory." }, { status: 404 });
@@ -594,6 +603,7 @@ export async function GET(req: NextRequest) {
           ...companyForOutput(bundle.company),
           contacts: bundle.contacts || [],
           countries: bundle.countries || [],
+          proposals: bundle.proposals || [],
         },
       });
     }
@@ -1095,6 +1105,48 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (action === "draft_follow_up") {
+      const rate = checkIntelligenceRateLimit(`prospect-follow-up:${actor}`, 60, 60 * 60 * 1000);
+      if (!rate.allowed) return NextResponse.json({ error: "Draft limit reached for this hour. Try again shortly." }, { status: 429 });
+
+      const id = uuid(body.id);
+      if (!id) return NextResponse.json({ error: "A company is required." }, { status: 400 });
+      const company = await glashMaybeOne<any>(`select * from public.prospect_companies where id=$1`, [id]);
+      if (!company) return NextResponse.json({ error: "Company not found." }, { status: 404 });
+      if (!company.last_outreach_message) {
+        return NextResponse.json({ error: "No first email was sent from here, so there is nothing to follow up." }, { status: 409 });
+      }
+
+      // The proposal is what a follow-up has to offer, so it is read before
+      // the email is written rather than merely attached afterwards.
+      const attachProposalId = uuid(body.attach_proposal_id);
+      let proposalSummary = "";
+      if (attachProposalId) {
+        const proposal = await glashMaybeOne<any>(
+          `select id, prospect_id, title, focus_area, content from public.deal_proposals where id=$1`,
+          [attachProposalId],
+        );
+        if (!proposal || !company.prospect_id || proposal.prospect_id !== company.prospect_id) {
+          return NextResponse.json({ error: "That proposal belongs to a different company." }, { status: 403 });
+        }
+        const content = proposal.content && typeof proposal.content === "object" ? proposal.content : {};
+        proposalSummary = [proposal.title, content.executive_summary, content.opportunity, content.next_step]
+          .filter(Boolean).join("\n\n");
+      }
+
+      const drafted = await buildFollowUpEmail({
+        companyName: company.company_name,
+        previous: {
+          subject: company.last_outreach_subject || "",
+          message: company.last_outreach_message || "",
+          sentAt: company.last_outreach_at ? new Date(company.last_outreach_at).toISOString() : null,
+        },
+        proposalSummary,
+        attachingProposal: Boolean(attachProposalId),
+      });
+      return NextResponse.json({ ...drafted, previous_sent_at: company.last_outreach_at });
+    }
+
     if (action === "send_outreach") {
       const rate = checkIntelligenceRateLimit(`prospect-outreach:${actor}`, 120, 60 * 60 * 1000);
       if (!rate.allowed) return NextResponse.json({ error: "Outreach limit reached for this hour. Try again shortly." }, { status: 429 });
@@ -1122,6 +1174,25 @@ export async function POST(req: NextRequest) {
       const cover = coverPath ? await loadEmailCover(coverPath) : null;
       const html = outreachEmailHtml({ message, subject, coverSrc: cover ? `cid:${cover.cid}` : "" });
 
+      // The proposal travels with the email when asked for. A reader who will
+      // not follow a link from a stranger still opens an attachment, and a
+      // follow-up carrying the actual document is the whole reason to send it.
+      let proposalDocument: { filename: string; content: Buffer; contentType: string } | null = null;
+      const attachProposalId = uuid(body.attach_proposal_id);
+      if (attachProposalId) {
+        const proposal = await glashMaybeOne<any>(`select * from public.deal_proposals where id=$1`, [attachProposalId]);
+        if (!proposal) return NextResponse.json({ error: "That proposal could not be found." }, { status: 404 });
+        // A proposal may only be attached to the company it was written for.
+        if (!company.prospect_id || proposal.prospect_id !== company.prospect_id) {
+          return NextResponse.json({ error: "That proposal belongs to a different company." }, { status: 403 });
+        }
+        try {
+          proposalDocument = await proposalPdf(proposal);
+        } catch {
+          return NextResponse.json({ error: "The proposal PDF could not be prepared." }, { status: 500 });
+        }
+      }
+
       // One message per recipient. A shared To line would show every prospect
       // the others we are approaching.
       const failed: string[] = [];
@@ -1130,7 +1201,8 @@ export async function POST(req: NextRequest) {
           // Sent in the CEO's name: a first email from a person, not a company.
           // A first approach to someone who never asked to hear from us, so
           // it carries an unsubscribe link and honours the list.
-          await sendEmail({ to, subject, html, text: message, kind: "marketing", fromName: `${CDS_SENDER.name}, CDS Space`, ...(cover ? { attachments: [cover] } : {}) });
+          const attachments = [...(cover ? [cover] : []), ...(proposalDocument ? [proposalDocument] : [])];
+          await sendEmail({ to, subject, html, text: message, kind: "marketing", fromName: `${CDS_SENDER.name}, CDS Space`, ...(attachments.length ? { attachments } : {}) });
         } catch {
           failed.push(to);
         }
@@ -1138,10 +1210,22 @@ export async function POST(req: NextRequest) {
       const sent = recipients.length - failed.length;
       if (!sent) return NextResponse.json({ error: "The email could not be sent to any of the addresses." }, { status: 502 });
 
+      // What was sent, kept on the company itself so a follow-up can be
+      // written from it. This used to live only on a pipeline event, which
+      // exists only once a company is on the checklist.
+      await glashQuery(
+        `update public.prospect_companies
+            set last_outreach_subject = $2, last_outreach_message = $3,
+                last_outreach_at = now(), outreach_count = coalesce(outreach_count, 0) + 1,
+                updated_at = now()
+          where id = $1`,
+        [id, subject, message],
+      ).catch(() => undefined);
+
       await logActivity({
         action: "deals.prospect_generation.outreach", page: "deals/prospect-generation", resource_type: "prospect_company",
         resource_id: id, resource_label: company.company_name,
-        metadata: { sent, failed: failed.length, recipients },
+        metadata: { sent, failed: failed.length, recipients, attached_proposal: proposalDocument ? attachProposalId : null },
       });
       // Outreach only moves the pipeline for a company already on the checklist.
       if (company.prospect_id) {

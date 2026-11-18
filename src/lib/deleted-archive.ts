@@ -1,0 +1,170 @@
+/**
+ * Keeping what was deleted.
+ *
+ * A client or a team member who is deleted has to actually go from the working
+ * product: out of the lists, out of the pickers, and without access. Marking a
+ * row as hidden and leaving it in place is how a "deleted" person keeps
+ * turning up in a report a year later.
+ *
+ * The record itself is still wanted after that, and usually at the worst
+ * moment: a dispute about work that was done, a payroll question, an audit, or
+ * the ordinary case of the wrong person being deleted on a Friday afternoon.
+ * So the whole row is copied into a cold archive first, and only then deleted
+ * for real.
+ *
+ * The archive is written at the moment of deletion and read by nobody in the
+ * normal run of the product. If the copy cannot be written, the delete does
+ * not happen: a deletion we cannot undo is not something to do quietly because
+ * an insert failed.
+ */
+import "server-only";
+
+import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
+
+export type ArchiveInput = {
+  /** The table the row lives in, unqualified: "clients", "team_members". */
+  table: string;
+  /** Primary keys to archive and then delete. */
+  ids: string[];
+  /** Who asked for the deletion. */
+  actor?: string | null;
+  reason?: string;
+  /** Columns to read a human label from, for searching the archive later. */
+  labelColumns?: string[];
+  /** Other tables holding rows that belong to this record, archived with it. */
+  related?: Array<{ table: string; column: string }>;
+};
+
+/**
+ * Table and column names reach the query as text, so they are checked against
+ * a strict shape rather than trusted. Nothing here ever takes a name from a
+ * request body, and this is the guard that keeps that true.
+ */
+const SAFE_NAME = /^[a-z_][a-z0-9_]*$/;
+
+function assertSafeName(name: string, what: string): string {
+  if (!SAFE_NAME.test(name)) throw new Error(`Unsafe ${what} name.`);
+  return name;
+}
+
+/**
+ * Copies rows into the archive. Returns how many were stored.
+ *
+ * Call this immediately before the delete and let it throw: the caller must
+ * not delete anything if this did not succeed.
+ */
+export async function archiveRecords(input: ArchiveInput): Promise<number> {
+  const table = assertSafeName(input.table, "table");
+  const ids = Array.from(new Set(input.ids.map((id) => String(id || "").trim()).filter(Boolean)));
+  if (!ids.length) return 0;
+
+  const labelColumns = (input.labelColumns || ["full_name", "name", "email", "company_name", "title"])
+    .map((column) => assertSafeName(column, "column"));
+  const related = (input.related || []).map((entry) => ({
+    table: assertSafeName(entry.table, "table"),
+    column: assertSafeName(entry.column, "column"),
+  }));
+
+  let stored = 0;
+  for (const id of ids) {
+    const row = await glashMaybeOne<{ record: Record<string, unknown> }>(
+      `select to_jsonb(t) as record from public.${table} t where t.id::text = $1`,
+      [id],
+    );
+    // Already gone: there is nothing to keep, and nothing to delete either.
+    if (!row?.record) continue;
+
+    const relatedRows: Record<string, unknown[]> = {};
+    for (const entry of related) {
+      try {
+        const rows = await glashQuery<{ record: Record<string, unknown> }>(
+          `select to_jsonb(t) as record from public.${entry.table} t where t.${entry.column}::text = $1 limit 2000`,
+          [id],
+        );
+        if (rows.length) relatedRows[entry.table] = rows.map((item) => item.record);
+      } catch (error) {
+        // A related table that has since been renamed or dropped must not stop
+        // the deletion: the record itself is what has to be kept, and blocking
+        // every delete over a stale side table would be the worse failure.
+        relatedRows[`${entry.table}__unavailable`] = [
+          { error: error instanceof Error ? error.message : "could not be read" },
+        ];
+      }
+    }
+
+    const record = row.record as Record<string, unknown>;
+    const label = labelColumns
+      .map((column) => record[column])
+      .find((value) => typeof value === "string" && value.trim());
+
+    await glashQuery(
+      `insert into public.deleted_records (source_table, source_id, record, related, label, deleted_by, reason)
+       values ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7)`,
+      [
+        table,
+        id,
+        JSON.stringify(record),
+        Object.keys(relatedRows).length ? JSON.stringify(relatedRows) : null,
+        typeof label === "string" ? label.slice(0, 300) : null,
+        input.actor?.slice(0, 200) || null,
+        input.reason?.slice(0, 500) || null,
+      ],
+    );
+    stored += 1;
+  }
+  return stored;
+}
+
+export type ArchivedRecord = {
+  id: string;
+  source_table: string;
+  source_id: string;
+  label: string | null;
+  deleted_by: string | null;
+  reason: string | null;
+  deleted_at: string;
+  restored_at: string | null;
+};
+
+/** What has been deleted, newest first, for an administrator looking. */
+export async function listArchivedRecords(input: {
+  table?: string;
+  search?: string;
+  limit?: number;
+}): Promise<ArchivedRecord[]> {
+  const limit = Math.min(Math.max(Number(input.limit) || 50, 1), 200);
+  const conditions: string[] = [];
+  const values: unknown[] = [];
+  if (input.table) {
+    values.push(assertSafeName(input.table, "table"));
+    conditions.push(`source_table = $${values.length}`);
+  }
+  if (input.search?.trim()) {
+    values.push(`%${input.search.trim().toLowerCase()}%`);
+    conditions.push(`lower(coalesce(label, '')) like $${values.length}`);
+  }
+  values.push(limit);
+  return glashQuery<ArchivedRecord>(
+    `select id, source_table, source_id, label, deleted_by, reason, deleted_at, restored_at
+       from public.deleted_records
+      ${conditions.length ? `where ${conditions.join(" and ")}` : ""}
+      order by deleted_at desc
+      limit $${values.length}`,
+    values,
+  );
+}
+
+/** The whole stored row, for reading or putting back by hand. */
+export async function readArchivedRecord(id: string) {
+  return glashMaybeOne<{
+    source_table: string;
+    source_id: string;
+    record: Record<string, unknown>;
+    related: Record<string, unknown[]> | null;
+    restored_at: string | null;
+  }>(
+    `select source_table, source_id, record, related, restored_at
+       from public.deleted_records where id = $1`,
+    [id],
+  );
+}

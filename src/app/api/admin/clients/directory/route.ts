@@ -10,6 +10,7 @@ import {
   getUnifiedClientDirectory,
   mergeClientIntoProfile,
 } from "@/lib/client-directory-server";
+import { archiveRecords } from "@/lib/deleted-archive";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -234,6 +235,26 @@ export async function DELETE(req: NextRequest) {
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const ids = Array.isArray(body.ids) ? body.ids.map((id) => text(id, 80)).filter(Boolean).slice(0, 100) : [];
   if (!ids.length) return NextResponse.json({ error: "Choose at least one manual client." }, { status: 400 });
+  // The record is copied into the archive before it goes. A deletion we
+  // cannot undo is not something to do because the copy failed, so this
+  // throwing stops the delete.
+  let archived = 0;
+  try {
+    archived = await archiveRecords({
+      table: "clients",
+      ids,
+      actor: session.email,
+      reason: text(body.reason, 400) || "Deleted from the client directory",
+      labelColumns: ["name", "company_name", "full_name", "email"],
+    });
+  } catch (archiveError) {
+    return NextResponse.json({
+      error: archiveError instanceof Error
+        ? `Nothing was deleted: the records could not be archived first (${archiveError.message}).`
+        : "Nothing was deleted: the records could not be archived first.",
+    }, { status: 500 });
+  }
+
   const sb = getSupabaseAdmin() as any;
   const { error } = await sb.from("clients").delete().in("id", ids);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -242,7 +263,7 @@ export async function DELETE(req: NextRequest) {
     page: "clients/list",
     resource_type: "client",
     resource_label: `${ids.length} client record${ids.length === 1 ? "" : "s"}`,
-    metadata: { ids },
+    metadata: { ids, archived },
   });
   return NextResponse.json({ ok: true });
 }

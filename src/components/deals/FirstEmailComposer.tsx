@@ -16,6 +16,19 @@ import { BusinessHoursBadge, outsideHours } from "@/components/deals/BusinessHou
 import { clockStatus, resolveCompanyClock, waitLabel, type CompanyClock } from "@/lib/business-hours";
 import { appConfirm } from "@/lib/app-notify";
 
+/** "3 days ago", for the line that says we have written before. */
+function timeAgo(when: string | null | undefined): string {
+  if (!when) return "";
+  const then = new Date(when).getTime();
+  if (!Number.isFinite(then)) return "";
+  const days = Math.floor((Date.now() - then) / 86_400_000);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 14) return `${days} days ago`;
+  if (days < 60) return `${Math.round(days / 7)} weeks ago`;
+  return `${Math.round(days / 30)} months ago`;
+}
+
 /** Where a researched company operates, for the working-hours check. */
 function companyClock(company: ProspectResearch): CompanyClock | null {
   return resolveCompanyClock({
@@ -51,6 +64,11 @@ type Compose = {
   previewLoading: boolean;
   /** What the writer understood about the company before it wrote. */
   reasoning: { essence: string; observation: string; why_it_matters: string } | null;
+  /** Writing the second email rather than the first. */
+  followUp: boolean;
+  drafting: boolean;
+  /** The proposal travelling with this email as a PDF, if any. */
+  attachProposalId: string;
 };
 
 
@@ -78,8 +96,8 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
   const [compose, setCompose] = useState<Compose | null>(() => ({
       company,
       recipients: recipientsFor(company),
-      subject: company.outreach_subject || `A few observations on ${friendlyCompanyName(company.company_name)}`,
-      message: company.outreach_email || "",
+      subject: company.last_outreach_at ? "" : (company.outreach_subject || `A few observations on ${friendlyCompanyName(company.company_name)}`),
+      message: company.last_outreach_at ? "" : (company.outreach_email || ""),
       manual: "",
       hunting: false,
       sending: false,
@@ -94,6 +112,11 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
       previewHtml: "",
       previewLoading: false,
       reasoning: null,
+      // A company we have already written to opens straight into a follow-up,
+      // because sending the first email again is almost never what is meant.
+      followUp: Boolean(company.last_outreach_at),
+      drafting: false,
+      attachProposalId: "",
     }));
 
   const post = async (body: Record<string, unknown>) => {
@@ -103,6 +126,26 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
     return json;
   };
 
+
+  /**
+   * Writes the second email from the first. The draft is asked for rather than
+   * written on open, because it costs a model call and because the person may
+   * want to attach the proposal first: what is attached changes what it says.
+   */
+  const draftFollowUp = async () => {
+    if (!compose) return;
+    patchCompose({ drafting: true, error: "" });
+    try {
+      const json = await post({
+        action: "draft_follow_up",
+        id: compose.company.id,
+        attach_proposal_id: compose.attachProposalId || "",
+      });
+      patchCompose({ drafting: false, subject: json.subject || "", message: json.message || "", previewHtml: "" });
+    } catch (error) {
+      patchCompose({ drafting: false, error: error instanceof Error ? error.message : "The follow-up could not be written." });
+    }
+  };
 
   /** Uploads the optional cover at once, so only its storage path is held. */
   const uploadCover = async (file: File) => {
@@ -216,6 +259,7 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
         subject: compose.subject,
         message: compose.message,
         cover_storage_path: compose.cover?.path || "",
+        attach_proposal_id: compose.attachProposalId || "",
       });
       const failed = (json.failed || []).length;
       onClose();
@@ -243,6 +287,7 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
       onSend={sendOutreach}
       onUploadCover={uploadCover}
       onTogglePreview={togglePreview}
+      onDraftFollowUp={draftFollowUp}
     />
   );
 }
@@ -257,7 +302,7 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
  * was found some other way.
  */
 function ComposeEmailModal({
-  compose, onClose, onPatch, onHunt, onRewrite, onAddManual, onSend, onUploadCover, onTogglePreview,
+  compose, onClose, onPatch, onHunt, onRewrite, onAddManual, onSend, onUploadCover, onTogglePreview, onDraftFollowUp,
 }: {
   compose: Compose;
   onClose: () => void;
@@ -268,6 +313,8 @@ function ComposeEmailModal({
   onSend: () => void;
   onUploadCover: (file: File) => void;
   onTogglePreview: () => void;
+  /** Writes the second email from the first. */
+  onDraftFollowUp: () => void;
 }) {
   const { company, recipients, hunt } = compose;
   const busy = compose.hunting || compose.sending || compose.rewriting || compose.uploadingCover;
@@ -362,6 +409,53 @@ function ComposeEmailModal({
                 <p className="mt-1 text-xs text-slate-500">
                   Searched: {hunt.channels.join(", ") || "the open web"}. Try a social account instead, or add an address by hand.
                 </p>
+              )}
+            </div>
+          )}
+
+          {/* A company we have written to before. The first email is shown so
+              the person can see what was already said, and the follow-up is
+              written from it rather than from the research again. */}
+          {compose.company.last_outreach_at && (
+            <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#0A4FE8]">
+                  Already written to {timeAgo(compose.company.last_outreach_at)}
+                  {(compose.company.outreach_count || 0) > 1 ? ` (${compose.company.outreach_count} emails)` : ""}
+                </p>
+                <button
+                  type="button"
+                  onClick={onDraftFollowUp}
+                  disabled={compose.drafting}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#0A4FE8] px-2.5 py-1.5 text-xs font-semibold text-[#0A4FE8] disabled:opacity-60"
+                >
+                  {compose.drafting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  {compose.drafting ? "Writing" : "Write the follow-up"}
+                </button>
+              </div>
+              {compose.company.last_outreach_subject && (
+                <p className="mt-1.5 text-xs text-slate-600">
+                  Last subject: {compose.company.last_outreach_subject}
+                </p>
+              )}
+              {/* The proposal is what a follow-up has to offer, so it is chosen
+                  before the email is written: it changes what the email says. */}
+              {(compose.company.proposals || []).length > 0 && (
+                <label className="mt-2.5 block">
+                  <span className="mb-1 block text-xs font-semibold text-slate-600">Attach a proposal as a PDF</span>
+                  <select
+                    value={compose.attachProposalId}
+                    onChange={(event) => onPatch({ attachProposalId: event.target.value, previewHtml: "" })}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm text-slate-700"
+                  >
+                    <option value="">Do not attach one</option>
+                    {(compose.company.proposals || []).map((proposal) => (
+                      <option key={proposal.id} value={proposal.id}>
+                        {proposal.title || "Untitled proposal"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               )}
             </div>
           )}
