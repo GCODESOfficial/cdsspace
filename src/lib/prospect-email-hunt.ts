@@ -101,21 +101,47 @@ export async function huntCompanyEmails(input: {
   const seen = new Set<string>();
   const base = input.domain ? input.domain.replace(/^www\./, "").toLowerCase() : null;
 
+  /**
+   * The company's own site, as hostnames. An address that is not on the
+   * company's domain is only theirs if they themselves published it, so this
+   * is what separates "their contact page" from "a page that happens to
+   * mention them".
+   */
+  const ownHosts = new Set<string>();
+  const hostOf = (url: string) => {
+    try { return new URL(url).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; }
+  };
+  if (base) ownHosts.add(base);
+  if (input.website) { const host = hostOf(input.website); if (host) ownHosts.add(host); }
+
   const record = (raw: string, sourceUrl: string, channel: string) => {
     const email = raw.toLowerCase().trim().replace(/^mailto:/, "").split("?")[0];
     if (!email.includes("@") || NOISE.test(email)) return;
     if (seen.has(email)) return;
-    // A free mailbox is accepted here: read off a real page it is often exactly
-    // how a smaller company publishes its contact details.
-    if (!plausibleEmail(email, input.domain, input.companyName, { allowFreeMail: true })) return;
-    seen.add(email);
     const host = email.split("@")[1] || "";
+    const onDomain = Boolean(base) && (host === base || host.endsWith(`.${base}`));
+
+    // An address on a page the company does not own is only evidence when it
+    // is on the company's own domain. Anything else is whoever else appears on
+    // that page: a search for "@yesway.com email contact" reaches a WordPress
+    // author listing, and the gmail address on it belongs to the author, not
+    // to Yesway. Offering it under "published on their own pages" is how a
+    // proposal goes to a stranger.
+    const sourceHost = hostOf(sourceUrl);
+    const fromOwnSite = Boolean(sourceHost) && (ownHosts.has(sourceHost)
+      || Array.from(ownHosts).some((own) => sourceHost.endsWith(`.${own}`)));
+    if (!onDomain && !fromOwnSite) return;
+
+    // A free mailbox is accepted only on the company's own pages, where it is
+    // often exactly how a smaller company publishes its contact details.
+    if (!plausibleEmail(email, input.domain, input.companyName, { allowFreeMail: fromOwnSite })) return;
+    seen.add(email);
     emails.push({
       email,
       source_url: sourceUrl,
       kind: GENERIC_MAILBOX.test(email) ? "general" : "personal",
       channel,
-      on_domain: Boolean(base) && (host === base || host.endsWith(`.${base}`)),
+      on_domain: onDomain,
     });
   };
 
@@ -125,6 +151,11 @@ export async function huntCompanyEmails(input: {
     try {
       const page = await fetchPublicPage(url);
       visited.push(url);
+      // A company site often redirects to another hostname of its own, and the
+      // address is then recorded against the page we landed on, not the one we
+      // asked for. Trust the landing host too, or their own contact page stops
+      // counting as theirs.
+      if (channel === "own site") { const landed = hostOf(page.url); if (landed) ownHosts.add(landed); }
       for (const email of extractEmails(page.html, page.text)) record(email, page.url, channel);
       return page.links;
     } catch {
@@ -136,8 +167,9 @@ export async function huntCompanyEmails(input: {
   //    addresses. This is the only place an address can be trusted outright.
   const root = input.website || (input.domain ? `https://${input.domain}/` : null);
   if (root) {
+    const ownHost = hostOf(root);
+    if (ownHost) ownHosts.add(ownHost);
     const links = await readPage(root, "own site");
-    const ownHost = (() => { try { return new URL(root).hostname.replace(/^www\./, ""); } catch { return null; } })();
     const internal = links.filter((link) => {
       try {
         const parsed = new URL(link);

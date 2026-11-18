@@ -12,6 +12,7 @@ import { chatComplete } from "@/lib/ai/openai";
 import { CATEGORIES } from "@/lib/constants";
 import { fetchPublicPage, isSocialHost, normalizeDomain, researchPublicSite, searchOpenWeb, type SiteResearch } from "@/lib/sales-growth-research";
 import { detectListing, looksLikeStartup, normalizeCountry, sizeBandFor, type SizeBand } from "@/lib/prospect-directory";
+import { isInfrastructureMailbox } from "@/lib/email-infrastructure";
 import { isExcludedDomain } from "@/lib/prospect-exclusions";
 import { assessBrandConsistency, checkDomainVariants, domainVariantFinding, type BrandFinding, type DomainVariant } from "@/lib/prospect-brand";
 import { EMPTY_WEBSITE_SIGNALS, detectProspectIssues, type ProspectIssue, type WebsiteSignals } from "@/lib/prospect-issues";
@@ -503,6 +504,9 @@ export function plausibleEmail(
 ) {
   const domain = email.split("@")[1]?.toLowerCase() || "";
   if (!domain || PLACEHOLDER_DOMAIN.test(domain)) return false;
+  // A mailbox that administers a domain is not a way to reach the business,
+  // even when it sits on the business's own domain.
+  if (isInfrastructureMailbox(email)) return false;
   if (companyDomain) {
     const base = companyDomain.replace(/^www\./, "");
     if (domain === base || domain.endsWith(`.${base}`)) return true;
