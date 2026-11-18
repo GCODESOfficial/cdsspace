@@ -1050,6 +1050,7 @@ export default function DealProposalsPage() {
                 className="mt-2"
                 domain={form.target_url}
                 companyName={form.brand_name}
+                socials={[form.social_url]}
                 known={form.recipient_email ? [form.recipient_email] : []}
                 onPick={(email) => setForm((current) => ({ ...current, recipient_email: email }))}
                 label="Find an address"

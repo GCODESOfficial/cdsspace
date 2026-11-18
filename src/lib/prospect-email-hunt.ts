@@ -17,6 +17,7 @@
 import { fetchPublicPage, searchOpenWeb } from "@/lib/sales-growth-research";
 import { GENERIC_MAILBOX, plausibleEmail } from "@/lib/prospect-enrichment";
 import { isExcludedDomain } from "@/lib/prospect-exclusions";
+import { contactUrlFor, isLinkedInProfile, platformFor, readSocialContacts, type SocialContactRead } from "@/lib/social-contact-pages";
 
 export interface HuntedEmail {
   email: string;
@@ -34,6 +35,8 @@ export interface HuntReport {
   emails: HuntedEmail[];
   /** Every page actually opened, so the search is auditable. */
   visited: string[];
+  /** What each social profile gave, including the ones that gave nothing. */
+  socials: SocialContactRead[];
   /** Angles that were searched, whether or not they produced anything. */
   channels: string[];
   /** True when the hunt stopped because it ran out of time rather than pages. */
@@ -90,6 +93,8 @@ export async function huntCompanyEmails(input: {
   domain: string | null;
   website: string | null;
   country: string | null;
+  /** Social profiles already known for this company, from the caller. */
+  socials?: string[];
   /** Wall-clock ceiling. The route has its own limit; this keeps us inside it. */
   budgetMs?: number;
 }): Promise<HuntReport> {
@@ -114,6 +119,9 @@ export async function huntCompanyEmails(input: {
   if (base) ownHosts.add(base);
   if (input.website) { const host = hostOf(input.website); if (host) ownHosts.add(host); }
 
+  /** Profile pages confirmed to be this company's, trusted individually. */
+  const ownProfiles = new Set<string>();
+
   const record = (raw: string, sourceUrl: string, channel: string) => {
     const email = raw.toLowerCase().trim().replace(/^mailto:/, "").split("?")[0];
     if (!email.includes("@") || NOISE.test(email)) return;
@@ -130,11 +138,16 @@ export async function huntCompanyEmails(input: {
     const sourceHost = hostOf(sourceUrl);
     const fromOwnSite = Boolean(sourceHost) && (ownHosts.has(sourceHost)
       || Array.from(ownHosts).some((own) => sourceHost.endsWith(`.${own}`)));
-    if (!onDomain && !fromOwnSite) return;
+    // A social profile is the company speaking too, but only that one page:
+    // trusting facebook.com as a whole would put every stranger on Facebook
+    // back in the results. So the profile pages are trusted one URL at a time.
+    const fromOwnProfile = ownProfiles.has(sourceUrl);
+    const published = fromOwnSite || fromOwnProfile;
+    if (!onDomain && !published) return;
 
     // A free mailbox is accepted only on the company's own pages, where it is
     // often exactly how a smaller company publishes its contact details.
-    if (!plausibleEmail(email, input.domain, input.companyName, { allowFreeMail: fromOwnSite })) return;
+    if (!plausibleEmail(email, input.domain, input.companyName, { allowFreeMail: published })) return;
     seen.add(email);
     emails.push({
       email,
@@ -166,10 +179,12 @@ export async function huntCompanyEmails(input: {
   // 1. The company's own site, homepage first, then the pages that carry
   //    addresses. This is the only place an address can be trusted outright.
   const root = input.website || (input.domain ? `https://${input.domain}/` : null);
+  let homepageLinks: string[] = [];
   if (root) {
     const ownHost = hostOf(root);
     if (ownHost) ownHosts.add(ownHost);
     const links = await readPage(root, "own site");
+    homepageLinks = links;
     const internal = links.filter((link) => {
       try {
         const parsed = new URL(link);
@@ -182,7 +197,45 @@ export async function huntCompanyEmails(input: {
     }
   }
 
-  // 2. The open web, one angle at a time. Snippets are scanned first because
+  // 2. Their social profiles. A company that never put an address on its
+  //    website has often typed one into Facebook's contact box, because that
+  //    form asks for it outright. Yesway publishes only rewards@ on its site
+  //    and customerservice@ on its page.
+  //
+  //    The profiles come from the caller and from the company's own site,
+  //    never from a web search: a search for a company name reaches accounts
+  //    belonging to somebody else, and an address read off the wrong profile
+  //    is exactly the mistake this file exists to avoid. A link in their own
+  //    footer is the company telling us which account is theirs.
+  const profiles = new Set<string>();
+  for (const value of input.socials || []) {
+    const url = String(value || "").trim();
+    // LinkedIn is kept so the search can say why it yielded nothing.
+    if (url && (contactUrlFor(url) || isLinkedInProfile(url))) profiles.add(url);
+  }
+  for (const link of homepageLinks) {
+    if (profiles.size >= 6) break;
+    if (!platformFor(link)) continue;
+    if (!contactUrlFor(link) && !isLinkedInProfile(link)) continue;
+    profiles.add(link);
+  }
+
+  const socials: SocialContactRead[] = [];
+  for (const profile of Array.from(profiles).slice(0, 6)) {
+    if (outOfTime()) break;
+    const read = await readSocialContacts(profile);
+    if (!read) continue;
+    socials.push(read);
+    if (!read.declared.length && !read.mentioned.length) continue;
+    // The page was confirmed to be theirs before it was opened, so what it
+    // publishes counts the same as their own contact page.
+    ownProfiles.add(read.url);
+    visited.push(read.url);
+    for (const email of read.declared) record(email, read.url, `${read.platform} contact box`);
+    for (const email of read.mentioned) record(email, read.url, `${read.platform} profile`);
+  }
+
+  // 3. The open web, one angle at a time. Snippets are scanned first because
   //    they are free, then the most promising pages are actually opened.
   const angles = searchAngles(input.companyName, input.domain, input.country);
   const channels: string[] = [];
@@ -214,5 +267,5 @@ export async function huntCompanyEmails(input: {
     return a.email.localeCompare(b.email);
   });
 
-  return { emails: emails.slice(0, 40), visited, channels, exhausted: outOfTime() };
+  return { emails: emails.slice(0, 40), visited, channels, socials, exhausted: outOfTime() };
 }

@@ -20,6 +20,21 @@ const PAGES: Record<string, Page> = {
     text: "rewards@yesway.com storehelp2019@gmail.com",
     links: [],
   },
+  // Their own Facebook page, served the way Facebook really serves it: the
+  // address escaped inside embedded JSON, which is what made it invisible.
+  "https://www.facebook.com/YeswayStores/about": {
+    url: "https://www.facebook.com/YeswayStores/about",
+    html: '<script>{"text":"customerservice\\u0040yesway.com"},"field_type":"profile_email"}</script>',
+    text: "Yesway",
+    links: [],
+  },
+  // A different company's page, to prove facebook.com is not trusted wholesale.
+  "https://www.facebook.com/SomeoneElse/about": {
+    url: "https://www.facebook.com/SomeoneElse/about",
+    html: '<script>{"text":"stranger\\u0040someoneelse.com"},"field_type":"profile_email"}</script>',
+    text: "Someone Else",
+    links: [],
+  },
   "https://veradentalprostheses.com/author/osmani-tele1985gmail-com/": {
     url: "https://veradentalprostheses.com/author/osmani-tele1985gmail-com/",
     html: "<p>osmani.tele1985@gmail.com</p><p>info@yesway.com</p>",

@@ -135,6 +135,7 @@ export function ProposalPreviewModal({ source, label, onClose, onGenerated }: {
                   className="mt-2"
                   domain={seed.target_url}
                   companyName={seed.brand_name}
+                  socials={[seed.social_url]}
                   known={seed.recipient_email ? [seed.recipient_email] : []}
                   onPick={(email) => set("recipient_email", email)}
                   label="Find an address"

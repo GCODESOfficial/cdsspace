@@ -1034,11 +1034,21 @@ export async function POST(req: NextRequest) {
       const company = await glashMaybeOne<any>(`select * from public.prospect_companies where id=$1`, [id]);
       if (!company) return NextResponse.json({ error: "Company not found." }, { status: 404 });
 
+      // Research already resolved this company's social profiles, and the
+      // contact box on a Facebook page often carries an address that is
+      // nowhere on the website. These are the accounts we confirmed are
+      // theirs, so they are read as the company's own pages.
+      const profiles = (Array.isArray(company.socials) ? company.socials : [])
+        .map((entry: any) => String(entry?.url || "").trim())
+        .filter(Boolean)
+        .slice(0, 8);
+
       const report = await huntCompanyEmails({
         companyName: company.company_name,
         domain: company.domain,
         website: company.website,
         country: company.country || company.hq_country,
+        socials: profiles,
       });
 
       // Reading the company's pages finds what it chose to publish, which is

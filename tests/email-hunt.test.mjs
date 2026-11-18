@@ -54,11 +54,12 @@ process.env.GLASHDB_DATABASE_URL ||= PLACEHOLDER_DB;
 
 const { huntCompanyEmails } = await import(pathToFileURL(bundle).href);
 
-const run = () => huntCompanyEmails({
+const run = (socials) => huntCompanyEmails({
   companyName: "Yesway, Inc",
   domain: "yesway.com",
   website: "https://yesway.com/",
   country: null,
+  socials,
 });
 
 test("a stranger's address on an unrelated page is not offered", async () => {
@@ -96,4 +97,46 @@ test("every address returned is either on the domain or off their own site", asy
     assert.ok(entry.on_domain || ownSite,
       `${entry.email} came from ${entry.source_url}, which is neither their domain nor their site`);
   }
+});
+
+test("the contact box on their own Facebook page is read", () => {
+  // The address a customer actually gets a reply from was only ever on their
+  // Facebook page, never on the site.
+  return run(["https://www.facebook.com/YeswayStores/"]).then((report) => {
+    const entry = report.emails.find((item) => item.email === "customerservice@yesway.com");
+    assert.ok(entry, `not found among: ${report.emails.map((e) => e.email).join(", ")}`);
+    assert.match(entry.channel, /facebook contact box/);
+    assert.equal(report.socials.some((s) => s.platform === "facebook" && s.declared.includes("customerservice@yesway.com")), true);
+  });
+});
+
+test("a profile is only opened when it was given to us or found on their own site", async () => {
+  // This is the actual guarantee, and it is the one that matters: no profile
+  // is ever reached by searching the company name, because that is how a
+  // search lands on an account belonging to somebody else. The search below
+  // runs with no profiles supplied and the stub site links to none, so the
+  // open-web stage is free to roam and no profile is read at all.
+  const report = await run();
+  assert.deepEqual(report.socials, []);
+  for (const entry of report.emails) {
+    assert.ok(!/facebook\.com/.test(entry.source_url),
+      `${entry.email} was read from ${entry.source_url}, which nobody confirmed is theirs`);
+  }
+});
+
+test("an address on a supplied profile still has to belong to that company", async () => {
+  // A profile is trusted because the caller says it is theirs, so the second
+  // check still applies: an address on an unrelated corporate domain is not
+  // this company's however it was reached.
+  const report = await run(["https://www.facebook.com/SomeoneElse/"]);
+  const leaked = report.emails.find((item) => item.email === "stranger@someoneelse.com");
+  assert.ok(!leaked, "someoneelse.com is not Yesway and must not be offered as theirs");
+});
+
+test("a profile that publishes nothing is still reported", async () => {
+  // Silence reads as "they have no Facebook", which is a different answer.
+  const report = await run(["https://www.linkedin.com/company/yesway/"]);
+  const linkedin = report.socials.find((s) => s.platform === "linkedin");
+  assert.ok(linkedin, "LinkedIn should be reported rather than dropped");
+  assert.match(linkedin.note, /signed-in session/);
 });

@@ -4,8 +4,9 @@
  * "Find an address", wherever an email is being sent.
  *
  * One button, shared by every surface that sends mail, because the work is the
- * same everywhere: read what the company published, then build the addresses
- * it probably has and ask its own mail server about each one.
+ * same everywhere: read what the company published on its site and in the
+ * contact boxes on its social profiles, then build the addresses it probably
+ * has and ask its own mail server about each one.
  *
  * The two kinds are shown apart and neither is used without being chosen. An
  * address read off a contact page is a fact; one built from a pattern is an
@@ -17,9 +18,10 @@ import { useState } from "react";
 import { Loader2, Search } from "lucide-react";
 
 type FoundEmail = { email: string; source_url: string; kind: string; channel: string; on_domain: boolean };
+type SocialRead = { platform: string; url: string; declared: string[]; mentioned: string[]; note: string };
 type GuessedEmail = { email: string; basis: string; kind: "role" | "person"; state: "valid" | "unknown"; detail: string };
 
-export function FindEmailButton({ domain, companyName, people, known, onPick, label = "Find email addresses", className = "" }: {
+export function FindEmailButton({ domain, companyName, people, known, socials, onPick, label = "Find email addresses", className = "" }: {
   /** The company's website or domain. Without one there is nothing to search. */
   domain: string | null | undefined;
   companyName?: string | null;
@@ -27,6 +29,13 @@ export function FindEmailButton({ domain, companyName, people, known, onPick, la
   people?: Array<{ full_name: string; job_title?: string | null }>;
   /** Addresses already in hand, so a check is not spent confirming them. */
   known?: string[];
+  /**
+   * Social profiles known to be this company's. Facebook's contact box often
+   * carries an address that is nowhere on the website, so these are read as
+   * the company's own pages. Only profiles we already hold for them are sent:
+   * a profile found by searching a company name is often somebody else's.
+   */
+  socials?: Array<string | null | undefined>;
   /** Called with an address the person chose. */
   onPick: (email: string) => void;
   label?: string;
@@ -34,7 +43,7 @@ export function FindEmailButton({ domain, companyName, people, known, onPick, la
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ found: FoundEmail[]; guesses: GuessedEmail[]; note: string; visited: string[] } | null>(null);
+  const [result, setResult] = useState<{ found: FoundEmail[]; guesses: GuessedEmail[]; note: string; visited: string[]; socials: SocialRead[] } | null>(null);
   const [used, setUsed] = useState<string[]>([]);
 
   const search = async () => {
@@ -45,11 +54,23 @@ export function FindEmailButton({ domain, companyName, people, known, onPick, la
       const response = await fetch("/api/admin/email-finder", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ domain, company_name: companyName || "", people: people || [], known: known || [] }),
+        body: JSON.stringify({
+          domain,
+          company_name: companyName || "",
+          people: people || [],
+          known: known || [],
+          socials: (socials || []).filter(Boolean),
+        }),
       });
       const json = await response.json().catch(() => ({}));
       if (!response.ok || !json.ok) throw new Error(json.error || "The search could not be completed.");
-      setResult({ found: json.found || [], guesses: json.guesses || [], note: json.note || "", visited: json.visited || [] });
+      setResult({
+        found: json.found || [],
+        guesses: json.guesses || [],
+        note: json.note || "",
+        visited: json.visited || [],
+        socials: json.socials || [],
+      });
     } catch (searchError) {
       setError(searchError instanceof Error ? searchError.message : "The search could not be completed.");
     } finally {
@@ -77,7 +98,7 @@ export function FindEmailButton({ domain, companyName, people, known, onPick, la
 
       {busy && (
         <p className="mt-1.5 text-xs text-slate-500">
-          Reading their site and asking their mail server about the addresses they are likely to have. This takes up to a minute.
+          Reading their site and their social profiles, then asking their mail server about the addresses they are likely to have. This takes up to a minute.
         </p>
       )}
 
@@ -109,8 +130,23 @@ export function FindEmailButton({ domain, companyName, people, known, onPick, la
             </>
           ) : (
             <p className="text-xs text-slate-500">
-              Nothing published across {result.visited.length} page{result.visited.length === 1 ? "" : "s"} of their site.
+              Nothing published across {result.visited.length} page{result.visited.length === 1 ? "" : "s"} of their site and profiles.
             </p>
+          )}
+
+          {result.socials.length > 0 && (
+            <div className="mt-3 border-t border-slate-200 pt-2.5">
+              <p className="text-xs font-semibold text-slate-600">Their social profiles</p>
+              <ul className="mt-1.5 space-y-1">
+                {result.socials.map((social) => (
+                  <li key={social.url} className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                    <span className="font-semibold capitalize text-[#07133B]">{social.platform}</span>
+                    <span>{social.note}</span>
+                    <a href={social.url} target="_blank" rel="noopener noreferrer" className="break-all text-[#0A4FE8]">{social.url}</a>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
 
           {result.guesses.length > 0 && (

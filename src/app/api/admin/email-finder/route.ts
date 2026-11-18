@@ -12,8 +12,9 @@ import { huntCompanyEmails } from "@/lib/prospect-email-hunt";
  *
  * The prospect composer had this and nothing else did, so every other surface
  * that sends mail left the person to find an address by hand. This is the same
- * work behind one endpoint: read the company's public pages, then build the
- * addresses it probably has and put each one to its own mail server.
+ * work behind one endpoint: read the company's public pages and the contact
+ * boxes on its social profiles, then build the addresses it probably has and
+ * put each one to its own mail server.
  *
  * It answers with the two kinds kept apart. Found addresses were read off a
  * page and can be used as they are. Likely addresses were built from a pattern
@@ -59,6 +60,20 @@ export async function POST(req: NextRequest) {
       .slice(0, 12)
     : [];
 
+  // Social profiles the caller already holds. They are trusted as the
+  // company's own pages, so each one has to be a profile link and nothing
+  // else; anything unparseable is dropped rather than opened.
+  const socials = Array.isArray(body.socials)
+    ? (body.socials as unknown[])
+      .map((value) => {
+        const raw = String((value as { url?: string })?.url || value || "").trim().slice(0, 500);
+        if (!/^https?:\/\//i.test(raw)) return "";
+        try { return new URL(raw).toString(); } catch { return ""; }
+      })
+      .filter(Boolean)
+      .slice(0, 8)
+    : [];
+
   const known = Array.isArray(body.known)
     ? (body.known as unknown[]).map((value) => String(value || "").trim().toLowerCase()).filter(Boolean).slice(0, 50)
     : [];
@@ -67,7 +82,7 @@ export async function POST(req: NextRequest) {
   // person could have found themselves, so it runs first and always.
   let found: Awaited<ReturnType<typeof huntCompanyEmails>> | null = null;
   try {
-    found = await huntCompanyEmails({ companyName: companyName || domain, domain, website: `https://${domain}`, country: null });
+    found = await huntCompanyEmails({ companyName: companyName || domain, domain, website: `https://${domain}`, country: null, socials });
   } catch {
     found = null;
   }
@@ -87,6 +102,7 @@ export async function POST(req: NextRequest) {
     domain,
     found: found?.emails || [],
     visited: found?.visited || [],
+    socials: found?.socials || [],
     guesses: report.guesses,
     note: report.note,
     basis: report.basis,
