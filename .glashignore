@@ -49,3 +49,13 @@ whatsapp-bridge/node_modules/
 .next-searchable-dev/
 .next-verify/
 artifacts/
+
+# Christmas brochure design sources, 14MB and referenced by nothing in src.
+# The art the proposal deck serves is public/proposal-xmas/*.svg; these are the
+# print brochure masters kept for the designers. They pushed the upload to
+# 64MB, which timed out at 180s.
+/public/xmas offer/
+
+# An earlier encode of the hero video, superseded by public/videos/hero-main-*
+# and referenced nowhere.
+/public/videos/video-main.mp4
