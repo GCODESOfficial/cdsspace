@@ -9,6 +9,8 @@
 import { useEffect, useState } from "react";
 import { FileText, Loader2, X } from "lucide-react";
 
+import { FindEmailButton } from "@/components/email/FindEmailButton";
+
 type Seed = {
   brand_name: string;
   target_url: string;
@@ -124,7 +126,20 @@ export function ProposalPreviewModal({ source, label, onClose, onGenerated }: {
               <label><span className="mb-1.5 block text-xs font-semibold text-slate-600">Proposal title <span className="font-normal text-slate-400">(optional)</span></span><input value={title} onChange={(event) => setTitle(event.target.value)} disabled={generating} placeholder="Written for you if left blank" className={input} /></label>
               <label><span className="mb-1.5 block text-xs font-semibold text-slate-600">Website</span><input type="url" value={seed.target_url} onChange={(event) => set("target_url", event.target.value)} disabled={generating} placeholder="https://" className={input} /></label>
               <label><span className="mb-1.5 block text-xs font-semibold text-slate-600">Social link</span><input type="url" value={seed.social_url} onChange={(event) => set("social_url", event.target.value)} disabled={generating} placeholder="https://" className={input} /></label>
-              <label className="sm:col-span-2"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Send to</span><input type="email" value={seed.recipient_email} onChange={(event) => set("recipient_email", event.target.value)} disabled={generating} placeholder="Recipient email (optional)" className={input} /></label>
+              <div className="sm:col-span-2">
+                <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Send to</span><input type="email" value={seed.recipient_email} onChange={(event) => set("recipient_email", event.target.value)} disabled={generating} placeholder="Recipient email (optional)" className={input} /></label>
+                {/* A proposal with nowhere to send it is the common case here,
+                    so the search sits beside the field rather than on another
+                    page. The chosen address replaces what is in the box. */}
+                <FindEmailButton
+                  className="mt-2"
+                  domain={seed.target_url}
+                  companyName={seed.brand_name}
+                  known={seed.recipient_email ? [seed.recipient_email] : []}
+                  onPick={(email) => set("recipient_email", email)}
+                  label="Find an address"
+                />
+              </div>
               <label className="sm:col-span-2">
                 <span className="mb-1.5 flex items-baseline justify-between gap-2 text-xs font-semibold text-slate-600">
                   What the proposal argues

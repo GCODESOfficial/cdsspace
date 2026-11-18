@@ -8,6 +8,7 @@ import {
   Facebook, Gift, Linkedin, ListChecks, Loader2, Mail, MessageCircle, Paperclip, PenLine, Plus, RotateCw, Search, Send, SquarePen, Trash2, Upload, Users, X, Youtube,
 } from "lucide-react";
 import ProposalDeckView, { ProposalEditProvider, ProposalKindProvider } from "@/components/proposal/ProposalDeck";
+import { FindEmailButton } from "@/components/email/FindEmailButton";
 import { useSelectedLanguage } from "@/lib/use-selected-language";
 import { appConfirm } from "@/lib/app-notify";
 import { BusinessHoursBadge, outsideHours } from "@/components/deals/BusinessHoursBadge";
@@ -1041,7 +1042,19 @@ export default function DealProposalsPage() {
             <Field label="Brand name" required value={form.brand_name} onChange={(value) => setForm({ ...form, brand_name: value })} />
             <Field label="Website" type="url" placeholder="https://example.com" value={form.target_url} onChange={(value) => setForm({ ...form, target_url: value })} />
             <Field label="Social media link" type="url" placeholder="https://…" value={form.social_url} onChange={(value) => setForm({ ...form, social_url: value })} />
-            <Field label="Recipient email" type="email" value={form.recipient_email} onChange={(value) => setForm({ ...form, recipient_email: value })} />
+            <div>
+              <Field label="Recipient email" type="email" value={form.recipient_email} onChange={(value) => setForm({ ...form, recipient_email: value })} />
+              {/* Raising a proposal with no address to send it to is the usual
+                  case, so the search sits with the field. */}
+              <FindEmailButton
+                className="mt-2"
+                domain={form.target_url}
+                companyName={form.brand_name}
+                known={form.recipient_email ? [form.recipient_email] : []}
+                onPick={(email) => setForm((current) => ({ ...current, recipient_email: email }))}
+                label="Find an address"
+              />
+            </div>
             <Field label="Proposal title" placeholder="Optional" value={form.title} onChange={(value) => setForm({ ...form, title: value })} />
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold text-slate-600">Custom cover image (16:9)</span>
