@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle, ArrowDownWideNarrow, Ban, ArrowUpNarrowWide, Bookmark, Building2, CalendarPlus, ChevronDown, ChevronUp, Chrome, ClipboardCheck, Download, ExternalLink, EyeOff, FileText, Globe, Landmark, Library, Link2, Loader2,
-  AtSign, Code2, Hourglass, Mail, MapPin, MonitorSmartphone, Palette, Play, Plus, RefreshCw, Search, Send, Share2, SlidersHorizontal, Square, Target, Trash2, TrendingUp, Unplug, Users, X,
+  AtSign, BookmarkMinus, Code2, Hourglass, Mail, MapPin, MonitorSmartphone, Palette, Play, Plus, RefreshCw, Search, Send, Share2, SlidersHorizontal, Square, Target, Trash2, TrendingUp, Unplug, Users, X,
 } from "lucide-react";
 import { appConfirm } from "@/lib/app-notify";
 import { DIRECTORY_TARGET, SIZE_BANDS, STOCK_EXCHANGES } from "@/lib/prospect-directory";
@@ -39,7 +39,7 @@ const EMPTY_FILTERS = {
   q: "", country: "", industry: "", size_band: "", status: "", review: "", priority: "",
   website_status: "", activity: "", is_public: "", is_startup: "", multi_country: "",
   founded_from: "", founded_to: "", staff_from: "", staff_to: "", exchange: "", letter: "",
-  has_website: "", hide_inactive: "", hide_queued: "", exclude_us: "", exclude_ee: "", added_recently: "", hide_broken: "", issues: "", issues_any: "", reachable_decision_maker: "",
+  has_website: "", hide_inactive: "", hide_queued: "", hide_shortlisted: "", exclude_us: "", exclude_ee: "", added_recently: "", hide_broken: "", issues: "", issues_any: "", reachable_decision_maker: "",
   score_from: "", score_to: "",
 };
 
@@ -71,7 +71,7 @@ const FILTER_LABELS: Record<keyof typeof EMPTY_FILTERS, string> = {
   q: "Search", country: "Country", industry: "Industry", size_band: "Company size", status: "Research state", review: "Review state",
   priority: "Priority", website_status: "Website", activity: "Trading status", is_public: "Publicly traded", is_startup: "Startup",
   multi_country: "More than one country", founded_from: "Founded from", founded_to: "Founded to", staff_from: "Staff from", staff_to: "Staff to",
-  exchange: "Stock exchange", letter: "Starts with", has_website: "Has a website", hide_inactive: "Hide inactive and dormant", hide_queued: "Ignore queued companies", added_recently: "Added in the last 7 days", exclude_us: "Exclude United States", exclude_ee: "Exclude Estonia", hide_broken: "Hide broken websites",
+  exchange: "Stock exchange", letter: "Starts with", has_website: "Has a website", hide_inactive: "Hide inactive and dormant", hide_queued: "Ignore queued companies", hide_shortlisted: "Hide companies already shortlisted", added_recently: "Added in the last 7 days", exclude_us: "Exclude United States", exclude_ee: "Exclude Estonia", hide_broken: "Hide broken websites",
   issues: "Issues", issues_any: "Issue theme", reachable_decision_maker: "Reachable decision maker", score_from: "Deal score from", score_to: "Deal score to",
 };
 
@@ -1130,6 +1130,14 @@ export default function ProspectGenerationPage() {
             onClick={() => setFilter("hide_queued", filters.hide_queued === "true" ? "" : "true")}
             icon={Hourglass}
             label="Ignore queued"
+          />
+          {/* Everything already taken forward drops out, so a long sweep can be
+              worked through without meeting the same companies again. */}
+          <Toggle
+            active={filters.hide_shortlisted === "true"}
+            onClick={() => setFilter("hide_shortlisted", filters.hide_shortlisted === "true" ? "" : "true")}
+            icon={BookmarkMinus}
+            label="Hide shortlisted"
           />
         </div>
 

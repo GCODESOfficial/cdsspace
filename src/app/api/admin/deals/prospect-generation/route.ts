@@ -179,6 +179,7 @@ async function companyFilters(params: URLSearchParams) {
   const hasWebsite = boolValue(params.get("has_website"));
   const hideInactive = boolValue(params.get("hide_inactive"));
   const hideQueued = boolValue(params.get("hide_queued"));
+  const hideShortlisted = boolValue(params.get("hide_shortlisted"));
   const excludeUs = boolValue(params.get("exclude_us"));
   const addedRecently = boolValue(params.get("added_recently"));
   const hideBroken = boolValue(params.get("hide_broken"));
@@ -225,6 +226,13 @@ async function companyFilters(params: URLSearchParams) {
   // A company still waiting on research has nothing to judge yet, so the list
   // can be narrowed to the ones that have actually been looked at.
   if (hideQueued === true) conditions.push("enrichment_status <> 'queued'");
+  // Companies already taken forward, so a sweep shows only what is still to
+  // be judged. Being on the checklist is the durable record of that, and it
+  // outlives the review state: a company that was shortlisted and has since
+  // been promoted has still been dealt with and must not come back.
+  if (hideShortlisted === true) {
+    conditions.push("prospect_id is null and coalesce(review_status, 'new') <> 'shortlisted'");
+  }
   // What arrived this week. created_at is never null on this table, and it is
   // indexed, so the window stays an index read rather than a scan.
   if (addedRecently === true) conditions.push("created_at >= now() - interval '7 days'");
