@@ -13,6 +13,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { sendEmail } from "@/lib/email-from";
+import { cronRequestAllowed } from "@/lib/security/cron-auth";
 import {
   collectDailyReport,
   renderDailyReportHtml,
@@ -28,9 +29,9 @@ const RECIPIENTS = (process.env.DAILY_REPORT_RECIPIENTS || "contact.cdsspace@gma
   .split(",").map((e) => e.trim()).filter(Boolean);
 
 function authorized(req: NextRequest) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return true;
-  return (req.headers.get("authorization") || "") === `Bearer ${secret}`;
+  // Shared so that a missing secret fails shut in production here and
+  // everywhere else at once. See src/lib/security/cron-auth.ts.
+  return cronRequestAllowed(req);
 }
 
 export async function GET(req: NextRequest) {

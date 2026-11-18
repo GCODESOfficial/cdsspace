@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { processClientChatEscalations } from "@/lib/client-chat-escalation";
+import { cronRequestAllowed } from "@/lib/security/cron-auth";
 
 // Point the production scheduler at this route every minute. When a
 // CRON_SECRET is configured, send it as `Authorization: Bearer <secret>`.
@@ -9,9 +10,9 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 function authorized(request: NextRequest) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return true;
-  return (request.headers.get("authorization") || "") === `Bearer ${secret}`;
+  // Shared so that a missing secret fails shut in production here and
+  // everywhere else at once. See src/lib/security/cron-auth.ts.
+  return cronRequestAllowed(request);
 }
 
 export async function GET(request: NextRequest) {

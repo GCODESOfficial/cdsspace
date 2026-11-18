@@ -98,15 +98,25 @@ function isPrivateAddress(address: string): boolean {
   return true;
 }
 
-/** Whether this mail host resolves somewhere we are willing to connect. */
-async function reachablePublicly(host: string): Promise<boolean> {
-  if (net.isIP(host)) return !isPrivateAddress(host);
+/**
+ * The address to connect to, once it is known to be a public one.
+ *
+ * Returning the address rather than a yes answers the gap between checking
+ * and connecting: resolving the name here and letting the socket resolve it
+ * again leaves a window where a domain owner serving a one-second record can
+ * answer publicly for the check and privately for the connection. The
+ * hostname still goes into the SMTP conversation, which is all the server
+ * needs; only the destination is pinned.
+ */
+async function publicAddressFor(host: string): Promise<string | null> {
+  if (net.isIP(host)) return isPrivateAddress(host) ? null : host;
   try {
     const addresses = await dns.lookup(host, { all: true });
-    if (!addresses.length) return false;
-    return !addresses.some((entry) => isPrivateAddress(entry.address));
+    if (!addresses.length) return null;
+    if (addresses.some((entry) => isPrivateAddress(entry.address))) return null;
+    return addresses[0].address;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -131,7 +141,7 @@ type Conversation = {
 };
 
 /** Opens one SMTP conversation and keeps it open for several questions. */
-async function openConversation(host: string): Promise<Conversation | null> {
+async function openConversation(host: string, address: string): Promise<Conversation | null> {
   return new Promise((resolve) => {
     const socket = new Socket();
     let buffer = "";
@@ -168,7 +178,8 @@ async function openConversation(host: string): Promise<Conversation | null> {
 
     const greet = new Promise<{ code: number; text: string }>((answer) => { waiting = answer; });
 
-    socket.connect(25, host, async () => {
+    // Connect to the address that was vetted, not to the name again.
+    socket.connect(25, address, async () => {
       try {
         const hello = await greet;
         if (hello.code >= 400) { socket.destroy(); finish(null); return; }
@@ -229,12 +240,13 @@ export async function verifyAddresses(input: {
   }
 
   // The domain owner chooses this host, so where it points is checked before
-  // anything is opened.
-  if (!(await reachablePublicly(mail.host))) {
+  // anything is opened, and the checked address is what gets connected to.
+  const address = await publicAddressFor(mail.host);
+  if (!address) {
     return unknownAll("This domain's mail server does not resolve to a public address, so it was not contacted.");
   }
 
-  const conversation = await openConversation(mail.host);
+  const conversation = await openConversation(mail.host, address);
   if (!conversation) return unknownAll("The mail server did not accept a connection, so nothing could be checked.");
 
   try {

@@ -71,6 +71,40 @@ function assertSafeName(name: string, what: string): string {
 }
 
 /**
+ * What the archive must not keep.
+ *
+ * The record is copied whole so that nothing depends on which columns existed
+ * at the time, and for team_members "whole" includes the password hash, its
+ * salt, the live session token and the invite token. None of that is wanted
+ * here. The archive exists to answer questions about work and payment long
+ * after someone has gone, and a credential sitting in a cold table is only
+ * ever a way in: it is read by nothing today, and the day somebody adds a
+ * restore screen is the day it becomes exposure.
+ *
+ * Nothing is lost that should be kept. An account put back from the archive
+ * should be given a fresh password rather than silently regain the old one,
+ * and its old sessions should stay dead.
+ */
+const SECRET_COLUMN = /(password|secret|salt|token|api_key|private_key|otp|hash)/i;
+
+/** Columns that match by name but hold no credential. */
+const NOT_A_SECRET = new Set(["password_changed_at", "password_updated_at", "token_count", "hash_algorithm"]);
+
+function redactSecrets(record: Record<string, unknown>): Record<string, unknown> {
+  const safe: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (!NOT_A_SECRET.has(key) && SECRET_COLUMN.test(key) && value !== null && value !== undefined) {
+      // Kept as a marker so a reader knows the column existed and held
+      // something, without the something.
+      safe[key] = "[removed before archiving]";
+      continue;
+    }
+    safe[key] = value;
+  }
+  return safe;
+}
+
+/**
  * Copies rows into the archive. Returns how many were stored.
  *
  * Call this immediately before the delete and let it throw: the caller must
@@ -104,7 +138,7 @@ export async function archiveRecords(input: ArchiveInput): Promise<number> {
           `select to_jsonb(t) as record from public.${entry.table} t where t.${entry.column}::text = $1 limit 2000`,
           [id],
         );
-        if (rows.length) relatedRows[entry.table] = rows.map((item) => item.record);
+        if (rows.length) relatedRows[entry.table] = rows.map((item) => redactSecrets(item.record));
       } catch (error) {
         // A related table that has since been renamed or dropped must not stop
         // the deletion: the record itself is what has to be kept, and blocking
@@ -115,7 +149,7 @@ export async function archiveRecords(input: ArchiveInput): Promise<number> {
       }
     }
 
-    const record = row.record as Record<string, unknown>;
+    const record = redactSecrets(row.record as Record<string, unknown>);
     const label = labelColumns
       .map((column) => record[column])
       .find((value) => typeof value === "string" && value.trim());

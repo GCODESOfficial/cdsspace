@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cancelExpiredInvoices } from "@/lib/finance/invoice-auto-cancel";
+import { cronRequestAllowed } from "@/lib/security/cron-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function authorized(req: NextRequest) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return true;
-  return (req.headers.get("authorization") || "") === `Bearer ${secret}`;
+  // Shared so that a missing secret fails shut in production here and
+  // everywhere else at once. See src/lib/security/cron-auth.ts.
+  return cronRequestAllowed(req);
 }
 
 export async function GET(req: NextRequest) {

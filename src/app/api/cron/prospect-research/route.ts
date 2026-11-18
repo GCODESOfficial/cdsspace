@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { activeResearchRun, advanceResearchRun } from "@/lib/prospect-research-runner";
 import { runDomainDiscoveryPass } from "@/lib/prospect-domain-discovery";
 import { runContactDiscoveryPass } from "@/lib/prospect-contact-discovery";
+import { cronRequestAllowed } from "@/lib/security/cron-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,9 +16,9 @@ export const maxDuration = 300;
  * missed schedule only slows the work rather than stopping it.
  */
 function authorized(req: NextRequest) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return true;
-  return (req.headers.get("authorization") || "") === `Bearer ${secret}`;
+  // Shared so that a missing secret fails shut in production here and
+  // everywhere else at once. See src/lib/security/cron-auth.ts.
+  return cronRequestAllowed(req);
 }
 
 export async function GET(req: NextRequest) {
