@@ -4,8 +4,8 @@ import { requireAdmin } from "@/lib/admin-api-auth";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { proposalPdf } from "@/lib/deal-company-profile";
 import { buildFollowUpEmail } from "@/lib/prospect-followup";
-import { buildCandidates, usableDomain } from "@/lib/email-candidates";
-import { verifyAddresses } from "@/lib/email-verify";
+import { usableDomain } from "@/lib/email-candidates";
+import { resolveLikelyAddresses } from "@/lib/email-finder";
 import { assertTrustedMutationOrigin } from "@/lib/intelligence/security";
 import { checkIntelligenceRateLimit } from "@/lib/intelligence/rate-limit";
 import { runDomainDiscoveryPass } from "@/lib/prospect-domain-discovery";
@@ -1053,25 +1053,15 @@ export async function POST(req: NextRequest) {
       ).catch(() => []);
       const domain = usableDomain(company.domain || company.website);
       const knownAddresses = (Array.isArray(company.emails) ? company.emails : []).map((entry: any) => String(entry?.email || ""));
-      const candidates = domain
-        ? buildCandidates({
+      const report2 = domain
+        ? await resolveLikelyAddresses({
           domain,
           people: contacts.map((contact) => ({ fullName: contact.full_name, jobTitle: contact.job_title })),
           known: [...knownAddresses, ...report.emails.map((found) => found.email)],
           limit: 48,
         })
-        : [];
-      const checked = candidates.length
-        ? await verifyAddresses({ domain, emails: candidates.map((candidate) => candidate.email), limit: 48 })
-        : { verdicts: [], catchAll: false, checked: false, note: "" };
-      const byEmail = new Map(checked.verdicts.map((verdict) => [verdict.email, verdict]));
-      const guesses = candidates
-        .map((candidate) => ({ ...candidate, ...(byEmail.get(candidate.email) || { state: "unknown" as const, detail: "Not checked." }) }))
-        // A rejected address is noise. Keep what the server confirmed, and
-        // what it would not answer for, which a person may still judge.
-        .filter((candidate) => candidate.state !== "invalid")
-        .sort((a, b) => (a.state === b.state ? 0 : a.state === "valid" ? -1 : 1))
-        .slice(0, 24);
+        : { guesses: [], note: "", basis: "none" as const };
+      const guesses = report2.guesses;
 
       // Merge into what enrichment already found rather than replacing it: an
       // address discovered earlier is not invalidated by a later search.
@@ -1100,9 +1090,8 @@ export async function POST(req: NextRequest) {
         // Built, not found. The composer shows these apart from the addresses
         // that were actually read off a page.
         guesses,
-        guess_note: checked.catchAll
-          ? "This domain accepts any address, so none of these could be confirmed."
-          : checked.note,
+        guess_note: report2.note,
+        guess_basis: report2.basis,
       });
     }
 

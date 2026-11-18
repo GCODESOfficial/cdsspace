@@ -21,7 +21,7 @@
  */
 import "server-only";
 
-import { Socket } from "node:net";
+import net, { Socket } from "node:net";
 import { randomBytes } from "node:crypto";
 import { promises as dns } from "node:dns";
 
@@ -45,8 +45,20 @@ const PROBE_FROM = process.env.EMAIL_VERIFY_FROM
   || process.env.EMAIL_FROM
   || "support@cdsspace.pro";
 
-const PROBE_HELO = process.env.EMAIL_VERIFY_HELO
+const RAW_HELO = process.env.EMAIL_VERIFY_HELO
   || (process.env.NEXT_PUBLIC_SITE_URL || "cdsspace.pro").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+// Same line-protocol rule as the address: a stray newline in a configured
+// value would be an injected command.
+const PROBE_HELO = /^[A-Za-z0-9.-]+$/.test(RAW_HELO) ? RAW_HELO : "cdsspace.pro";
+
+/**
+ * An address safe to put inside an SMTP command.
+ *
+ * No spaces, no angle brackets and above all no carriage return or line feed:
+ * SMTP is a line protocol, so a newline inside an address ends the command and
+ * turns the rest into another one.
+ */
+const SAFE_ADDRESS = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 /** How long one conversation may take before it is abandoned. */
 const SOCKET_TIMEOUT_MS = 7000;
@@ -62,6 +74,41 @@ const ALWAYS_ACCEPTS = [
   /\.outlook\.com\.?$/i, /\bprotection\.outlook\b/i,
   /\.pphosted\.com\.?$/i, /\bmimecast\b/i, /\bbarracuda\b/i,
 ];
+
+/**
+ * An address inside the machine or the network it sits on.
+ *
+ * MX records are controlled by whoever owns the domain, so a domain we were
+ * asked about can point its mail server at 127.0.0.1 or at a cloud metadata
+ * address and have us open the connection on its behalf. The page reader
+ * already refuses these; the mail check has to refuse them too, or it is the
+ * way in that the page reader closed.
+ */
+function isPrivateAddress(address: string): boolean {
+  if (net.isIPv4(address)) {
+    const [a, b] = address.split(".").map(Number);
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254)
+      || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
+  }
+  if (net.isIPv6(address)) {
+    const ip = address.toLowerCase();
+    return ip === "::1" || ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("fe80:");
+  }
+  // Not an address we can judge, so not one we will connect to.
+  return true;
+}
+
+/** Whether this mail host resolves somewhere we are willing to connect. */
+async function reachablePublicly(host: string): Promise<boolean> {
+  if (net.isIP(host)) return !isPrivateAddress(host);
+  try {
+    const addresses = await dns.lookup(host, { all: true });
+    if (!addresses.length) return false;
+    return !addresses.some((entry) => isPrivateAddress(entry.address));
+  } catch {
+    return false;
+  }
+}
 
 export type DomainMail = { host: string; alwaysAccepts: boolean } | null;
 
@@ -130,7 +177,16 @@ async function openConversation(host: string): Promise<Conversation | null> {
         const from = await say(`MAIL FROM:<${PROBE_FROM}>`);
         if (from.code >= 400) { socket.destroy(); finish(null); return; }
         finish({
-          ask: (address: string) => say(`RCPT TO:<${address}>`),
+          ask: (address: string) => {
+            // SMTP is a line protocol: a carriage return inside an address
+            // ends the command and whatever follows is read as the next one.
+            // Everything reaching here today is built internally, and this is
+            // what keeps that from being load-bearing.
+            if (!SAFE_ADDRESS.test(address)) {
+              return Promise.resolve({ code: 599, text: "Refused: unsafe address." });
+            }
+            return say(`RCPT TO:<${address}>`);
+          },
           close: () => { try { socket.write("QUIT\r\n"); } catch { /* already gone */ } socket.destroy(); },
         });
       } catch {
@@ -152,8 +208,11 @@ export async function verifyAddresses(input: {
   emails: string[];
   limit?: number;
 }): Promise<{ verdicts: Verdict[]; catchAll: boolean; checked: boolean; note: string }> {
-  const emails = Array.from(new Set(input.emails.map((value) => value.trim().toLowerCase()).filter(Boolean)))
-    .slice(0, Math.min(Math.max(Number(input.limit) || 40, 1), 100));
+  const emails = Array.from(new Set(
+    input.emails
+      .map((value) => String(value || "").trim().toLowerCase())
+      .filter((value) => SAFE_ADDRESS.test(value)),
+  )).slice(0, Math.min(Math.max(Number(input.limit) || 40, 1), 100));
   const unknownAll = (note: string) => ({
     verdicts: emails.map((email) => ({ email, state: "unknown" as const, detail: note })),
     catchAll: false,
@@ -167,6 +226,12 @@ export async function verifyAddresses(input: {
   if (!mail) return unknownAll("This domain has no mail server, so nothing could be checked.");
   if (mail.alwaysAccepts) {
     return unknownAll("This domain is hosted by a provider that accepts every address at the door, so a check here proves nothing.");
+  }
+
+  // The domain owner chooses this host, so where it points is checked before
+  // anything is opened.
+  if (!(await reachablePublicly(mail.host))) {
+    return unknownAll("This domain's mail server does not resolve to a public address, so it was not contacted.");
   }
 
   const conversation = await openConversation(mail.host);

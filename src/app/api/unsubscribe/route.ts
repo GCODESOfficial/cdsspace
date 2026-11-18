@@ -20,6 +20,23 @@ import { normalizeEmail, recordResubscribe, recordUnsubscribe, verifyUnsubscribe
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/**
+ * Anything placed into the page.
+ *
+ * The address is echoed back so the reader can see which one they are ending,
+ * and it arrives in a query string. It has to survive a signature check first,
+ * which no outsider can forge, but a page that would break if that check were
+ * ever loosened is a page waiting to break: escaping it costs nothing.
+ */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function page(title: string, body: string, form?: { email: string; token: string; action: "unsubscribe" | "resubscribe"; label: string }) {
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8" />
@@ -39,8 +56,8 @@ function page(title: string, body: string, form?: { email: string; token: string
   .link { background:none; color:var(--brand); padding:0; font-weight:500; text-decoration:underline; }
 </style></head>
 <body><div class="card"><h1>${title}</h1><p>${body}</p>${form ? `<form method="post">
-  <input type="hidden" name="email" value="${form.email.replace(/"/g, "&quot;")}" />
-  <input type="hidden" name="token" value="${form.token.replace(/"/g, "&quot;")}" />
+  <input type="hidden" name="email" value="${escapeHtml(form.email)}" />
+  <input type="hidden" name="token" value="${escapeHtml(form.token)}" />
   <input type="hidden" name="intent" value="${form.action}" />
   <button type="submit"${form.action === "resubscribe" ? ' class="link"' : ""}>${form.label}</button>
 </form>` : ""}</div></body></html>`;
@@ -58,7 +75,7 @@ export async function GET(req: NextRequest) {
   }
   return page(
     "Unsubscribe",
-    `Press the button and we will stop sending marketing email to <strong>${email}</strong>.`,
+    `Press the button and we will stop sending marketing email to <strong>${escapeHtml(email)}</strong>.`,
     { email, token, action: "unsubscribe", label: "Unsubscribe me" },
   );
 }
@@ -89,7 +106,7 @@ export async function POST(req: NextRequest) {
   try {
     if (intent === "resubscribe") {
       await recordResubscribe(email);
-      return page("You are back on the list", `We may write to <strong>${email}</strong> again.`);
+      return page("You are back on the list", `We may write to <strong>${escapeHtml(email)}</strong> again.`);
     }
     await recordUnsubscribe({ email, source: "email-link" });
   } catch {
@@ -98,7 +115,7 @@ export async function POST(req: NextRequest) {
 
   return page(
     "Done",
-    `We will not send marketing email to <strong>${email}</strong> again. Messages about work already underway, such as an invoice or a delivery, are not affected.`,
+    `We will not send marketing email to <strong>${escapeHtml(email)}</strong> again. Messages about work already underway, such as an invoice or a delivery, are not affected.`,
     { email, token, action: "resubscribe", label: "Actually, put me back on the list" },
   );
 }

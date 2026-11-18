@@ -14,6 +14,8 @@
  * email-verify.ts does.
  */
 
+import { localPartFor, type LearnedPattern } from "@/lib/email-pattern";
+
 /**
  * The shared mailboxes worth trying, best first.
  *
@@ -46,6 +48,11 @@ export type Candidate = {
   kind: "role" | "person";
   /** The person it was built from, when it was built from one. */
   person?: string;
+  /**
+   * Built in the format this company is known to use, read off a real address
+   * belonging to someone we can name. Not a confirmation, but a reason.
+   */
+  matchesHouseStyle?: boolean;
 };
 
 /** Strips a name down to the letters an address can be built from. */
@@ -109,6 +116,11 @@ export function usableDomain(value: string | null | undefined): string {
   // writes to a stranger.
   const free = ["gmail.com", "yahoo.com", "ymail.com", "outlook.com", "hotmail.com", "live.com", "aol.com", "icloud.com", "protonmail.com", "mail.com", "googlemail.com", "yandex.com", "zoho.com"];
   if (free.includes(host)) return "";
+  // Names that only resolve inside a network, including the one a cloud
+  // metadata service answers on. Nothing public ends in these, so refusing
+  // them costs nothing and closes a way to make the server talk to itself.
+  const internal = [".internal", ".local", ".localhost", ".lan", ".home", ".corp", ".intranet", ".test", ".invalid", ".example", ".localdomain"];
+  if (internal.some((suffix) => host.endsWith(suffix))) return "";
   return host;
 }
 
@@ -125,6 +137,13 @@ export function buildCandidates(input: {
   /** Addresses already known, so a probe is not spent confirming them. */
   known?: string[];
   limit?: number;
+  /**
+   * The format this company is known to use, when it could be read off a real
+   * address. Addresses in that format are put first and marked, which is the
+   * only useful signal available on a domain whose mail server confirms
+   * nothing.
+   */
+  housePattern?: LearnedPattern | null;
 }): Candidate[] {
   const domain = usableDomain(input.domain);
   if (!domain) return [];
@@ -133,12 +152,31 @@ export function buildCandidates(input: {
   const seen = new Set<string>();
   const candidates: Candidate[] = [];
 
-  const add = (local: string, basis: string, kind: Candidate["kind"], person?: string) => {
+  const add = (local: string, basis: string, kind: Candidate["kind"], person?: string, matchesHouseStyle = false) => {
     const email = `${local}@${domain}`.toLowerCase();
     if (seen.has(email) || known.has(email)) return;
     seen.add(email);
-    candidates.push({ email, basis, kind, ...(person ? { person } : {}) });
+    candidates.push({ email, basis, kind, ...(person ? { person } : {}), ...(matchesHouseStyle ? { matchesHouseStyle: true } : {}) });
   };
+
+  const house = input.housePattern || null;
+
+  // The company's own format first, for every person, before any other shape
+  // of anybody's name. On a domain that confirms nothing this ordering is the
+  // whole answer: one address per person, each with a reason.
+  if (house) {
+    for (const person of input.people || []) {
+      const parts = nameParts(person.fullName);
+      if (!parts) continue;
+      add(
+        localPartFor(house.format, parts.first, parts.last),
+        `${person.fullName}${person.jobTitle ? `, ${person.jobTitle}` : ""}, in the format this company uses (${house.evidence} is ${house.person})`,
+        "person",
+        person.fullName,
+        true,
+      );
+    }
+  }
 
   for (const person of input.people || []) {
     const parts = nameParts(person.fullName);

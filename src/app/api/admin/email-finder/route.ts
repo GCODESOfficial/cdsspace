@@ -3,8 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-api-auth";
 import { assertTrustedMutationOrigin } from "@/lib/intelligence/security";
 import { checkIntelligenceRateLimit } from "@/lib/intelligence/rate-limit";
-import { buildCandidates, usableDomain, type NamedPerson } from "@/lib/email-candidates";
-import { verifyAddresses } from "@/lib/email-verify";
+import { usableDomain, type NamedPerson } from "@/lib/email-candidates";
+import { resolveLikelyAddresses } from "@/lib/email-finder";
 import { huntCompanyEmails } from "@/lib/prospect-email-hunt";
 
 /**
@@ -72,32 +72,23 @@ export async function POST(req: NextRequest) {
     found = null;
   }
 
-  const candidates = buildCandidates({
+  // Google Workspace and Microsoft 365 confirm nothing, and most companies
+  // here are on one of them, so the resolver answers from the company's own
+  // address format when asking is pointless.
+  const report = await resolveLikelyAddresses({
     domain,
     people,
     known: [...known, ...(found?.emails || []).map((entry) => entry.email)],
     limit: 48,
   });
 
-  const checked = candidates.length
-    ? await verifyAddresses({ domain, emails: candidates.map((candidate) => candidate.email), limit: 48 })
-    : { verdicts: [], catchAll: false, checked: false, note: "" };
-
-  const byEmail = new Map(checked.verdicts.map((verdict) => [verdict.email, verdict]));
-  const guesses = candidates
-    .map((candidate) => ({ ...candidate, ...(byEmail.get(candidate.email) || { state: "unknown" as const, detail: "Not checked." }) }))
-    .filter((candidate) => candidate.state !== "invalid")
-    .sort((a, b) => (a.state === b.state ? 0 : a.state === "valid" ? -1 : 1))
-    .slice(0, 24);
-
   return NextResponse.json({
     ok: true,
     domain,
     found: found?.emails || [],
     visited: found?.visited || [],
-    guesses,
-    note: checked.catchAll
-      ? "This domain accepts any address, so none of these could be confirmed."
-      : checked.note,
+    guesses: report.guesses,
+    note: report.note,
+    basis: report.basis,
   }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -36,11 +36,34 @@ export type ArchiveInput = {
 };
 
 /**
- * Table and column names reach the query as text, so they are checked against
- * a strict shape rather than trusted. Nothing here ever takes a name from a
- * request body, and this is the guard that keeps that true.
+ * The tables this may archive from, named one by one.
+ *
+ * Table names reach the query as text rather than as parameters, because SQL
+ * has no parameter for an identifier. A shape check would be enough to stop
+ * the injection, but not enough to stop the mistake underneath it: a shape
+ * check happily accepts pg_shadow, so a caller that one day passed a value
+ * from a request could copy any table in the database into the archive. The
+ * list is short, it is known in advance, and nothing is lost by writing it
+ * down.
  */
+const ARCHIVABLE = new Set([
+  "clients",
+  "team_members",
+  "team_payroll_entries",
+  "team_device_sessions",
+  "deal_prospects",
+  "prospect_companies",
+]);
+
+/** Columns are not user-supplied either, so they keep the shape check. */
 const SAFE_NAME = /^[a-z_][a-z0-9_]*$/;
+
+function assertArchivableTable(name: string): string {
+  if (!ARCHIVABLE.has(name)) {
+    throw new Error(`"${name}" is not a table this archives. Add it to ARCHIVABLE if it should be.`);
+  }
+  return name;
+}
 
 function assertSafeName(name: string, what: string): string {
   if (!SAFE_NAME.test(name)) throw new Error(`Unsafe ${what} name.`);
@@ -54,14 +77,14 @@ function assertSafeName(name: string, what: string): string {
  * not delete anything if this did not succeed.
  */
 export async function archiveRecords(input: ArchiveInput): Promise<number> {
-  const table = assertSafeName(input.table, "table");
+  const table = assertArchivableTable(input.table);
   const ids = Array.from(new Set(input.ids.map((id) => String(id || "").trim()).filter(Boolean)));
   if (!ids.length) return 0;
 
   const labelColumns = (input.labelColumns || ["full_name", "name", "email", "company_name", "title"])
     .map((column) => assertSafeName(column, "column"));
   const related = (input.related || []).map((entry) => ({
-    table: assertSafeName(entry.table, "table"),
+    table: assertArchivableTable(entry.table),
     column: assertSafeName(entry.column, "column"),
   }));
 
@@ -136,7 +159,7 @@ export async function listArchivedRecords(input: {
   const conditions: string[] = [];
   const values: unknown[] = [];
   if (input.table) {
-    values.push(assertSafeName(input.table, "table"));
+    values.push(assertArchivableTable(input.table));
     conditions.push(`source_table = $${values.length}`);
   }
   if (input.search?.trim()) {
