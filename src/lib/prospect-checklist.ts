@@ -61,7 +61,7 @@ export async function promoteCompanyToChecklist(id: string, actor: string, revie
         countries.length ? `Countries: ${countries.map((entry) => entry.country).join(", ")}` : "",
         company.website ? `Website: ${company.website}` : "No website found",
       ].filter(Boolean).join("\n")),
-      section("PAIN POINTS", bullets(company.pain_points, (entry) => String(entry))),
+      section("OPPORTUNITIES", bullets(company.pain_points, (entry) => String(entry))),
       section("HOW CDS SPACE HELPS", bullets(company.how_we_help, (entry) => String(entry))),
       section("SERVICE FIT", bullets(company.service_fit, (entry) => `${entry.service}: ${entry.reason}`)),
       section("WEBSITE FINDINGS", bullets(company.website_findings, (entry) => String(entry))
@@ -87,7 +87,7 @@ export async function promoteCompanyToChecklist(id: string, actor: string, revie
       countries.length > 1 ? `Present in ${countries.length} countries: ${countries.map((entry) => entry.country).join(", ")}` : "",
       company.is_public ? `Publicly traded${company.ticker ? ` (${(company.stock_exchanges || []).join(", ")}: ${company.ticker})` : ""}` : "",
       company.employee_count ? `Approximately ${company.employee_count} staff` : "",
-      company.pain_points?.length ? `Pain points: ${company.pain_points.join(" | ")}` : "",
+      company.pain_points?.length ? `Opportunities: ${company.pain_points.join(" | ")}` : "",
       company.how_we_help?.length ? `How CDS Space helps: ${company.how_we_help.join(" | ")}` : "",
       company.competitors_local?.length ? `Local competitors: ${company.competitors_local.map((entry: any) => `${entry.type}: ${entry.name}`).join("; ")}` : "",
       company.competitors_global?.length ? `Global competitors: ${company.competitors_global.map((entry: any) => `${entry.type}: ${entry.name}`).join("; ")}` : "",

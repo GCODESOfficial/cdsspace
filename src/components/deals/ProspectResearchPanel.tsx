@@ -81,7 +81,7 @@ export function ProspectResearchPanel({
         edit={editable("website_findings")}
       />
       <DesignReviewBlock review={company.design_review} score={company.design_score} />
-      <ListBlock title="Pain points" items={(value("pain_points") as string[]) || []} edit={editable("pain_points")} />
+      <ListBlock title="Opportunities" items={(value("pain_points") as string[]) || []} edit={editable("pain_points")} />
       <ListBlock title="How CDS Space helps" items={(value("how_we_help") as string[]) || []} edit={editable("how_we_help")} />
       <ServiceFitBlock items={(value("service_fit") as ServiceFit[]) || []} edit={editable("service_fit")} />
       <div>

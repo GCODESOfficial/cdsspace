@@ -1,7 +1,7 @@
 import "server-only";
 
 import { chatComplete } from "@/lib/ai/openai";
-import { PROPOSAL_VOICE, WRITING_MODEL, cleanCopy, cleanDeep } from "@/lib/ai/cds-voice";
+import { PROPOSAL_EMAIL_RULE, PROPOSAL_VOICE, WRITING_MODEL, cleanCopy, cleanDeep } from "@/lib/ai/cds-voice";
 import { captureSiteVisuals, type SiteVisuals } from "@/lib/prospect-browser";
 import type { BrandFinding } from "@/lib/prospect-brand";
 import type { SiteResearch, WebSearchResult } from "@/lib/sales-growth-research";
@@ -134,6 +134,12 @@ export async function buildDealProposalContent(input: {
   const system = [
     "You are the senior proposal strategist for CDS Space Branding Agency.",
     PROPOSAL_VOICE,
+    // The research reaches this prompt as evidence, and evidence of a gap
+    // reads as an accusation unless it is turned round. The proposal argues
+    // the gain; current_state says where they stand today and stops there.
+    "The supplied focus_area and research may describe shortcomings. Do not repeat them as shortcomings. Convert each one into the opportunity it represents and argue the proposal from what the client stands to gain.",
+    "current_state is one neutral paragraph on where the brand stands today and what it is positioned to do next. It is not an audit and it never lists faults.",
+    "opportunity, expected_impact and the deliverables carry the weight of the proposal: what becomes possible, what it is worth in terms the client already measures, and how soon it is reasonable to expect it.",
     "Return strict JSON with client_essence, executive_summary, current_state, opportunity, proposed_approach, deliverables[], market_metrics[], expected_impact[], timeline, next_step.",
     "client_essence comes first: two or three sentences on what this client stands for, who it serves, and what this engagement must protect or advance. Every other section must follow from it. It is never shown to the client.",
     "Each market_metrics item must contain label, value, context, source_url. Include a metric only when the supplied source snippet explicitly supports the exact number. Otherwise omit it.",
@@ -563,6 +569,12 @@ export async function buildProposalDeck(input: {
   const system = [
     "You are the senior proposal strategist for CDS Space Branding Agency.",
     PROPOSAL_VOICE,
+    // The research reaches this prompt as evidence, and evidence of a gap
+    // reads as an accusation unless it is turned round. The proposal argues
+    // the gain; current_state says where they stand today and stops there.
+    "The supplied focus_area and research may describe shortcomings. Do not repeat them as shortcomings. Convert each one into the opportunity it represents and argue the proposal from what the client stands to gain.",
+    "current_state is one neutral paragraph on where the brand stands today and what it is positioned to do next. It is not an audit and it never lists faults.",
+    "opportunity, expected_impact and the deliverables carry the weight of the proposal: what becomes possible, what it is worth in terms the client already measures, and how soon it is reasonable to expect it.",
     "Write the client-specific narrative for a nine-slide landscape proposal deck.",
     "Return strict JSON with these keys only, in this order: client_essence, cover, who_we_are, big_picture, rewind, opportunities, process, payoff, kickoff, cta.",
     "client_essence comes first: two or three sentences on what this client stands for, who it serves, and what this engagement must protect or advance. Every other section must follow from it. It is never shown to the client.",
@@ -774,13 +786,14 @@ export async function buildProposalEmail(input: {
     "The reader may be a founder, CEO, director or board member who ignores almost every pitch. Your only job is to make them want to keep reading.",
     PROPOSAL_VOICE,
     "Return strict JSON: {\"message\": string}.",
+    PROPOSAL_EMAIL_RULE,
     "Use reverse psychology. Open with a calm takeaway that gives the reader permission to say no, for example suggesting this may not be a priority for them, that most companies in their position leave it alone, or that it is fine to set this email aside.",
-    "Then turn it: name one specific, concrete thing from the deck (an observation, gap or opportunity about their brand) that makes ignoring it costly, and leave a curiosity gap that only the proposal closes.",
+    "Then turn it: name one specific, concrete thing from the deck that this company stands to gain, worth enough that leaving it alone is the expensive choice, and leave a curiosity gap that only the proposal closes.",
     "The first sentence is the takeaway and must be short, under 14 words, so it reads as a pattern interrupt in an inbox preview.",
-    "Two to three sentences, at most 50 words in all. Confident and respectful, never needy, never flattering, never insulting, never pushy.",
+    "Three to four sentences, at most 65 words in all, ending on the one easy next step. Confident and respectful, never needy, never flattering, never insulting, never pushy.",
     "Refer to the proposal as the proposal below, never as attached.",
     "Ground every claim in the supplied deck. Never invent figures, results, timelines, competitors or relationships.",
-    "Do not greet the reader, do not sign off, do not ask for a call, and do not repeat the proposal title. The email template already carries those.",
+    "Do not greet the reader, do not sign off, and do not repeat the proposal title. The email template already carries those.",
     "No hype words, no exclamation marks, no em dashes, no questions that can be answered with no.",
     "Vary the wording every time; do not reuse a stock opening.",
     // The subject is the only part most recipients ever read.
@@ -877,11 +890,12 @@ export async function buildStraightforwardProposalEmail(input: {
   const system = [
     "You write the opening of an email that delivers a branding proposal to a prospective client.",
     PROPOSAL_VOICE,
-    "Three to five sentences, at most 90 words. Warm, direct and specific to this client: what stands out about them, one concrete observation from the deck, and what improving it would mean for them.",
+    PROPOSAL_EMAIL_RULE,
+    "Four to six sentences, at most 110 words: what stands out about this client, the single largest thing the proposal puts within reach and what it is worth to them, the one observation from the deck that makes it credible, then the next step.",
     "Ground every claim in the supplied deck. Never invent figures, results, timelines, competitors or relationships.",
     "Do not greet the reader, do not sign off, and do not repeat the proposal title. The email template already carries those. Refer to the proposal as the proposal below.",
-    "No hype words, no exclamation marks, no em dashes, and do not end on a question.",
-    "Also write a plain subject line of four to nine words naming what the email is about for this company, in sentence case.",
+    "No hype words, no exclamation marks, no em dashes.",
+    "Also write a subject line of four to nine words in sentence case. It names what this company stands to gain, in their own terms, and never reads as a pitch or as a notice that something is wrong.",
     'Return strict JSON: {"message": string, "subject": string}.',
   ].join("\n");
   const evidence = {

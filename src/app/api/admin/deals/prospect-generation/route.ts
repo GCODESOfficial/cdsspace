@@ -599,7 +599,7 @@ export async function GET(req: NextRequest) {
         ids.length ? glashQuery<any>(`select * from public.prospect_company_contacts where company_id = any($1::uuid[]) and seniority = 'decision_maker'`, [ids]) : [],
         ids.length ? glashQuery<any>(`select company_id, country from public.prospect_company_countries where company_id = any($1::uuid[])`, [ids]) : [],
       ]);
-      const header = ["Company", "Domain", "Website", "HQ country", "Countries", "Country count", "Industry", "Staff", "Size band", "Founded", "Publicly traded", "Exchanges", "Ticker", "Startup", "Activity", "Website status", "Website score", "Deal score", "Priority", "Decision makers", "Decision maker emails", "General emails", "Socials", "Brief", "Pain points", "How we help", "Service fit", "Local competitors", "Global competitors", "Outreach subject", "Outreach email"];
+      const header = ["Company", "Domain", "Website", "HQ country", "Countries", "Country count", "Industry", "Staff", "Size band", "Founded", "Publicly traded", "Exchanges", "Ticker", "Startup", "Activity", "Website status", "Website score", "Deal score", "Priority", "Decision makers", "Decision maker emails", "General emails", "Socials", "Brief", "Opportunities", "How we help", "Service fit", "Local competitors", "Global competitors", "Outreach subject", "Outreach email"];
       const lines = [header.join(",")];
       for (const rawRow of rows) {
         const row = companyForOutput(rawRow);

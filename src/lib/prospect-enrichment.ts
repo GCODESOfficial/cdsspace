@@ -1,6 +1,6 @@
 import "server-only";
 
-import { CDS_SENDER, CDS_VOICE, FIRST_EMAIL_PRINCIPLES, MATERIALITY_RULE, cleanCopy } from "@/lib/ai/cds-voice";
+import { CDS_SENDER, CDS_VOICE, FIRST_EMAIL_PRINCIPLES, MATERIALITY_RULE, VALUE_FIRST_RULE, cleanCopy } from "@/lib/ai/cds-voice";
 import { outreachGuidanceFor } from "@/lib/prospect-country-norms";
 import { clientSafeClaims } from "@/lib/prospect-claims";
 import { resolveSocialAccount } from "@/lib/prospect-social-accounts";
@@ -396,10 +396,11 @@ async function synthesise(input: {
           "You are a B2B research analyst at CDS Space, a branding, design, and digital product agency.",
           "You summarise ONLY what the supplied evidence supports. Never invent people, emails, revenue, or client names.",
           "If the evidence does not support a field, return an empty string or an empty array for it.",
-          "Each pain point must be a full paragraph of 40 to 90 words, not a headline. State what was observed, where it was observed, what it costs the business in customers, credibility, search visibility or staff time, and who inside the company feels it. Name the page, the platform or the record the evidence came from.",
-      "Pain points must be specific to this company and traceable to the supplied evidence. Never write a generic marketing statement that would read the same for any company.",
-      "Order the pain points by how much they cost the business, worst first, and return between three and six of them where the evidence supports it.",
-      "Each how_we_help entry pairs with the pain point at the same position: say concretely what CDS Space would do, what the company would have at the end, and roughly how quickly.",
+          VALUE_FIRST_RULE,
+          "pain_points is the opportunity list, whatever the field is called. Each entry is a full paragraph of 40 to 90 words, not a headline, and it opens with what this company stands to gain. Then, in as few words as make it credible, the present position the evidence shows and where it was seen. Then what the gain is worth in something the business already measures.",
+      "Each opportunity must be specific to this company and traceable to the supplied evidence. Never write a generic marketing statement that would read the same for any company.",
+      "Order them by how much the company stands to gain, largest first, and return between three and six of them where the evidence supports it.",
+      "Each how_we_help entry pairs with the opportunity at the same position: say concretely what CDS Space would do, what the company would have at the end, and roughly how quickly.",
           "Every service you recommend must be chosen from the supplied CDS Space service list, verbatim.",
           "Competitors must be real, separately named companies supported by the supplied search evidence. Never return the target company, one of its own pages, a subsidiary using the same brand, a news article, jobs or careers page, login or portal, directory, comparison site, social network, or generic page title as a competitor.",
           "A company qualifies as a competitor because it can threaten adoption of the target company's offer, not merely because it appears in the same country or industry. Direct means it sells a substantially similar core product or service to the same customers and use case. Indirect means a different product, service, substitute, or delivery model satisfies the same customer job or reduces the need for the target offer. For example, Pepsi is a direct competitor to Coca-Cola while bottled water is an indirect substitute.",
@@ -414,7 +415,7 @@ async function synthesise(input: {
           `For the first email, follow this voice and these rules. ${CDS_VOICE} ${MATERIALITY_RULE} ${FIRST_EMAIL_PRINCIPLES}`,
           // How a first approach is properly made where this company sits.
           countryGuidance,
-          "outreach_angle is two sentences: what makes this company distinctive and what its website and channels are for, then the one observation worth leading with and why it matters to that purpose.",
+          "outreach_angle is two sentences: what makes this company distinctive and what its website and channels are for, then the single largest opportunity worth leading with, written as what they stand to gain and why it matters to that purpose. It opens a proposal, so it must never begin by saying what the company lacks or how its website falls short.",
           `outreach_email is the body of that first email, written as ${CDS_SENDER.name}, ${CDS_SENDER.title}, in the first person singular. Write the body only, with no greeting line and no sign-off; they are added for you.`,
         ].join(" "),
       },

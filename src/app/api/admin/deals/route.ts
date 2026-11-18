@@ -201,10 +201,13 @@ function researchFocus(company: any) {
     .filter(Boolean);
   return [
     String(company.outreach_angle || "").trim(),
-    list(company.pain_points).length ? `What is holding them back: ${list(company.pain_points).slice(0, 4).join("; ")}.` : "",
-    list(company.how_we_help).length ? `Where CDS Space helps: ${list(company.how_we_help).slice(0, 4).join("; ")}.` : "",
+    // The headings a proposal is argued under. They say what there is to gain,
+    // because a brief that opens with "what is holding them back" produces a
+    // proposal that opens by telling a company its work is poor.
+    list(company.pain_points).length ? `Where the opportunity is: ${list(company.pain_points).slice(0, 4).join("; ")}.` : "",
+    list(company.how_we_help).length ? `What CDS Space would deliver: ${list(company.how_we_help).slice(0, 4).join("; ")}.` : "",
     services.length ? `Services that fit: ${services.slice(0, 4).join("; ")}.` : "",
-    list(company.website_findings).length ? `On the website: ${list(company.website_findings).slice(0, 3).join("; ")}.` : "",
+    list(company.website_findings).length ? `Where the brand stands today: ${list(company.website_findings).slice(0, 3).join("; ")}.` : "",
     pitch ? pitch.proposalPoint : "",
   ].filter(Boolean).join("\n\n");
 }
@@ -716,19 +719,20 @@ export async function POST(req: NextRequest) {
       const proposal = id ? await glashMaybeOne<any>(`select * from public.deal_proposals where id=$1`, [id]) : null;
       if (!proposal) return NextResponse.json({ ok: false, error: "Proposal not found." }, { status: 404 });
       const recommended = body.style === "recommended";
-      // The recommended email is the first email research already wrote for
-      // this company, as corrected on its checklist entry. It costs no model
-      // call, so it sits ahead of the rate limit.
-      if (recommended) {
-        const firstEmail = await researchedFirstEmail(proposal);
-        if (firstEmail) return NextResponse.json({ ok: true, ...firstEmail, source: "research" });
-      }
+      // Both styles are written from the proposal itself. The email research
+      // wrote for this company was composed before the proposal existed, so it
+      // argues the site rather than the offer and gives the reader nothing to
+      // act on; it is kept only for when the model cannot be reached.
       if (!checkIntelligenceRateLimit(`deal-proposal-message:${session.email}`, 30, 60 * 60_000).allowed) {
         return NextResponse.json({ ok: false, error: "Draft limit reached. Please wait before generating another." }, { status: 429 });
       }
       const deck = normalizeDeck(proposal.deck, { brandName: proposal.brand_name, focusArea: proposal.focus_area, title: proposal.title, kind: proposalKind(proposal.kind) });
       const input = { brandName: proposal.brand_name, focusArea: proposal.focus_area, deck };
       const drafted = recommended ? await buildStraightforwardProposalEmail(input) : await buildProposalEmail(input);
+      if (!drafted.message.trim()) {
+        const firstEmail = await researchedFirstEmail(proposal);
+        if (firstEmail) return NextResponse.json({ ok: true, ...firstEmail, source: "research" });
+      }
       return NextResponse.json({ ok: true, message: drafted.message, subject: drafted.subject, source: "written" });
     }
 

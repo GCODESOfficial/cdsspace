@@ -27,7 +27,7 @@ export const RESEARCH_FIELD_LABELS: Record<ResearchField, string> = {
   brief: "Brief",
   activity_evidence: "Still trading?",
   website_findings: "Website findings",
-  pain_points: "Pain points",
+  pain_points: "Opportunities",
   how_we_help: "How CDS Space helps",
   service_fit: "Service fit",
   outreach_angle: "Outreach angle",

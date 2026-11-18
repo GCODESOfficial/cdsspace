@@ -22,8 +22,8 @@ import { whatsAppChannel, type OutreachChannel } from "@/lib/proposal-outreach";
 
 type SendStyle = "recommended" | "unconventional";
 const SEND_STYLES: Array<{ key: SendStyle; label: string; hint: string }> = [
-  { key: "recommended", label: "Recommended first email", hint: "The first email from the company's details page. Plain and direct." },
-  { key: "unconventional", label: "Unconventional opener", hint: "Short and unexpected, written to make a busy reader stop." },
+  { key: "recommended", label: "Recommended first email", hint: "Written from this proposal. Plain, direct, and clear on what they gain." },
+  { key: "unconventional", label: "Unconventional opener", hint: "Written from this proposal. Short and unexpected, to make a busy reader stop." },
 ];
 
 type Proposal = {
