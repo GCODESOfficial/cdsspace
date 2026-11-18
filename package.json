@@ -21,7 +21,7 @@
     "test:cmeet:browser": "node scripts/cmeet-browser-smoke.mjs",
     "test:letterhead:preview": "node scripts/letterhead-preview-smoke.mjs",
     "prepare": "git config core.hooksPath .githooks || true",
-    "deploy": "npx -y glashdb deploy --asset-mode inline --source-upload chunked",
+    "deploy": "npx -y glashdb deploy --project cdsspace --asset-mode inline --source-upload chunked",
     "start": "next start",
     "lint": "eslint .",
     "populate-prospects": "npx --yes esbuild@0.24.0 scripts/populate-prospects.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/populate-prospects.cjs --alias:@=./src --alias:server-only=./scripts/server-only-stub.js --external:pg --log-level=warning && node -r dotenv/config node_modules/.cache/populate-prospects.cjs",

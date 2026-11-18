@@ -52,6 +52,15 @@ export default function DealProspectsPage() {
   // The directory research behind each entry, fetched when its details open.
   const [research, setResearch] = useState<Record<string, ProspectResearch>>({});
   const [expanded, setExpanded] = useState("");
+  /**
+   * Prospects ticked for removal.
+   *
+   * Held by id rather than as a flag on the row, so switching tabs or
+   * reloading the list cannot leave a stale tick behind on a card that is no
+   * longer shown. Anything selected but not visible is ignored when the
+   * delete runs, for the same reason.
+   */
+  const [selected, setSelected] = useState<string[]>([]);
   const [rechecking, setRechecking] = useState<{ id: string; started: number } | null>(null);
   const [recheckSeconds, setRecheckSeconds] = useState(0);
   const [recheckResults, setRecheckResults] = useState<Record<string, RecheckResult>>({});
@@ -85,6 +94,16 @@ export default function DealProspectsPage() {
     const working = prospects.filter((item) => !proposalSent(item));
     return filter === "all" ? working : working.filter((item) => item.category === filter);
   }, [prospects, filter]);
+
+  // A tick means "this row, here". Changing tab changes which rows those are,
+  // so the selection does not survive it.
+  useEffect(() => { setSelected([]); }, [filter]);
+
+  const selectedCount = useMemo(
+    () => visible.filter((item) => selected.includes(item.id)).length,
+    [visible, selected],
+  );
+  const allVisibleSelected = visible.length > 0 && selectedCount === visible.length;
 
   const load = async () => {
     const response = await fetch("/api/admin/deals?resource=prospects", { cache: "no-store" }); const json = await response.json().catch(() => ({}));
@@ -210,6 +229,53 @@ export default function DealProspectsPage() {
     if (response.ok) { setProspects((items) => items.filter((item) => item.id !== prospect.id)); if (form.id === prospect.id) { setForm(EMPTY); setFormOpen(false); } }
     else setNotice({ tone: "error", text: json.error || "Prospect could not be removed." });
     setBusy("");
+  };
+
+  const toggleSelected = (id: string) => {
+    setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  };
+
+  /**
+   * Removes everything ticked, in one request.
+   *
+   * Only rows currently on screen can go: a tick left over from a tab that is
+   * no longer shown must not quietly delete a company nobody is looking at.
+   * The names are listed back before anything happens, because "remove 24
+   * prospects?" is not something anybody can check.
+   */
+  const removeSelected = async () => {
+    const shown = new Set(visible.map((item) => item.id));
+    const targets = visible.filter((item) => selected.includes(item.id) && shown.has(item.id));
+    if (!targets.length) return;
+
+    const names = targets.slice(0, 8).map((item) => item.display_name).join(", ");
+    const rest = targets.length > 8 ? ` and ${targets.length - 8} more` : "";
+    const confirmed = await appConfirm({
+      title: `Remove ${targets.length} ${targets.length === 1 ? "prospect" : "prospects"}?`,
+      message: `${names}${rest}. Their research goes with them, and they are kept in the deleted records if you need them back.`,
+      confirmLabel: `Remove ${targets.length}`,
+    });
+    if (!confirmed) return;
+
+    setBusy("bulk-delete");
+    try {
+      const response = await fetch("/api/admin/deals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete_prospects", ids: targets.map((item) => item.id) }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.ok) throw new Error(json.error || "They could not be removed.");
+      const removed = new Set<string>(json.ids || targets.map((item) => item.id));
+      setProspects((items) => items.filter((item) => !removed.has(item.id)));
+      setSelected([]);
+      if (form.id && removed.has(form.id)) { setForm(EMPTY); setFormOpen(false); }
+      setNotice({ tone: "success", text: `${removed.size} ${removed.size === 1 ? "prospect" : "prospects"} removed.` });
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "They could not be removed." });
+    } finally {
+      setBusy("");
+    }
   };
 
   /**
@@ -520,6 +586,41 @@ export default function DealProspectsPage() {
     {filter === "proposal_sent" && (
       <p className="mb-5 text-[12.5px] text-slate-500">These are waiting on a reply, not on a next action. They are left out of the other views.</p>
     )}
+    {/* Selecting several and removing them together. The bar only appears
+        once something is ticked, so the ordinary view is unchanged, and it
+        says exactly how many and on what. */}
+    {!loading && visible.length > 0 && (
+      <div className="mb-3 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <label className="inline-flex items-center gap-2 text-sm text-slate-600">
+          <input
+            type="checkbox"
+            className="h-4 w-4 rounded border-slate-300 accent-[#0A4FE8]"
+            checked={allVisibleSelected}
+            ref={(node) => { if (node) node.indeterminate = selectedCount > 0 && !allVisibleSelected; }}
+            onChange={() => setSelected(allVisibleSelected ? [] : visible.map((item) => item.id))}
+            aria-label={allVisibleSelected ? "Clear the selection" : "Select every prospect shown"}
+          />
+          {selectedCount > 0 ? `${selectedCount} selected` : "Select all"}
+        </label>
+        {selectedCount > 0 && (
+          <>
+            <button
+              type="button"
+              onClick={removeSelected}
+              disabled={busy === "bulk-delete"}
+              className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+            >
+              {busy === "bulk-delete" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              {busy === "bulk-delete" ? "Removing..." : `Remove ${selectedCount}`}
+            </button>
+            <button type="button" onClick={() => setSelected([])} className="text-sm font-semibold text-slate-500 hover:text-slate-700">
+              Clear
+            </button>
+          </>
+        )}
+      </div>
+    )}
+
     {loading ? <div className="grid place-items-center py-24"><Loader2 className="h-6 w-6 animate-spin text-[#0A4FE8]" /></div> : visible.length === 0 ? <div className="grid min-h-72 place-items-center rounded-[24px] border border-dashed border-slate-200 bg-white text-center"><div><UsersRound className="mx-auto h-7 w-7 text-slate-300" /><p className="mt-3 text-sm text-slate-400">No prospects in this category.</p></div></div> : <ul className="space-y-3">{visible.map((prospect) => {
       const summary = prospect.research_summary || null;
       const company = prospect.research_company_id ? research[prospect.research_company_id] : undefined;
@@ -527,10 +628,18 @@ export default function DealProspectsPage() {
       const result = recheckResults[prospect.id];
       const isRechecking = rechecking?.id === prospect.id;
       const editedCount = Object.keys(prospect.research_overrides || {}).length;
-      return <li key={prospect.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      const ticked = selected.includes(prospect.id);
+      return <li key={prospect.id} className={`rounded-2xl border bg-white p-4 shadow-sm ${ticked ? "border-[#0A4FE8]" : "border-slate-200"}`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="checkbox"
+                checked={ticked}
+                onChange={() => toggleSelected(prospect.id)}
+                className="h-4 w-4 shrink-0 rounded border-slate-300 accent-[#0A4FE8]"
+                aria-label={`Select ${prospect.display_name}`}
+              />
               <h2 className="font-bold text-[#07133B]">{prospect.display_name}</h2>
               <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-[#0A4FE8]">{STATUSES.find((item) => item.value === prospect.status)?.label}</span>
               {/* Where this prospect stands on a proposal, said on the row

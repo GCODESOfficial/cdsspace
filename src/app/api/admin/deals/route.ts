@@ -18,6 +18,7 @@ import { COUNTRIES } from "@/lib/countries";
 import { parseProposalBrief } from "@/lib/proposal-brief";
 import { countryIsoFrom, dedupeChannels, outreachMessageWithLink, socialChannel, whatsAppChannel, type OutreachChannel } from "@/lib/proposal-outreach";
 import { listProposalVisits } from "@/lib/proposal-views";
+import { archiveRecords } from "@/lib/deleted-archive";
 import { warmProposalPreview } from "@/lib/proposal-preview";
 import { sweepSocialPresence } from "@/lib/deal-audit-social";
 import { emptyDeck, normalizeDeck, proposalKind, PROPOSAL_STAGES, type ProposalDeck } from "@/lib/proposal-deck";
@@ -1184,12 +1185,50 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, prospect, overrides });
     }
 
-    if (action === "delete_prospect") {
-      const id = uuid(body.id);
-      if (!id) return NextResponse.json({ ok: false, error: "Invalid prospect." }, { status: 400 });
-      await glashQuery(`delete from public.deal_prospects where id=$1`, [id]);
-      await logActivity({ action: "deals.prospect.delete", page: "deals/prospects", resource_type: "deal_prospect", resource_id: id });
-      return NextResponse.json({ ok: true });
+    /**
+     * Removing one prospect or a selection of them.
+     *
+     * Both come through here so there is one definition of what deleting a
+     * prospect means. Removing a row at a time was safe enough to do bluntly;
+     * removing forty at once is not, and the research behind each of those
+     * rows is hours of work that nothing else holds. So every row is copied
+     * into the archive first, and the delete only happens if that copy
+     * succeeded.
+     */
+    if (action === "delete_prospect" || action === "delete_prospects") {
+      const requested = action === "delete_prospects"
+        ? (Array.isArray(body.ids) ? body.ids : [])
+        : [body.id];
+      const ids = Array.from(new Set(requested.map((value: unknown) => uuid(value)).filter(Boolean))) as string[];
+      if (!ids.length) return NextResponse.json({ ok: false, error: "Invalid prospect." }, { status: 400 });
+      // A bound on one request, so a malformed caller cannot ask to empty the
+      // table in a single call.
+      if (ids.length > 200) {
+        return NextResponse.json({ ok: false, error: "Too many prospects in one request. Remove up to 200 at a time." }, { status: 400 });
+      }
+
+      try {
+        await archiveRecords({
+          table: "deal_prospects",
+          ids,
+          actor: session.email,
+          reason: action === "delete_prospects" ? "Removed from the prospect checklist, several at once" : "Removed from the prospect checklist",
+          labelColumns: ["display_name", "company_name", "email"],
+        });
+      } catch {
+        // Deleting what we failed to keep a copy of is the one outcome worth
+        // refusing outright.
+        return NextResponse.json({ ok: false, error: "These could not be archived, so nothing was removed. Try again." }, { status: 500 });
+      }
+
+      const result = await glashQuery<{ id: string }>(
+        `delete from public.deal_prospects where id = any($1::uuid[]) returning id`,
+        [ids],
+      );
+      for (const row of result) {
+        await logActivity({ action: "deals.prospect.delete", page: "deals/prospects", resource_type: "deal_prospect", resource_id: row.id });
+      }
+      return NextResponse.json({ ok: true, removed: result.length, ids: result.map((row) => row.id) });
     }
 
     return NextResponse.json({ ok: false, error: "Unknown Deals action." }, { status: 400 });
