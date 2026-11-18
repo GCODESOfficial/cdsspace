@@ -1128,7 +1128,9 @@ export async function POST(req: NextRequest) {
       for (const to of recipients) {
         try {
           // Sent in the CEO's name: a first email from a person, not a company.
-          await sendEmail({ to, subject, html, text: message, fromName: `${CDS_SENDER.name}, CDS Space`, ...(cover ? { attachments: [cover] } : {}) });
+          // A first approach to someone who never asked to hear from us, so
+          // it carries an unsubscribe link and honours the list.
+          await sendEmail({ to, subject, html, text: message, kind: "marketing", fromName: `${CDS_SENDER.name}, CDS Space`, ...(cover ? { attachments: [cover] } : {}) });
         } catch {
           failed.push(to);
         }

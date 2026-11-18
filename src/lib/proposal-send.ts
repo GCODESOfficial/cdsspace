@@ -221,6 +221,9 @@ export async function sendProposalNow(options: {
       bcc: bccList.join(", ") || undefined,
       subject,
       html,
+      // An unsolicited proposal is marketing, whatever else it is, so it
+      // carries a way out and is never sent to someone who has used one.
+      kind: "marketing",
       fromName: `${CDS_SENDER.name}, CDS Space`,
       ...(cover || documents.length ? { attachments: [...(cover ? [cover] : []), ...documents] } : {}),
     });

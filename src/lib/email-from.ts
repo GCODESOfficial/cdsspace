@@ -20,6 +20,7 @@ import { createResendHttpTransport } from "@/lib/resend-transport";
 import { createGmailApiTransport, gmailApiCredsFromEnv, verifyGmailApi } from "@/lib/gmail-api-transport";
 import { EMAIL_LOGO_CID, emailLogoAttachment } from "@/lib/email-logo";
 import { glashQuery } from "@/lib/glashdb/postgres";
+import { isUnsubscribed, unsubscribeFooterHtml, unsubscribeFooterText, unsubscribeHeaders, type EmailKind } from "@/lib/email-unsubscribe";
 
 declare global {
   // Reuse a warm HTTPS/SMTP transport for one-off transactional messages.
@@ -96,6 +97,13 @@ export function createEmailTransport() {
 export interface SendEmailInput {
   /** One address, or several separated by commas. */
   to: string;
+  /**
+   * What kind of message this is. Marketing mail carries an unsubscribe link
+   * and is never sent to an address that has used one. Transactional mail is
+   * the default: an invoice, a code or a password reset is sent because the
+   * recipient did something that asks for it, and may not be suppressed.
+   */
+  kind?: EmailKind;
   /** Copied recipients, shown to everyone (comma separated). */
   cc?: string;
   /** Hidden recipients (comma separated). */
@@ -121,6 +129,8 @@ export interface SendEmailInput {
    * Taskboard notifications), while each stays a distinct, timestamped message.
    */
   messageId?: string;
+  /** Extra headers for the message, such as List-Unsubscribe. */
+  headers?: Record<string, string>;
   references?: string | string[];
   inReplyTo?: string;
   /** Override the Date header - e.g. to reflect the original event time on a resend. */
@@ -239,6 +249,39 @@ function withSendTimeout<T>(pending: Promise<T>, timeoutMs = EMAIL_SEND_TIMEOUT_
 
 export async function sendEmail(input: SendEmailInput): Promise<void> {
   const threadCategory = input.threadCategory || input.digestCategory;
+
+  // Marketing mail answers to the suppression list and must carry a way out.
+  // This sits in the one function every sender goes through, so a new caller
+  // cannot forget it, and the headers let an inbox show its own button.
+  let marketing = input.kind === "marketing" ? { ...input } : null;
+  if (marketing) {
+    const addresses = String(input.to || "").split(",").map((entry) => entry.trim()).filter(Boolean);
+    const allowed: string[] = [];
+    for (const address of addresses) {
+      if (await isUnsubscribed(address)) {
+        console.warn(`[unsubscribe] skipped a marketing email to an address that opted out`);
+        continue;
+      }
+      allowed.push(address);
+    }
+    // Everyone on it has opted out: there is nobody left to write to.
+    if (!allowed.length) return;
+    marketing = { ...marketing, to: allowed.join(", ") };
+    // One recipient per message is the rule for outreach, so the link in the
+    // footer is theirs. With several, the inbox header still gives each one a
+    // working button for their own address.
+    const footerFor = allowed[0];
+    if (marketing.html && !marketing.html.includes("/api/unsubscribe")) {
+      marketing.html = marketing.html.includes("</body>")
+        ? marketing.html.replace("</body>", `${unsubscribeFooterHtml(footerFor)}</body>`)
+        : `${marketing.html}${unsubscribeFooterHtml(footerFor)}`;
+    }
+    if (marketing.text && !marketing.text.includes("/api/unsubscribe")) {
+      marketing.text = `${marketing.text}${unsubscribeFooterText(footerFor)}`;
+    }
+    marketing.headers = { ...unsubscribeHeaders(footerFor), ...(marketing.headers || {}) };
+    input = marketing;
+  }
   // Immediate delivery is the default. The durable queue remains available as
   // an explicit operational choice, but ordinary user-facing messages no
   // longer wait for a later digest/cron worker.
@@ -304,6 +347,7 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
     messageId: input.messageId,
     references: daily?.references ?? input.references,
     inReplyTo: daily?.inReplyTo ?? input.inReplyTo,
+    headers: input.headers,
     date: input.date,
   };
 
