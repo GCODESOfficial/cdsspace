@@ -1187,6 +1187,23 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
+    key: "team_biodata",
+    label: "Biodata",
+    route: "/admin/hrm/biodata",
+    permissions: [
+      {
+        key: "team_biodata.view",
+        label: "View biodata records",
+        description: "See who has completed their biodata, and read a member's origin, references, emergency contacts and health notes",
+      },
+      {
+        key: "team_biodata.manage",
+        label: "Chase and manage biodata",
+        description: "Remind members, extend a deadline, and read identification numbers in full",
+      },
+    ],
+  },
+  {
     key: "hr_compliance",
     label: "HR Compliance",
     route: "/admin/hrm/compliance",

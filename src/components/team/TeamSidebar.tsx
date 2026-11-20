@@ -7,6 +7,7 @@ import { useTranslation } from "@/lib/i18n/context";
 import { initials } from "@/lib/utils";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  IdCard,
   LayoutDashboard,
   KanbanSquare,
   Clock,
@@ -52,6 +53,7 @@ export function TeamSidebar({ member, onLogout, mobileOpen = false, onClose }: T
     { label: "Projects", href: "/team/work", icon: Briefcase },
     { label: "Delivery drafts", href: "/team/deliveries", icon: PackageCheck },
     { label: "Work Reports", href: "/team/work-tracking", icon: FileText },
+    { label: "Biodata", href: "/team/biodata", icon: IdCard },
     { label: "Team compliance", href: "/team/compliance", icon: ClipboardCheck },
     { label: "My equipment", href: "/team/equipment", icon: MonitorCog },
     { label: t("nav.chat"), href: "/team/chat", icon: MessageSquare },

@@ -11,6 +11,7 @@ import { WorkTracker } from "@/components/team/WorkTracker";
 import { ScreenCapture } from "@/components/team/ScreenCapture";
 import { IncomingCallRinger } from "@/components/team/IncomingCallRinger";
 import { DashboardAutoSave } from "@/components/autosave/DashboardAutoSave";
+import { BiodataGate } from "@/components/team/BiodataGate";
 
 interface Member {
   id: string;
@@ -296,7 +297,7 @@ function TeamLayoutInner({ children }: { children: React.ReactNode }) {
                 </button>
               </div>
             </div>
-          ) : children}
+          ) : <BiodataGate>{children}</BiodataGate>}
         </main>
       </div>
     </div>
