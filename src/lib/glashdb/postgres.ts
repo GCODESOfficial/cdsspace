@@ -1,5 +1,28 @@
-import { Pool, type PoolClient, type QueryResultRow } from "pg";
+import { Pool, types as pgTypes, type PoolClient, type QueryResultRow } from "pg";
 import { getGlashDbDatabaseUrl, getGlashDbDirectUrl } from "@/lib/glashdb/env";
+
+/**
+ * A `date` column comes back as the text it is, not as a moment in time.
+ *
+ * By default the driver turns a `date` into a JS Date at local midnight. A
+ * birth date of 1994-04-12 then becomes 1994-04-11T23:00:00Z here in Lagos,
+ * so anything calling toISOString() on it celebrates the wrong day, and
+ * String(value).slice(0, 10) gives "Tue Apr 12", which no "YYYY-MM-DD" parser
+ * accepts. The birthday reminder returned null for every member because of
+ * exactly that, and birthday-card.ts carries a hand-written workaround for
+ * the same cause.
+ *
+ * A date with no time is a calendar date, not an instant, and it has no
+ * timezone to be converted between. Handing it over as "1994-04-12" is both
+ * the truthful answer and the one the rest of this codebase already assumes:
+ * it slices and splits these values as text throughout, and casts ::text in
+ * the queries where somebody remembered. This makes the ones that forgot
+ * correct too.
+ *
+ * Timestamps are untouched. Those really are instants and the Date is right.
+ */
+const POSTGRES_DATE_OID = 1082;
+pgTypes.setTypeParser(POSTGRES_DATE_OID, (value: string) => value);
 
 declare global {
   var glashPostgresPool: Pool | undefined;
