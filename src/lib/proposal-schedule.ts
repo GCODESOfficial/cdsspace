@@ -162,7 +162,37 @@ export async function runDueProposalSends(options: { limit?: number } = {}) {
 
   let sent = 0;
   let failed = 0;
+  let abandoned = 0;
   for (const row of claimed) {
+    // The payload is a snapshot of what was true when this was queued, and a
+    // queue is a gap in which the world changes. Two sends sat here addressed
+    // to a hosting root account and a privacy mailbox after both had been
+    // cleared from the proposals they belonged to and the agent that queued
+    // them had been switched off: nothing between the queue and the mail
+    // server looked at the proposal again.
+    //
+    // So the recipient is confirmed against the proposal at the moment of
+    // sending. A correction made after queueing is the most likely reason an
+    // address changes, and it is exactly the correction that must win.
+    const stillWanted = await glashMaybeOne<{ recipient_email: string | null }>(
+      `select recipient_email from public.deal_proposals where id = $1::uuid`,
+      [row.proposal_id],
+    ).catch(() => null);
+    const queuedTo = String((row.payload as { recipient_email?: unknown })?.recipient_email || "").trim().toLowerCase();
+    const wantedTo = String(stillWanted?.recipient_email || "").trim().toLowerCase();
+    if (queuedTo && wantedTo !== queuedTo) {
+      abandoned += 1;
+      await glashQuery(
+        `update public.deal_scheduled_sends
+            set status = 'cancelled',
+                last_error = 'Not sent: the proposal no longer names this recipient.',
+                updated_at = now()
+          where id = $1::uuid`,
+        [row.id],
+      ).catch(() => []);
+      continue;
+    }
+
     const result = await sendProposalNow({
       proposalId: row.proposal_id,
       actor: row.created_by || "scheduled send",
@@ -196,7 +226,7 @@ export async function runDueProposalSends(options: { limit?: number } = {}) {
     }
   }
 
-  return { claimed: claimed.length, sent, failed };
+  return { claimed: claimed.length, sent, failed, abandoned };
 }
 
 /**

@@ -96,3 +96,19 @@ test("the guard's own logic, on the addresses that actually went out", () => {
   // A subdomain of their own site is still theirs.
   assert.equal(matches("hello@mail.acme.com", "acme.com"), true);
 });
+
+test("a queued send is checked against the proposal before it goes", () => {
+  // The payload is a snapshot taken when the send was queued, and a queue is
+  // a gap in which the world changes. Two sends sat in it addressed to a
+  // hosting root account and a privacy mailbox after both had been cleared
+  // from their proposals and the agent that queued them switched off.
+  // Nothing looked at the proposal again on the way out.
+  const schedule = readFileSync(path.join(root, "src/lib/proposal-schedule.ts"), "utf8");
+  assert.match(schedule, /the proposal no longer names this recipient/i);
+  assert.match(schedule, /select recipient_email from public\.deal_proposals/);
+  // And it must happen before the send, not after.
+  assert.ok(
+    schedule.indexOf("select recipient_email from public.deal_proposals") < schedule.indexOf("const result = await sendProposalNow"),
+    "the recipient has to be confirmed before the mail is handed over",
+  );
+});
