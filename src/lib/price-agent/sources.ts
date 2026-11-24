@@ -46,7 +46,34 @@ const NOISE = new Set([
   "price", "prices", "pricing", "cost", "costs", "much", "how", "do", "we",
   "charge", "our", "and", "or", "in", "on", "per", "me", "give", "tell", "i",
   "need", "want", "please", "can", "you", "it", "that", "this", "with",
+  // Words about the question rather than the thing: "size of flex 20by10ft"
+  // is a question about flex, and counting "size" against the match is what
+  // pushed a real answer below the threshold and returned nothing.
+  "size", "sizes", "dimension", "dimensions", "quote", "quotation", "rate",
+  "rates", "each", "total", "by",
 ]);
+
+/**
+ * Words the whole catalogue shares.
+ *
+ * "design", "printing", "banner" appear on dozens of records, so matching one
+ * of them says almost nothing. Asking for a brochure design and being handed a
+ * banner design is worse than being told we have no price: the number looks
+ * right, it is read out, and it is for a different product.
+ *
+ * A term outside this set is the one that identifies what was actually asked
+ * for, and a record that misses every one of those is not an answer.
+ */
+const GENERIC = new Set([
+  "design", "designs", "printing", "print", "prints", "branding", "brand",
+  "service", "services", "charge", "charges", "fee", "fees", "job", "work",
+  "custom", "standard", "premium", "new", "create", "production",
+]);
+
+/** A token that is a measurement rather than a thing: 20by10ft, 200, 3m. */
+function isMeasurement(word: string) {
+  return /^\d/.test(word) || /^\d+(?:\.\d+)?(?:ft|cm|m|in)?(?:x|by)\d/.test(word);
+}
 
 /** The words worth matching on, singular and plural folded together. */
 export function queryTerms(query: string): string[] {
@@ -55,7 +82,9 @@ export function queryTerms(query: string): string[] {
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/\s+/)
     .map((word) => word.trim())
-    .filter((word) => word.length > 1 && !NOISE.has(word));
+    // A measurement is handled by the area parser; as a search term it only
+    // dilutes the words that say what the thing is.
+    .filter((word) => word.length > 1 && !NOISE.has(word) && !isMeasurement(word));
   const terms = new Set<string>();
   for (const word of words) {
     terms.add(word);
@@ -87,6 +116,18 @@ function scoreText(terms: string[], name: string, extra = ""): number {
   const coverage = hits / terms.length;
   // An exact title is worth saying so.
   if (title === terms.join(" ")) return 1;
+
+  // The word that says what was asked for has to be there.
+  //
+  // Without this, "brochure design" matched "Create a new banner design" on
+  // the word they share, and a banner price was read out for a brochure. If
+  // the question named something specific, a record that contains none of it
+  // is not an answer however many generic words it echoes.
+  const specific = terms.filter((term) => !GENERIC.has(term));
+  if (specific.length) {
+    const matchedSpecific = specific.some((term) => title.includes(term) || body.includes(term));
+    if (!matchedSpecific) return 0;
+  }
   return Math.min(1, coverage);
 }
 
@@ -257,17 +298,22 @@ export async function searchPrices(query: string, limit = 8): Promise<PriceMatch
     // The rates quoted by area, which nothing else records.
     settle(async () => {
       const rows = await glashQuery<any>(
-        `select name, material, unit, price_ngn, minimum_charge_ngn, finishing_note, lead_time_days, notes
+        `select name, material, unit, price_ngn, minimum_charge_ngn, finishing_note, lead_time_days, notes, kind, deliverables
            from public.price_agent_rate_cards where active = true order by sort_order`,
       );
       for (const row of rows) {
-        const score = scoreText(terms, row.name, `${row.material || ""} ${row.notes || ""} ${row.finishing_note || ""}`);
+        const score = scoreText(terms, row.name, `${row.material || ""} ${row.notes || ""} ${row.finishing_note || ""} ${row.deliverables || ""}`);
         if (score < MIN_SCORE) continue;
         matches.push({
-          source: "Rate card",
+          source: row.kind === "service" ? "Rate card · service" : "Rate card",
           sourceHref: "/admin/price-agent",
           label: row.name,
           detail: [row.material, row.notes].filter(Boolean).join(" · ") || undefined,
+          // What the client receives, so the agent can answer "what do I get"
+          // and not only "what does it cost".
+          includes: row.deliverables
+            ? String(row.deliverables).split(/[\n,]+/).map((part: string) => part.trim()).filter(Boolean).slice(0, 8)
+            : undefined,
           amounts: { NGN: Number(row.price_ngn) || 0 },
           unit: (row.unit || "sq_ft") as PriceUnit,
           minimumNgn: row.minimum_charge_ngn === null ? null : Number(row.minimum_charge_ngn),

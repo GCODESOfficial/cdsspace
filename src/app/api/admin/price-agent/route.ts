@@ -55,7 +55,8 @@ export async function GET(request: Request) {
       [who.key],
     ),
     glashQuery<any>(
-      `select id, name, material, unit, price_ngn, minimum_charge_ngn, finishing_note, lead_time_days, notes, active, sort_order
+      `select id, name, material, unit, price_ngn, minimum_charge_ngn, finishing_note, lead_time_days, notes, active, sort_order,
+              kind, deliverables, created_by, updated_by, updated_at
          from public.price_agent_rate_cards order by active desc, sort_order, name`,
     ),
     glashQuery<any>(`select count(*)::int n from public.price_agent_requests where status = 'open'`),
@@ -166,9 +167,13 @@ export async function POST(request: Request) {
       const parsed = Number(value);
       return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
     };
+    // Printed work has a material; a service has deliverables. Asking for the
+    // other one is how a form ends up with a blank nobody can fill in, so
+    // whichever does not belong to this kind is not stored at all.
+    const kind = body?.kind === "service" ? "service" : "print";
     const fields = [
       name,
-      String(body?.material || "").trim().slice(0, 160) || null,
+      kind === "print" ? (String(body?.material || "").trim().slice(0, 160) || null) : null,
       unit,
       price,
       numeric(body?.minimum_charge_ngn),
@@ -177,24 +182,65 @@ export async function POST(request: Request) {
       String(body?.notes || "").trim().slice(0, 1000) || null,
       body?.active === false ? false : true,
       who.name,
+      kind,
+      kind === "service" ? (String(body?.deliverables || "").trim().slice(0, 1000) || null) : null,
     ];
+    // A rate with this name and unit already exists.
+    //
+    // The database refuses it, which is right, but the refusal arrived as
+    // "the rate could not be saved" and left the person staring at a form
+    // with nothing wrong on it. Say which rate is in the way so they can edit
+    // that one instead of inventing a different name for the same thing.
+    const clash = await glashMaybeOne<any>(
+      `select id, name, price_ngn from public.price_agent_rate_cards
+        where lower(name) = lower($1) and unit = $2 and ($3::uuid is null or id <> $3::uuid)`,
+      [name, unit, id || null],
+    );
+    if (clash) {
+      return NextResponse.json({
+        ok: false,
+        error: `There is already a rate called "${clash.name}" charged the same way, at NGN ${Math.round(Number(clash.price_ngn)).toLocaleString("en-NG")}. Edit that one, or give this a name that tells them apart.`,
+        clash_id: clash.id,
+      }, { status: 409 });
+    }
+
+    const before = id
+      ? await glashMaybeOne<any>(`select name, unit, price_ngn, active from public.price_agent_rate_cards where id=$1`, [id])
+      : null;
     const row = id
       ? await glashQuery<any>(
         `update public.price_agent_rate_cards
             set name=$1, material=$2, unit=$3, price_ngn=$4, minimum_charge_ngn=$5,
-                finishing_note=$6, lead_time_days=$7, notes=$8, active=$9, updated_by=$10, updated_at=now()
-          where id=$11 returning *`,
+                finishing_note=$6, lead_time_days=$7, notes=$8, active=$9, updated_by=$10,
+                kind=$11, deliverables=$12, updated_at=now()
+          where id=$13 returning *`,
         [...fields, id],
       )
       : await glashQuery<any>(
         `insert into public.price_agent_rate_cards
-           (name, material, unit, price_ngn, minimum_charge_ngn, finishing_note, lead_time_days, notes, active, created_by, updated_by)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10) returning *`,
+           (name, material, unit, price_ngn, minimum_charge_ngn, finishing_note, lead_time_days, notes, active, created_by, updated_by, kind, deliverables)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12) returning *`,
         fields,
       );
+    // Who changed a price, and what it was before.
+    //
+    // A rate is what a client is charged, so "Admin changed something" is not
+    // a record of anything. The previous figure is kept beside the new one so
+    // a disputed quote can be traced to the person and the moment.
     await logActivity({
-      action: id ? "price_agent.rate.update" : "price_agent.rate.create", page: "price-agent",
-      resource_type: "price_agent_rate_card", resource_id: row[0]?.id, resource_label: name,
+      action: id ? "price_agent.rate.update" : "price_agent.rate.create",
+      page: "price-agent",
+      resource_type: "price_agent_rate_card",
+      resource_id: row[0]?.id,
+      resource_label: name,
+      metadata: {
+        by: who.name,
+        unit,
+        kind,
+        price_ngn: price,
+        minimum_charge_ngn: fields[4],
+        previous: before ? { price_ngn: Number(before.price_ngn), unit: before.unit, name: before.name, active: before.active } : null,
+      },
     }).catch(() => undefined);
     return NextResponse.json({ ok: true, rate: row[0] });
   }
@@ -202,7 +248,14 @@ export async function POST(request: Request) {
   if (action === "delete_rate") {
     const id = String(body?.id || "");
     if (!id) return NextResponse.json({ ok: false, error: "Which rate?" }, { status: 400 });
+    const removed = await glashMaybeOne<any>(`select name, unit, price_ngn from public.price_agent_rate_cards where id=$1`, [id]);
     await glashQuery(`delete from public.price_agent_rate_cards where id=$1`, [id]);
+    await logActivity({
+      action: "price_agent.rate.delete", page: "price-agent",
+      resource_type: "price_agent_rate_card", resource_id: id,
+      resource_label: removed?.name || id,
+      metadata: { by: who.name, price_ngn: removed ? Number(removed.price_ngn) : null, unit: removed?.unit || null },
+    }).catch(() => undefined);
     return NextResponse.json({ ok: true });
   }
 
@@ -225,6 +278,18 @@ export async function POST(request: Request) {
         where id=$1 returning *`,
       [id, outcome, outcome === "answered" ? price : null, String(body?.answer_unit || "item").slice(0, 32), note || null, who.name],
     );
+    await logActivity({
+      action: outcome === "answered" ? "price_agent.request.answer" : "price_agent.request.decline",
+      page: "price-agent", resource_type: "price_agent_request", resource_id: id,
+      resource_label: updated[0]?.item_label || id,
+      metadata: {
+        by: who.name,
+        price_ngn: outcome === "answered" ? price : null,
+        unit: String(body?.answer_unit || "item"),
+        note: note || null,
+        asked_by: updated[0]?.asked_by_name || null,
+      },
+    }).catch(() => undefined);
     return NextResponse.json({ ok: true, request: updated[0] });
   }
 

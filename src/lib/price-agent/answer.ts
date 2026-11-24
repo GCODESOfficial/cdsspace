@@ -119,9 +119,23 @@ const UNIT_WORD: Record<string, string> = {
  * costs, and the minimum charge is exactly the part a salesperson forgets.
  */
 export async function answerPriceQuestion(question: string): Promise<AgentAnswer> {
-  const matches = await searchPrices(question, 6);
+  const found = await searchPrices(question, 6);
   const area = parseArea(question);
   const quantity = parseQuantity(question, area?.spoken);
+
+  // A size in the question is a request only an area rate can answer.
+  //
+  // "flex 20by10ft" matched both the per-square-foot rate and a flat-priced
+  // rollup banner equally well on the word they share, and the flat one came
+  // first, so the reply quoted one fixed price and ignored the size entirely.
+  // Whoever asked would have read that number out believing it covered the
+  // twenty by ten they had just typed.
+  const matches = area
+    ? [...found].sort((a, b) => {
+      const areaPriced = (match: PriceMatch) => (match.unit && match.unit !== "item" ? 1 : 0);
+      return areaPriced(b) - areaPriced(a) || b.score - a.score;
+    })
+    : found;
 
   if (!matches.length) {
     const unpriced = await unpricedMatches(question);

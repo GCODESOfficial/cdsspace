@@ -29,6 +29,8 @@ type Rate = {
   id: string; name: string; material: string | null; unit: string; price_ngn: string | number;
   minimum_charge_ngn: string | number | null; finishing_note: string | null;
   lead_time_days: number | null; notes: string | null; active: boolean; sort_order: number;
+  created_by?: string | null; updated_by?: string | null; updated_at?: string | null;
+  kind?: "print" | "service"; deliverables?: string | null;
 };
 type PriceRequest = {
   id: string; item_label: string; question: string; status: string; asked_by_name: string | null;
@@ -65,6 +67,15 @@ export default function PriceAgentPage() {
   const [loading, setLoading] = useState(true);
   const [panel, setPanel] = useState<"rates" | "requests">("rates");
   const [missing, setMissing] = useState<{ label: string; question: string } | null>(null);
+  /**
+   * The last thing asked, kept whether or not it was answered.
+   *
+   * An answer can be close and still wrong: asking for a brochure and being
+   * shown a banner is the case that matters, because the number looks right
+   * and gets read out. So asking for a proper price stays available after
+   * every reply, not only after a blank one.
+   */
+  const [lastAsked, setLastAsked] = useState("");
   const [editing, setEditing] = useState<Partial<Rate> | null>(null);
   const [savingRate, setSavingRate] = useState(false);
 
@@ -129,6 +140,7 @@ export default function PriceAgentPage() {
           sources: (json.matches || []).map((match: Match) => ({ source: match.source, href: match.sourceHref, label: match.label })),
         },
       ]);
+      setLastAsked(text);
       if (json.missing_label) setMissing({ label: json.missing_label, question: text });
     } catch (error) {
       setMessages((current) => current.filter((message) => !message.pending));
@@ -139,12 +151,14 @@ export default function PriceAgentPage() {
     }
   }
 
-  async function requestPrice() {
-    if (!missing) return;
+  async function requestPrice(label?: string, question?: string) {
+    const item = (label ?? missing?.label ?? lastAsked).trim();
+    const asked = (question ?? missing?.question ?? lastAsked).trim();
+    if (!item) return;
     const response = await fetch("/api/admin/price-agent", {
       method: "POST", credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "request_price", item_label: missing.label, question: missing.question }),
+      body: JSON.stringify({ action: "request_price", item_label: item, question: asked }),
     });
     const json = await response.json().catch(() => ({}));
     if (!response.ok || !json.ok) { toast.error(json.error || "The request could not be sent."); return; }
@@ -299,6 +313,15 @@ export default function PriceAgentPage() {
                 {asking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Ask
               </button>
             </div>
+            {lastAsked && !missing && (
+              <p className="mt-2 text-[11.5px] text-slate-500">
+                Not the right thing? That answer is the closest match on file, not a quote for something we have never priced.{" "}
+                <button type="button" onClick={() => void requestPrice(lastAsked, lastAsked)}
+                  className="font-semibold text-[#0A4FE8] underline">
+                  Ask for proper pricing
+                </button>
+              </p>
+            )}
           </div>
         </section>
 
@@ -323,7 +346,7 @@ export default function PriceAgentPage() {
                   What we charge by area: flex, flag material, stickers and the like. Give the agent a size and it works out the total, minimum charge included.
                 </p>
                 {canManage && (
-                  <button type="button" onClick={() => setEditing({ unit: "sq_ft", active: true })}
+                  <button type="button" onClick={() => setEditing({ unit: "sq_ft", active: true, kind: "print" })}
                     className="mb-2 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 text-[12.5px] font-semibold text-slate-500 hover:border-[#0A4FE8] hover:text-[#0A4FE8]">
                     <Plus className="h-3.5 w-3.5" /> Add a rate
                   </button>
@@ -333,13 +356,28 @@ export default function PriceAgentPage() {
                     <li key={rate.id} className="rounded-xl border border-slate-200 p-2.5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="truncate text-[13px] font-semibold text-[#07133B]">{rate.name}</p>
+                          <p className="flex items-center gap-1.5 truncate text-[13px] font-semibold text-[#07133B]">
+                            {rate.name}
+                            <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold ${
+                              rate.kind === "service" ? "bg-violet-50 text-violet-700" : "bg-slate-100 text-slate-600"
+                            }`}>
+                              {rate.kind === "service" ? "Service" : "Print"}
+                            </span>
+                          </p>
                           <p className="mt-0.5 text-[11.5px] text-slate-500">
                             {naira(Number(rate.price_ngn))} {UNITS.find((unit) => unit.value === rate.unit)?.label || rate.unit}
                             {rate.minimum_charge_ngn ? ` · minimum ${naira(Number(rate.minimum_charge_ngn))}` : ""}
                             {rate.lead_time_days !== null ? ` · ${rate.lead_time_days} working days` : ""}
                           </p>
                           {rate.material && <p className="mt-0.5 truncate text-[11px] text-slate-400">{rate.material}</p>}
+                          {rate.deliverables && <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-400">{rate.deliverables}</p>}
+                          {/* Who set this, so a disputed quote traces to a person. */}
+                          {(rate.updated_by || rate.created_by) && (
+                            <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                              Set by {rate.updated_by || rate.created_by}
+                              {rate.updated_at ? ` · ${new Date(rate.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}` : ""}
+                            </p>
+                          )}
                         </div>
                         {canManage && (
                           <span className="flex shrink-0 gap-1">
@@ -459,10 +497,38 @@ function RateEditor({
             <input value={rate.name || ""} onChange={(event) => set({ name: event.target.value })}
               placeholder="Flex banner printing" className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]" />
           </Field>
-          <Field label="Material">
-            <input value={rate.material || ""} onChange={(event) => set({ material: event.target.value })}
-              placeholder="Flex (440gsm)" className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]" />
+          {/* Printed work and work done are priced the same way and described
+              differently. Asking every rate for a material is how "Flex banner
+              Design" ended up with a blank nobody could fill in. */}
+          <Field label="What kind of rate">
+            <div className="inline-flex w-full rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+              {([["print", "Product or print"], ["service", "Service"]] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => set({ kind: value })}
+                  aria-pressed={(rate.kind || "print") === value}
+                  className={`h-9 flex-1 rounded-[10px] px-3 text-[12.5px] font-semibold transition ${
+                    (rate.kind || "print") === value ? "bg-white text-[#0A4FE8] shadow-sm" : "text-slate-500"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </Field>
+          {(rate.kind || "print") === "print" ? (
+            <Field label="Material">
+              <input value={rate.material || ""} onChange={(event) => set({ material: event.target.value })}
+                placeholder="Flex (440gsm)" className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]" />
+            </Field>
+          ) : (
+            <Field label="Deliverables" hint="What the client receives. One per line, or separated by commas.">
+              <textarea value={rate.deliverables || ""} onChange={(event) => set({ deliverables: event.target.value })} rows={3}
+                placeholder={"Print-ready artwork\nSource file\n2 revision rounds"}
+                className="w-full rounded-xl border border-slate-200 p-3 text-sm leading-6 outline-none focus:border-[#0A4FE8]" />
+            </Field>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Price in naira">
               <input value={String(rate.price_ngn ?? "")} onChange={(event) => set({ price_ngn: event.target.value })}
@@ -474,7 +540,7 @@ function RateEditor({
                 {UNITS.map((unit) => <option key={unit.value} value={unit.value}>{unit.label}</option>)}
               </select>
             </Field>
-            <Field label="Minimum charge" hint="Small jobs cost more than their area suggests.">
+            <Field label="Minimum charge" hint={(rate.kind || "print") === "print" ? "Small jobs cost more than their area suggests." : "The least this service is quoted at."}>
               <input value={String(rate.minimum_charge_ngn ?? "")} onChange={(event) => set({ minimum_charge_ngn: event.target.value })}
                 inputMode="decimal" placeholder="12000" className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]" />
             </Field>
