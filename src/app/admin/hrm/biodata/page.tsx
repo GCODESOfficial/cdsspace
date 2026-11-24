@@ -78,6 +78,13 @@ export default function AdminBiodataPage() {
   const [members, setMembers] = useState<Summary[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
+  /**
+   * The photograph, opened large.
+   *
+   * A passport photograph is here to be checked against a person, and a
+   * thumbnail a hundred pixels wide cannot be checked against anything.
+   */
+  const [viewingPassport, setViewingPassport] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "outstanding">("outstanding");
   const [openFor, setOpenFor] = useState<Summary | null>(null);
   const [record, setRecord] = useState<BiodataRecord | null>(null);
@@ -159,6 +166,7 @@ export default function AdminBiodataPage() {
   }), [members]);
 
   return (
+    <>
     <main className="mx-auto max-w-[1400px] p-4 sm:p-7">
       <header className="mb-6">
         <p className="text-sm font-semibold text-[#0A4FE8]">HRM</p>
@@ -269,11 +277,21 @@ export default function AdminBiodataPage() {
             ) : (
               <div className="space-y-5">
                 {record.passport_path && (
-                  <img
-                    src={`/api/admin/hrm/biodata/file/${record.team_member_id}/passport`}
-                    alt={`${openFor.full_name}`}
-                    className="h-28 w-28 rounded-xl border border-slate-200 object-cover"
-                  />
+                  <div className="w-28">
+                    <button
+                      type="button"
+                      onClick={() => setViewingPassport(`/api/admin/hrm/biodata/file/${record.team_member_id}/passport`)}
+                      title={`See ${openFor.full_name}'s photograph larger`}
+                      className="block overflow-hidden rounded-xl border border-slate-200 transition hover:border-[#0A4FE8]"
+                    >
+                      <img
+                        src={`/api/admin/hrm/biodata/file/${record.team_member_id}/passport`}
+                        alt={`${openFor.full_name}`}
+                        className="h-28 w-28 object-cover"
+                      />
+                    </button>
+                    <p className="mt-1 text-center text-[11px] text-slate-400">Tap to see it larger</p>
+                  </div>
                 )}
 
                 <section>
@@ -389,5 +407,28 @@ export default function AdminBiodataPage() {
         </div>
       )}
     </main>
+
+    {viewingPassport && (
+        <div
+          className="layer-modal fixed inset-0 grid place-items-center bg-[#07133B]/80 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Passport photograph"
+          onClick={() => setViewingPassport(null)}
+        >
+          <div className="relative max-h-full" onClick={(event) => event.stopPropagation()}>
+            <img src={viewingPassport} alt="Passport photograph" className="max-h-[80dvh] max-w-full rounded-2xl border border-white/20 object-contain" />
+            <button
+              type="button"
+              onClick={() => setViewingPassport(null)}
+              aria-label="Close"
+              className="absolute -right-2 -top-2 grid h-9 w-9 place-items-center rounded-full bg-white text-slate-600 shadow-lg hover:text-[#07133B]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+    )}
+    </>
   );
 }

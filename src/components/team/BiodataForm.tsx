@@ -27,7 +27,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle, BadgeCheck, CalendarDays, Check, Contact, HeartPulse, Loader2, Lock,
-  MapPin, PenLine, ShieldCheck, Upload, UserRound,
+  MapPin, PenLine, ShieldCheck, Upload, UserRound, X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -105,6 +105,21 @@ export default function BiodataForm() {
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState("");
+  /**
+   * The photograph as it looks before the server has it.
+   *
+   * Choosing a file used to show nothing at all until the upload came back,
+   * so on a slow connection a person could not tell whether they had picked
+   * the right picture, or picked one at all, and some of them chose again.
+   * The file is drawn straight from the browser the moment it is chosen, and
+   * the stored copy takes over once it is saved.
+   */
+  const [preview, setPreview] = useState<{ kind: "passport" | "signature"; url: string } | null>(null);
+  /** The photograph opened large enough to actually check. */
+  const [viewing, setViewing] = useState<string | null>(null);
+
+  // An object URL holds the file in memory until it is let go.
+  useEffect(() => () => { if (preview?.url) URL.revokeObjectURL(preview.url); }, [preview?.url]);
   const [bank, setBank] = useState({ bank_name: "", bank_account_name: "", bank_account_number: "", confirm: false });
   const [drawing, setDrawing] = useState(false);
   const lastSaved = useRef("");
@@ -160,6 +175,12 @@ export default function BiodataForm() {
 
   const upload = async (kind: "passport" | "signature", file: Blob, source?: "drawn") => {
     setUploading(kind);
+    // Show it at once, from the file itself, rather than waiting for a round
+    // trip to say what the person is already looking at.
+    setPreview((current) => {
+      if (current?.url) URL.revokeObjectURL(current.url);
+      return { kind, url: URL.createObjectURL(file) };
+    });
     try {
       const form = new FormData();
       form.set("kind", kind);
@@ -172,7 +193,18 @@ export default function BiodataForm() {
       lastSaved.current = JSON.stringify(json.record);
       toast.success(kind === "passport" ? "Passport photograph saved." : "Signature saved.");
       setDrawing(false);
+      // The stored copy is the record now, so the local one is let go.
+      setPreview((current) => {
+        if (current?.kind === kind) { URL.revokeObjectURL(current.url); return null; }
+        return current;
+      });
     } catch (error) {
+      // A failed upload keeps nothing: showing the picture while the save
+      // failed would read as saved.
+      setPreview((current) => {
+        if (current?.kind === kind) { URL.revokeObjectURL(current.url); return null; }
+        return current;
+      });
       toast.error(error instanceof Error ? error.message : "That file could not be saved.");
     } finally {
       setUploading("");
@@ -423,8 +455,29 @@ export default function BiodataForm() {
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
             <p className={labelText}>Passport photograph</p>
-            {record.passport_path && (
-              <img src="/api/team/biodata/file/passport" alt="Your passport photograph" className="mb-3 h-32 w-32 rounded-xl border border-slate-200 object-cover" />
+            {(preview?.kind === "passport" || record.passport_path) && (
+              <div className="relative mb-3 w-32">
+                <button
+                  type="button"
+                  onClick={() => setViewing(preview?.kind === "passport" ? preview.url : "/api/team/biodata/file/passport")}
+                  title="See it larger"
+                  className="block overflow-hidden rounded-xl border border-slate-200 transition hover:border-[#0A4FE8]"
+                >
+                  <img
+                    src={preview?.kind === "passport" ? preview.url : "/api/team/biodata/file/passport"}
+                    alt="Your passport photograph"
+                    className="h-32 w-32 object-cover"
+                  />
+                </button>
+                {uploading === "passport" && (
+                  <span className="absolute inset-0 grid place-items-center rounded-xl bg-white/70">
+                    <Loader2 className="h-5 w-5 animate-spin text-[#0A4FE8]" />
+                  </span>
+                )}
+                <p className="mt-1 text-center text-[11px] text-slate-400">
+                  {uploading === "passport" ? "Saving" : "Tap to see it larger"}
+                </p>
+              </div>
             )}
             <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-[#0A4FE8] px-4 text-sm font-semibold text-[#0A4FE8]">
               {uploading === "passport" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
@@ -440,8 +493,12 @@ export default function BiodataForm() {
 
           <div>
             <p className={labelText}>Signature</p>
-            {record.signature_path && !drawing && (
-              <img src="/api/team/biodata/file/signature" alt="Your signature" className="mb-3 h-20 rounded-xl border border-slate-200 bg-white object-contain p-2" />
+            {(preview?.kind === "signature" || record.signature_path) && !drawing && (
+              <img
+                src={preview?.kind === "signature" ? preview.url : "/api/team/biodata/file/signature"}
+                alt="Your signature"
+                className="mb-3 h-20 rounded-xl border border-slate-200 bg-white object-contain p-2"
+              />
             )}
             {drawing ? (
               <div className="rounded-xl border border-slate-200 p-3">
@@ -542,6 +599,31 @@ export default function BiodataForm() {
           </button>
         )}
       </div>
+
+      {/* The photograph, big enough to tell whether it is the right one and
+          whether it is the right way up. A passport photo is checked by
+          somebody else later, so it is worth getting right now. */}
+      {viewing && (
+        <div
+          className="layer-modal fixed inset-0 grid place-items-center bg-[#07133B]/80 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Your passport photograph, larger"
+          onClick={() => setViewing(null)}
+        >
+          <div className="relative max-h-full" onClick={(event) => event.stopPropagation()}>
+            <img src={viewing} alt="Your passport photograph" className="max-h-[80dvh] max-w-full rounded-2xl border border-white/20 object-contain" />
+            <button
+              type="button"
+              onClick={() => setViewing(null)}
+              aria-label="Close"
+              className="absolute -right-2 -top-2 grid h-9 w-9 place-items-center rounded-full bg-white text-slate-600 shadow-lg hover:text-[#07133B]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
