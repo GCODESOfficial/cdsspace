@@ -45,12 +45,12 @@ process.env.GLASHDB_DATABASE_URL ||= PLACEHOLDER_DB;
 const { AGENTS, agentByKey, agentIsDue, businessDaysBetween, resolveCompanyClock, clockStatus } =
   await import(pathToFileURL(bundle).href);
 
-test("all seven agents are registered, each one only once", () => {
-  assert.equal(AGENTS.length, 7);
+test("all eight agents are registered, each one only once", () => {
+  assert.equal(AGENTS.length, 8);
   const keys = AGENTS.map((agent) => agent.key);
-  assert.equal(new Set(keys).size, 7);
+  assert.equal(new Set(keys).size, 8);
   for (const key of [
-    "prospect_sourcing", "prospect_verification", "address_confirmation",
+    "prospect_sourcing", "prospect_research", "prospect_verification", "address_confirmation",
     "proposal_writer", "proposal_dispatch", "deal_closing_reminder", "client_onboarding",
   ]) {
     assert.ok(agentByKey(key), `${key} should be registered`);
@@ -204,4 +204,45 @@ test("verification looks for the status the database actually uses", () => {
   const source = readFileSync(path.join(root, "src/lib/agents/prospecting.ts"), "utf8");
   assert.match(source, /enrichment_status = 'enriched'/);
   assert.ok(!/enrichment_status = 'done'/.test(source));
+});
+
+test("research runs as often as it is allowed to, because time is the work", () => {
+  // One company means reading a live website and asking a model about it,
+  // measured at about half a minute. Nothing about this step is quick, so
+  // the only lever is how long and how often it is permitted to run.
+  const research = agentByKey("prospect_research");
+  assert.equal(research.defaults.scheduleMinutes, 5, "five minutes is the shortest the scheduler allows");
+  assert.ok(research.defaults.perRunLimit >= 100, "the cap must not be what stops it; the clock should be");
+  assert.equal(research.defaults.settings.run_budget_seconds, 240);
+  assert.equal(research.reachesOutside, false);
+});
+
+test("research sits between sourcing and verification", () => {
+  // Sourcing used to hand straight to verification, which could only ever
+  // find companies somebody had already researched by hand.
+  assert.equal(agentByKey("prospect_sourcing").handsOverTo, "prospect_research");
+  assert.equal(agentByKey("prospect_research").handsOverTo, "prospect_verification");
+  assert.equal(agentByKey("prospect_verification").handsOverFrom, "prospect_research");
+});
+
+test("research owns the run, because nothing happens without one", () => {
+  // The schedule has been calling the research endpoint every five minutes
+  // for weeks and doing nothing, because it only advances a run somebody
+  // started and runs expire after four hours.
+  const source = readFileSync(path.join(root, "src/lib/agents/research.ts"), "utf8");
+  assert.match(source, /startResearchRun/);
+  assert.match(source, /advanceResearchRun/);
+});
+
+test("a website engagement carries accessibility, chat and agents; nothing else does", () => {
+  const source = readFileSync(path.join(root, "src/lib/deals-ai.ts"), "utf8");
+  assert.match(source, /WEB_ENGAGEMENT_ADDITIONS/);
+  assert.match(source, /accessibility controls/i);
+  assert.match(source, /AI chat assistant as an option/i);
+  assert.match(source, /agentic features/i);
+  // Gated, so an identity project does not get offered screen reader
+  // structure. That drift is what the surrounding rules exist to prevent.
+  assert.match(source, /isWebEngagement\(/);
+  const uses = (source.match(/isWebEngagement\(/g) || []).length;
+  assert.ok(uses >= 4, "the gate should guard every proposal writer, not just one");
 });

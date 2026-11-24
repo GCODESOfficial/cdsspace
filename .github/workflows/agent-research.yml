@@ -1,0 +1,32 @@
+name: Agent prospect research
+
+on:
+  schedule:
+    # Every five minutes, which is as often as GitHub allows. Research is the
+    # one step where time spent is work done: each company means reading a
+    # real website and asking a model about it, so the queue moves at the rate
+    # this is allowed to run rather than at the rate it is asked to.
+    #
+    # The general agents sweep runs every fifteen minutes and would hold
+    # research to a third of this. It gets its own schedule for that reason.
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the cron secret is configured
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::CRON_SECRET is not set for this repository, so this job cannot authenticate."
+            exit 1
+          fi
+          echo "CRON_SECRET is present (${#CRON_SECRET} characters). Value never printed."
+      - name: Advance prospect research
+        run: |
+          curl -fsS -X GET "https://cdsspace.pro/api/cron/agents?agent=prospect_research" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            --max-time 290

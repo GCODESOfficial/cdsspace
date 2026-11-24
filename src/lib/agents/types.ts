@@ -18,6 +18,7 @@ import type { AgentConfig } from "@/lib/agents/config";
 export type AgentKey =
   | "client_onboarding"
   | "prospect_sourcing"
+  | "prospect_research"
   | "prospect_verification"
   | "address_confirmation"
   | "proposal_writer"

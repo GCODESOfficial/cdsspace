@@ -22,8 +22,24 @@ import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { agentIsDue, readAgentConfig, type AgentConfig } from "@/lib/agents/config";
 import type { AgentAction, AgentContext, AgentDefinition, AgentResult } from "@/lib/agents/types";
 
-/** Longest a single agent run may take before it stops and hands back. */
+/**
+ * Longest a single agent run may take before it stops and hands back.
+ *
+ * Most agents are database work and finish in seconds. Research is not: one
+ * company means reading a live website and asking a model about it, which
+ * measures about half a minute, so how long this agent is allowed to keep
+ * going is the only thing that decides how many companies get researched.
+ * It therefore sets its own, bounded well under the route's own limit so a
+ * long run still answers rather than being cut off.
+ */
 const RUN_BUDGET_MS = 90_000;
+const MAX_RUN_BUDGET_MS = 240_000;
+
+function budgetMsFor(config: AgentConfig): number {
+  const seconds = Number(config.settings?.run_budget_seconds);
+  if (!Number.isFinite(seconds)) return RUN_BUDGET_MS;
+  return Math.min(Math.max(Math.round(seconds) * 1000, 30_000), MAX_RUN_BUDGET_MS);
+}
 
 /**
  * How long a run may be in flight before it is treated as dead.
@@ -130,7 +146,7 @@ export async function runAgent(
   const runId = run?.id;
   if (!runId) return { agent: definition.key, ran: false, reason: "The run could not be started." };
 
-  const deadline = Date.now() + RUN_BUDGET_MS;
+  const deadline = Date.now() + budgetMsFor(config);
   const context: AgentContext = {
     config,
     budget: Math.min(config.per_run_limit, remainingToday),

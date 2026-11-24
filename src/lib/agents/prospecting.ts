@@ -307,7 +307,7 @@ export const sourcingAgent: AgentDefinition = {
   label: "Prospect sourcing",
   description: "Each day, brings companies in the target markets to the front of the research queue. Currently the Americas and the Middle East.",
   handsOverFrom: null,
-  handsOverTo: "prospect_verification",
+  handsOverTo: "prospect_research",
   reachesOutside: false,
   defaults: {
     scheduleMinutes: 720,
@@ -324,7 +324,7 @@ export const verificationAgent: AgentDefinition = {
   key: "prospect_verification",
   label: "Prospect verification",
   description: "Checks what research found, sets aside anything we could not write about honestly, and puts the rest on the checklist.",
-  handsOverFrom: "prospect_sourcing",
+  handsOverFrom: "prospect_research",
   handsOverTo: "address_confirmation",
   reachesOutside: false,
   defaults: {

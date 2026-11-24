@@ -105,6 +105,40 @@ function canUseAi() {
   return Boolean(process.env.OPENAI_API_KEY);
 }
 
+/**
+ * Whether this engagement is actually about building or reworking a website.
+ *
+ * The prompts are told not to drift into a website overhaul unless the brief
+ * really is one, so the additions below have to be gated on the same test.
+ * Offering accessibility controls on an identity project is the same drift,
+ * wearing a different hat.
+ */
+function isWebEngagement(focusArea: string): boolean {
+  return /\b(website|web\s?app|webapp|web platform|site)\b/i.test(focusArea)
+    && /\b(redesign|re-?design|rebuild|revamp|upgrade|overhaul|new site|build|development|modernis|moderniz)\w*/i.test(focusArea);
+}
+
+/**
+ * What a website engagement should offer beyond the pages themselves.
+ *
+ * Three things, and all three are offered rather than assumed, because each
+ * carries real cost and not every client wants them. They are written as
+ * what the client gains rather than what their current site lacks, which is
+ * the house rule for every proposal.
+ *
+ * Accessibility is first and is not optional in the same way as the others:
+ * it widens who can buy, and in several of the markets we sell into it is
+ * also the law. The chat and the agents are genuine options, and saying so
+ * is what keeps the price legible.
+ */
+const WEB_ENGAGEMENT_ADDITIONS = [
+  "This engagement is a website build or rework, so the scope includes three things beyond the pages, each written as a gain rather than as a fault in what they have.",
+  "First, advanced accessibility controls: adjustable text size and spacing, high contrast and dark modes, reduced motion, keyboard-only navigation, screen reader structure, and visible focus. Say what it is worth in plain terms, that it widens who can use and buy from the site and that it is a legal requirement in several of the markets they sell into, and never imply their current site excludes people.",
+  "Second, an AI chat assistant as an option: answering the questions their customers actually ask, around the clock, trained on their own services and prices, handing over to a person when it should. Offer it, price it separately, and say plainly when a business is too small to need it.",
+  "Third, and only where the work genuinely suits it, agentic features: parts of the site that carry out a task rather than displaying a page, such as taking a booking end to end, preparing a quotation, or chasing an abandoned order. Say that these can run on their own or with a person approving each step before it happens, and that the choice is theirs and reversible. Never present this as standard, and leave it out entirely where the client would not use it.",
+  "Keep all three in proportion. The website is the engagement; these are what make it worth more than the one it replaces.",
+].join(" ");
+
 export async function buildDealProposalContent(input: {
   brandName: string;
   focusArea: string;
@@ -158,6 +192,7 @@ export async function buildDealProposalContent(input: {
 
     "The focus_area is the primary source of truth for what the engagement actually is. Describe that project, its audience, deliverables, adoption, and business purpose.",
     "Do not default to a website overhaul, redesign, SEO, navigation, site performance, or digital transformation unless the focus_area or evidence makes that work central to the requested engagement.",
+    isWebEngagement(input.focusArea || "") ? WEB_ENGAGEMENT_ADDITIONS : "",
     "Prefer precise project language such as programme, campaign, identity system, product, communications initiative, operational system, or research engagement when that is what the evidence supports.",
     // When research confirmed the site runs on PHP, the rebuild is a real,
     // separately priced piece of work. It is the one item a client can verify
@@ -590,6 +625,7 @@ export async function buildProposalDeck(input: {
     "cta: {heading, body} - invite them to schedule a meeting.",
     "Treat focus_area as the primary source of truth for the essence of this engagement. Identify the project's real purpose, intended audience, scope, deliverables, adoption needs, and business outcome before writing.",
     "Do not default to a website overhaul, website redesign, SEO, navigation, responsiveness, site performance, security, or digital transformation unless the focus_area or evidence clearly makes that work central to the project.",
+    isWebEngagement(input.focusArea || "") ? WEB_ENGAGEMENT_ADDITIONS : "",
     "Use the most accurate project noun supported by the brief, such as programme, campaign, identity system, communications initiative, product, operational system, research engagement, launch, or rollout. Do not call every engagement an overhaul.",
     "Make big_picture, opportunities, payoff, and kickoff describe the same specific engagement. Payoff items must be consequences of completing this project, not a canned list of website or branding benefits.",
     "When public website evidence is only background about the company, use it to understand the organisation; do not turn website observations into the proposal scope.",
@@ -723,6 +759,7 @@ export async function rewriteProposalField(input: {
     "Preserve accurate, useful substance from the current value, but improve its specificity, clarity, and commercial relevance.",
     "Treat project_focus as the source of truth for the engagement. Communicate the project's real purpose, audience, scope, deliverables, adoption needs, and intended result.",
     "Do not default to a website overhaul, redesign, SEO, navigation, responsiveness, performance, or digital transformation unless project_focus or the deck clearly makes that work central.",
+    isWebEngagement(input.focusArea || "") ? WEB_ENGAGEMENT_ADDITIONS : "",
     "Do not call the work an overhaul unless the brief explicitly calls for an overhaul. Use the accurate project noun supported by the context.",
     "Do not invent facts, figures, deliverables, timelines, relationships, or guaranteed outcomes. Do not use hype or em dashes.",
     "Change this field only. Do not return commentary, alternatives, markdown, or any other proposal field.",

@@ -14,10 +14,12 @@ import { ensureAgentsSeeded } from "@/lib/agents/config";
 import { addressAgent, sourcingAgent, verificationAgent } from "@/lib/agents/prospecting";
 import { clientOnboardingAgent, closingReminderAgent, proposalWriterAgent } from "@/lib/agents/outreach";
 import { dispatchAgent } from "@/lib/agents/dispatch";
+import { researchAgent } from "@/lib/agents/research";
 import type { AgentDefinition, AgentKey } from "@/lib/agents/types";
 
 export const AGENTS: AgentDefinition[] = [
   sourcingAgent,
+  researchAgent,
   verificationAgent,
   addressAgent,
   proposalWriterAgent,
