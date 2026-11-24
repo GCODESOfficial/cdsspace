@@ -579,6 +579,12 @@ const hrmNavItems = [
     permission: "sub_admins",
   },
   {
+    label: "Agents",
+    href: "/admin/agents",
+    icon: Bot,
+    permission: "super_admin_only",
+  },
+  {
     label: "Admin security",
     href: "/admin/security",
     icon: KeyRound,
