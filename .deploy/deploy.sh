@@ -90,12 +90,16 @@ fi
 # platform hit a race swapping containers. A build error, a bad login or a
 # rejected project will fail identically every time.
 #
-# The network errors are listed by code rather than by meaning because that is
-# how they arrive. ENETUNREACH turned up on a real deploy, from npm reaching
-# for the CLI before the upload had even started, and was called permanent
-# because it was not on this list.
+# The network errors are listed as they arrive rather than by meaning, because
+# that is the only form they come in. Three real deploys have now been called
+# permanent by a list that was too specific: ENETUNREACH from npm reaching for
+# the CLI, and a "Connect Timeout Error" that matched neither "timed out
+# after" nor ETIMEDOUT. The matching is deliberately loose now. Calling a
+# build error retryable costs three wasted attempts; calling a dropped
+# connection permanent costs a deploy that somebody has to notice and start
+# again by hand.
 transient() {
-  grep -qiE 'timed out after|fetch failed|ECONNRESET|ETIMEDOUT|ENETUNREACH|ENETDOWN|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|EPIPE|socket hang up|network|registry\.npmjs\.org|502 |503 |504 |already in use by container|Container start failed' "$1"
+  grep -qiE 'timed out|timeout|fetch failed|ECONNRESET|ETIMEDOUT|ENETUNREACH|ENETDOWN|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|EPIPE|socket hang up|network|registry\.npmjs\.org|request failed while calling|502 |503 |504 |already in use by container|Container start failed' "$1"
 }
 
 #
