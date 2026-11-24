@@ -1226,6 +1226,23 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
+    key: "price_agent",
+    label: "Price Agent",
+    route: "/admin/price-agent",
+    permissions: [
+      {
+        key: "price_agent.use",
+        label: "Ask what things cost",
+        description: "Look up prices across the price list, pricelists, merch, banners and rate cards, and ask for a price that does not exist yet",
+      },
+      {
+        key: "price_agent.manage",
+        label: "Set rates and answer price requests",
+        description: "Change the rates charged by area, and decide the price when somebody asks for one",
+      },
+    ],
+  },
+  {
     key: "team_requests",
     label: "Team requests",
     route: "/admin/team-requests",
@@ -1666,6 +1683,7 @@ const PERMISSION_SECTION_DEFINITIONS: Array<{
   groupKeys: string[];
 }> = [
   { key: "dashboard", label: "Dashboard", groupKeys: ["dashboard"] },
+  { key: "price_agent", label: "Price Agent", groupKeys: ["price_agent"] },
   { key: "chat", label: "Chat", groupKeys: ["team_chat"] },
   { key: "web_content", label: "Web Content", groupKeys: ["upload_works", "faqs", "portfolio"] },
   { key: "deals", label: "Deals", groupKeys: ["deals"] },
@@ -1989,6 +2007,7 @@ export function getPermissionForRoute(pathname: string): string | null {
   if (pathname.startsWith("/admin/screening")) return "applicants";
   if (pathname.startsWith("/admin/hrm/roles")) return "applicants";
   if (pathname.startsWith("/admin/hrm/certifications")) return "applicants";
+  if (pathname.startsWith("/admin/price-agent")) return "price_agent";
   if (pathname.startsWith("/admin/team-requests")) return "team_requests";
   if (pathname.startsWith("/admin/hrm/compliance")) return "hr_compliance";
   if (pathname.startsWith("/admin/hrm")) return "applicants";

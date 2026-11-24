@@ -14,6 +14,7 @@ import {
   Activity,
   IdCard,
   Inbox,
+  Calculator,
   LayoutDashboard,
   Upload,
   Users,
@@ -85,6 +86,14 @@ const topLevelItems = [
     href: "/admin",
     icon: LayoutDashboard,
     permission: "dashboard",
+  },
+  {
+    // Straight after the dashboard, because it is opened mid-call and the
+    // whole value of it is being one click from wherever you were.
+    label: "Price Agent",
+    href: "/admin/price-agent",
+    icon: Calculator,
+    permission: "price_agent",
   },
 ];
 
