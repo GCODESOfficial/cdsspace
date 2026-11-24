@@ -22,6 +22,10 @@ const INFRASTRUCTURE_MAILBOX = new Set([
   "hostmaster", "postmaster", "dns-admin", "dnsadmin", "dns", "namehost",
   "noc", "abuse", "domainabuse", "whois", "registrar", "tech", "techcontact",
   "soa", "nameserver", "ns-admin",
+  // Looks after the website, not the business. A crawl of suncoke.com turns
+  // it up beside their investor relations and procurement addresses, and it
+  // is the one nobody wants a proposal at.
+  "webmaster", "sitemaster", "siteadmin", "root",
 ]);
 
 /**

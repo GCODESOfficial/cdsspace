@@ -17,6 +17,7 @@
 import { fetchPublicPage, searchOpenWeb } from "@/lib/sales-growth-research";
 import { GENERIC_MAILBOX, plausibleEmail } from "@/lib/prospect-enrichment";
 import { isExcludedDomain } from "@/lib/prospect-exclusions";
+import { crawlSiteForEmails } from "@/lib/site-email-crawl";
 import { contactUrlFor, isLinkedInProfile, platformFor, readSocialContacts, type SocialContactRead } from "@/lib/social-contact-pages";
 
 export interface HuntedEmail {
@@ -125,6 +126,8 @@ export async function huntCompanyEmails(input: {
   socials?: string[];
   /** Wall-clock ceiling. The route has its own limit; this keeps us inside it. */
   budgetMs?: number;
+  /** How many of their pages to walk. Each one is a request to their server. */
+  crawlPages?: number;
 }): Promise<HuntReport> {
   const deadline = Date.now() + (input.budgetMs ?? 70_000);
   const outOfTime = () => Date.now() > deadline;
@@ -205,13 +208,35 @@ export async function huntCompanyEmails(input: {
     }
   };
 
-  // 1. The company's own site, homepage first, then the pages that carry
-  //    addresses. This is the only place an address can be trusted outright.
+  // 1. Their own site, crawled properly.
+  //
+  //    This used to be the homepage plus whatever contact-looking links were
+  //    on it, which reaches a small site and misses a real one. SunCoke keep
+  //    their addresses three levels down at /en/about-us/contact/..., behind
+  //    Cloudflare's email protection, and a search engine's index of that
+  //    page is stale enough to 404. Walking the site finds all seven.
   const root = input.website || (input.domain ? `https://${input.domain}/` : null);
   let homepageLinks: string[] = [];
   if (root) {
     const ownHost = hostOf(root);
     if (ownHost) ownHosts.add(ownHost);
+
+    const crawl = await crawlSiteForEmails({
+      website: root,
+      maxPages: Number(input.crawlPages ?? 30),
+      budgetMs: Math.min(40_000, Math.max(deadline - Date.now() - 15_000, 10_000)),
+    }).catch(() => null);
+    if (crawl) {
+      for (const page of crawl.visited) {
+        if (!visited.includes(page)) visited.push(page);
+        const host = hostOf(page);
+        // Subdomains the crawl reached are theirs too: cmt.suncoke.com and
+        // phoenix.suncoke.com each publish a different address.
+        if (host) ownHosts.add(host);
+      }
+      for (const found of crawl.emails) record(found.email, found.source, "own site");
+    }
+
     const links = await readPage(root, "own site");
     homepageLinks = links;
     const internal = links.filter((link) => {
