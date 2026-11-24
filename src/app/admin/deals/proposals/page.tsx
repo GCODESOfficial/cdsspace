@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import ProposalDeckView, { ProposalEditProvider, ProposalKindProvider } from "@/components/proposal/ProposalDeck";
 import { FindEmailButton } from "@/components/email/FindEmailButton";
+import { CompanyDetailsModal } from "@/components/deals/CompanyDetailsModal";
 import { useSelectedLanguage } from "@/lib/use-selected-language";
 import { appConfirm } from "@/lib/app-notify";
 import { BusinessHoursBadge, outsideHours } from "@/components/deals/BusinessHoursBadge";
@@ -193,6 +194,15 @@ export default function DealProposalsPage() {
   // The proposal opens over the table rather than beside it, so the list stays
   // the whole page and one proposal is one focused surface.
   const [detailOpen, setDetailOpen] = useState(false);
+  /**
+   * The proposal whose company is being inspected.
+   *
+   * Separate from the proposal editor on purpose: the question "is this the
+   * right company" comes before "is this the right wording", and answering
+   * it should not mean opening the thing you are not yet sure you should
+   * send.
+   */
+  const [companyFor, setCompanyFor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
@@ -1174,7 +1184,19 @@ export default function DealProposalsPage() {
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-400">{when(proposal.last_viewed_at || proposal.last_sent_at || proposal.updated_at)}</td>
                     <td className="px-5 py-3 text-right">
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0A4FE8]">Open <ChevronRight className="h-3.5 w-3.5" /></span>
+                      <span className="inline-flex items-center gap-2">
+                        {/* Stops the row's own click, which would open the
+                            editor instead. */}
+                        <button
+                          type="button"
+                          onClick={(event) => { event.stopPropagation(); setCompanyFor(proposal.id); }}
+                          title={`What we know about ${proposal.brand_name}: their website, social accounts and the research findings`}
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 transition hover:border-[#0A4FE8] hover:text-[#0A4FE8]"
+                        >
+                          <Search className="h-3.5 w-3.5" /> See details
+                        </button>
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0A4FE8]">Open <ChevronRight className="h-3.5 w-3.5" /></span>
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -1183,6 +1205,10 @@ export default function DealProposalsPage() {
           </div>
         )}
       </section>
+
+      {companyFor && (
+        <CompanyDetailsModal proposalId={companyFor} onClose={() => setCompanyFor(null)} />
+      )}
 
       {detailOpen && selected && editor && (
         <div
