@@ -99,7 +99,7 @@ fi
 # connection permanent costs a deploy that somebody has to notice and start
 # again by hand.
 transient() {
-  grep -qiE 'timed out|timeout|fetch failed|ECONNRESET|ETIMEDOUT|ENETUNREACH|ENETDOWN|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|EPIPE|socket hang up|network|registry\.npmjs\.org|request failed while calling|502 |503 |504 |already in use by container|Container start failed' "$1"
+  grep -qiE 'timed out|timeout|fetch failed|ECONNRESET|ETIMEDOUT|ENETUNREACH|ENETDOWN|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|EPIPE|socket hang up|network|registry\.npmjs\.org|request failed while calling|502 |503 |504 |already in use by container|Container start failed|build stalled|no build output' "$1"
 }
 
 #
