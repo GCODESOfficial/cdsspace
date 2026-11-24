@@ -257,6 +257,15 @@ const dealsNavItems = [
     icon: GitBranch,
     permission: "deals.prospects",
   },
+  {
+    // The agents research prospects and move them through this pipeline, so
+    // they belong beside the work they do rather than filed under HRM, which
+    // is about people. Who may open it has not changed.
+    label: "Agents",
+    href: "/admin/agents",
+    icon: Bot,
+    permission: "super_admin_only",
+  },
 ];
 
 const executiveBoardNavItems = [
@@ -586,12 +595,6 @@ const hrmNavItems = [
     href: "/admin/sub-admins",
     icon: ShieldCheck,
     permission: "sub_admins",
-  },
-  {
-    label: "Agents",
-    href: "/admin/agents",
-    icon: Bot,
-    permission: "super_admin_only",
   },
   {
     label: "Admin security",
