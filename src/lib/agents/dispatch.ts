@@ -29,7 +29,48 @@ import { scheduleProposalSend } from "@/lib/proposal-schedule";
 import { buildProposalEmail } from "@/lib/deals-ai";
 import { buildFollowUpEmail } from "@/lib/prospect-followup";
 import { businessDaysBetween } from "@/lib/agents/outreach";
+import { isInfrastructureMailbox } from "@/lib/email-infrastructure";
 import type { AgentAction, AgentContext, AgentDefinition, AgentResult } from "@/lib/agents/types";
+
+/** The domain of a website or an address, bare and lowercased. */
+function hostOf(value: string | null | undefined): string {
+  if (!value) return "";
+  const raw = String(value).includes("@") ? String(value).split("@")[1] : String(value);
+  try {
+    return new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).hostname.replace(/^www\./, "").toLowerCase();
+  } catch {
+    return raw.replace(/^www\./, "").toLowerCase();
+  }
+}
+
+/**
+ * Why this address must not be written to, or empty when it may be.
+ *
+ * Three refusals, each one something that actually happened. An address that
+ * is not an address, because an image filename parsed as one. A mailbox that
+ * administers a domain rather than answering for a business. And an address
+ * at a domain that is not the company's own website, which is what sent a
+ * realty trust's proposal to a university.
+ *
+ * The last one is deliberately strict. A company can legitimately take mail
+ * elsewhere, so this will hold back a few real sends, and somebody can
+ * approve those by hand. Sending to the wrong organisation cannot be undone
+ * by anybody.
+ */
+function recipientDomainMismatch(candidate: Candidate): string {
+  const email = String(candidate.recipient_email || "").trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+    return `"${email}" is not an email address.`;
+  }
+  if (isInfrastructureMailbox(email)) {
+    return `${email} administers a domain rather than answering for the company.`;
+  }
+  const mail = hostOf(email);
+  const site = hostOf(candidate.website);
+  if (!site) return "";
+  if (mail === site || mail.endsWith(`.${site}`) || site.endsWith(`.${mail}`)) return "";
+  return `the address is at ${mail}, which is not their website ${site}.`;
+}
 
 type Candidate = {
   id: string;
@@ -188,6 +229,26 @@ async function runDispatch(context: AgentContext): Promise<AgentResult> {
     }
 
     const action = isFirstSend ? "first_send_queued" : "follow_up_queued";
+
+    // The address has to belong to the company this proposal is about.
+    //
+    // Nine proposals went out before this existed, six of them to another
+    // organisation entirely: a realty trust's proposal reached a university's
+    // admissions office because the company had been matched to the wrong
+    // website and the address was correctly found at it. Dispatch is the last
+    // place that can notice, and the cost of being wrong here is a real email
+    // to a real stranger.
+    const mismatch = recipientDomainMismatch(candidate);
+    if (mismatch) {
+      actions.push({
+        subjectType: "deal_proposal",
+        subjectId: candidate.id,
+        action,
+        outcome: "skipped",
+        detail: { company: candidate.brand_name, reason: mismatch },
+      });
+      continue;
+    }
 
     const clock = clockFor(candidate);
     if (!clock) {
