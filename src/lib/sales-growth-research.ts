@@ -3,6 +3,7 @@ import "server-only";
 import dns from "node:dns/promises";
 import { gunzipSync } from "node:zlib";
 import net from "node:net";
+import { searchEveryEngine } from "@/lib/search-engines";
 
 export interface WebSearchResult {
   title: string;
@@ -252,35 +253,19 @@ export async function searchOpenWeb(
   limit = 10,
   options: { includeSocial?: boolean } = {},
 ): Promise<WebSearchResult[]> {
-  const url = new URL("https://www.bing.com/search");
-  url.searchParams.set("q", query.slice(0, 240));
-  url.searchParams.set("format", "rss");
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10_000);
-  try {
-    const response = await fetch(url, { signal: controller.signal, headers: { "User-Agent": researchUserAgent() } });
-    if (!response.ok) return [];
-    const xml = await response.text();
-    const results: WebSearchResult[] = [];
-    for (const item of xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)) {
-      const body = item[1];
-      const title = stripHtml(body.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || "");
-      const link = decodeHtml(body.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || "").trim();
-      const description = stripHtml(body.match(/<description>([\s\S]*?)<\/description>/i)?.[1] || "");
-      const domain = normalDomain(link);
-      // Social results are noise when researching a website, but they are the
-      // whole point when a company has no site and we need a way to reach it.
-      if (!title || !domain) continue;
-      if (SOCIAL_HOSTS.has(domain) && !options.includeSocial) continue;
-      results.push({ title, url: link, description, domain });
-      if (results.length >= limit) break;
-    }
-    return results;
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timer);
+  // Four engines rather than one. Bing's feed answers thinly for companies
+  // nobody writes about, and a thin answer used to mean no addresses at all
+  // rather than asking somebody else. See search-engines.ts.
+  const results = await searchEveryEngine(query, limit * 2, researchUserAgent());
+  const kept: WebSearchResult[] = [];
+  for (const result of results) {
+    // Social results are noise when researching a website, but they are the
+    // whole point when a company has no site and we need a way to reach it.
+    if (SOCIAL_HOSTS.has(result.domain) && !options.includeSocial) continue;
+    kept.push(result);
+    if (kept.length >= limit) break;
   }
+  return kept;
 }
 
 export async function researchPublicSite(input: string, deep = false): Promise<SiteResearch> {

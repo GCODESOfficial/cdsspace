@@ -64,8 +64,17 @@ function searchAngles(companyName: string, domain: string | null, country: strin
     { channel: "directories", query: `${scope} company profile telephone email address` },
   ];
   if (site) {
+    // The queries that actually put addresses in the snippet, which is where
+    // most of them are found: a search for suncoke.com returns six real
+    // addresses without a single page being opened.
     angles.unshift({ channel: "own domain", query: `"@${site}" email contact` });
+    angles.unshift({ channel: "contact page", query: `${site} emails for contact` });
     angles.push({ channel: "own site", query: `site:${site} contact email` });
+    angles.push({ channel: "departments", query: `site:${site} ("investor relations" OR media OR press OR enquiries) email` });
+    // Subdomains carry their own contacts: cmt.suncoke.com and
+    // phoenix.suncoke.com each publish a different address, and neither is on
+    // the main site.
+    angles.push({ channel: "their other sites", query: `"@${site}" -site:${site} contact` });
   }
   return angles;
 }
@@ -87,6 +96,25 @@ function extractEmails(html: string, text: string) {
  * platforms sites are built on, and image filenames that parse as addresses.
  */
 const NOISE = /(sentry|wixpress|\.png|\.jpe?g|\.gif|\.webp|\.svg|@sentry\.|@example\.|@email\.|@domain\.|godaddy|squarespace|wordpress|namecheap|cloudflare)/i;
+
+/**
+ * Addresses that are a worked example rather than a mailbox.
+ *
+ * Sites that publish a company's email format illustrate it with made-up
+ * names, and those examples are on the company's own domain, so every test
+ * that keeps a real address keeps these too. A search for suncoke.com
+ * returned jdoe@, flast@, fmlast@ and first.last@ alongside the genuine
+ * ones. Writing to any of them bounces.
+ */
+const PLACEHOLDER_LOCAL = /^(j?doe|jane|johndoe|john\.doe|jane\.doe|f?last|fml(ast)?|flast|firstlast|first[._-]?last|last[._-]?first|firstinitial.*|name|yourname|your[._-]?email|username|user|email|someone|somebody|test|sample|example|placeholder|abc|xyz|aaa|foo|bar)$/i;
+
+/** True when the local part is an illustration of a format, not a person. */
+function looksLikePlaceholder(email: string): boolean {
+  const local = email.split("@")[0] || "";
+  if (PLACEHOLDER_LOCAL.test(local)) return true;
+  // "first.last", "f.last", "firstname.lastname" and their kin, written out.
+  return /^(first|f|fname|firstname)[._-](last|l|lname|lastname)$/i.test(local);
+}
 
 export async function huntCompanyEmails(input: {
   companyName: string;
@@ -125,6 +153,7 @@ export async function huntCompanyEmails(input: {
   const record = (raw: string, sourceUrl: string, channel: string) => {
     const email = raw.toLowerCase().trim().replace(/^mailto:/, "").split("?")[0];
     if (!email.includes("@") || NOISE.test(email)) return;
+    if (looksLikePlaceholder(email)) return;
     if (seen.has(email)) return;
     const host = email.split("@")[1] || "";
     const onDomain = Boolean(base) && (host === base || host.endsWith(`.${base}`));
