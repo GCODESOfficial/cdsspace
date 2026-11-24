@@ -89,8 +89,13 @@ fi
 # A failure worth trying again: the connection died or ran out of time, or the
 # platform hit a race swapping containers. A build error, a bad login or a
 # rejected project will fail identically every time.
+#
+# The network errors are listed by code rather than by meaning because that is
+# how they arrive. ENETUNREACH turned up on a real deploy, from npm reaching
+# for the CLI before the upload had even started, and was called permanent
+# because it was not on this list.
 transient() {
-  grep -qiE 'timed out after|fetch failed|ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|network|502 |503 |504 |already in use by container|Container start failed' "$1"
+  grep -qiE 'timed out after|fetch failed|ECONNRESET|ETIMEDOUT|ENETUNREACH|ENETDOWN|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|EPIPE|socket hang up|network|registry\.npmjs\.org|502 |503 |504 |already in use by container|Container start failed' "$1"
 }
 
 #
