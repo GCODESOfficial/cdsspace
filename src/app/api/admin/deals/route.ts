@@ -855,7 +855,32 @@ export async function POST(req: NextRequest) {
         for (const contact of contacts) add(contact.email, [contact.full_name, contact.job_title].filter(Boolean).join(", ") || "Decision maker");
         for (const entry of Array.isArray(company.emails) ? company.emails : []) add(entry?.email, entry?.kind ? `Found by research (${String(entry.kind).replace(/_/g, " ")})` : "Found by research");
       }
-      return NextResponse.json({ ok: true, recipients: Array.from(found, ([email, label]) => ({ email, label })), clock: resolveCompanyClock(placeHints) });
+      // The website and the social accounts ride along, so the send window
+      // can search for an address without a second round trip and without
+      // having to guess the company's domain from the one on the proposal.
+      const companyForSearch = proposal.prospect_id
+        ? await glashMaybeOne<any>(
+          `select c.website, c.domain, c.socials, p.social_url, p.website as prospect_website
+             from public.deal_prospects p
+             left join public.prospect_companies c on c.prospect_id = p.id
+            where p.id = $1`,
+          [proposal.prospect_id],
+        ).catch(() => null)
+        : null;
+      const socialLinks = [
+        ...(Array.isArray(companyForSearch?.socials)
+          ? companyForSearch.socials.map((entry: any) => String(entry?.url || "")).filter(Boolean)
+          : []),
+        String(companyForSearch?.social_url || ""),
+      ].filter(Boolean).slice(0, 8);
+
+      return NextResponse.json({
+        ok: true,
+        recipients: Array.from(found, ([email, label]) => ({ email, label })),
+        clock: resolveCompanyClock(placeHints),
+        website: companyForSearch?.website || companyForSearch?.prospect_website || proposal.target_url || null,
+        socials: socialLinks,
+      });
     }
 
     if (action === "send_proposal" || action === "resend_proposal") {

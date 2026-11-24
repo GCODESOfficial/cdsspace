@@ -149,6 +149,14 @@ export default function DealProposalsPage() {
   const [knownRecipients, setKnownRecipients] = useState<Array<{ email: string; label: string }>>([]);
   // Where the company is, so the window can show whether it is their working day.
   const [recipientClock, setRecipientClock] = useState<CompanyClock | null>(null);
+  /**
+   * The company's website and social accounts, for the address search.
+   *
+   * Carried back with the recipients rather than fetched separately: the
+   * search needs the domain to look at and the profiles to read, and both
+   * are already being looked up to work out whether it is their working day.
+   */
+  const [searchTargets, setSearchTargets] = useState<{ website: string; socials: string[] }>({ website: "", socials: [] });
   /** Proposals already waiting to go out at a chosen moment. */
   const [scheduled, setScheduled] = useState<ScheduledSend[]>([]);
   const [clockLoaded, setClockLoaded] = useState(false);
@@ -634,6 +642,10 @@ export default function DealProposalsPage() {
       const found: Array<{ email: string; label: string }> = Array.isArray(json.recipients) ? json.recipients : [];
       setKnownRecipients(found);
       setRecipientClock(json.clock || null);
+      setSearchTargets({
+        website: String(json.website || ""),
+        socials: Array.isArray(json.socials) ? json.socials.map((entry: unknown) => String(entry || "")).filter(Boolean) : [],
+      });
       setClockLoaded(true);
       if (found.length) setSendTo(Array.from(new Set([...fallback, ...found.map((entry) => entry.email)])));
     } catch { /* the window still works with what was typed */ } finally { setLoadingRecipients(false); }
@@ -1486,6 +1498,19 @@ export default function DealProposalsPage() {
                 </label>
                 <div className="mt-3 space-y-3">
                   <EmailChips label="To" values={sendTo} onChange={setSendTo} placeholder="client@company.com" busy={loadingRecipients} hint={loadingRecipients ? "Finding every address on file for this company..." : knownRecipients.length > 1 ? `${knownRecipients.length} addresses on file for this company are filled in. Remove any you do not want.` : "Add as many addresses as the company uses."} labels={Object.fromEntries(knownRecipients.map((entry) => [entry.email, entry.label]))} />
+                  {/* The search sits with the field it fills. Looking for an
+                      address is something somebody does because the box in
+                      front of them is empty, and sending them to another
+                      screen to do it is how a proposal goes out to whatever
+                      address happened to be on file. */}
+                  <FindEmailButton
+                    domain={searchTargets.website}
+                    companyName={selected.brand_name}
+                    socials={searchTargets.socials}
+                    known={sendTo}
+                    onPick={(email) => setSendTo((current) => (current.includes(email) ? current : [...current, email]))}
+                    label="Search for an address"
+                  />
                   <div className="grid gap-3 sm:grid-cols-2">
                     <EmailChips label="CC" values={sendCc} onChange={setSendCc} placeholder="Copy someone in" />
                     <EmailChips label="BCC" values={sendBcc} onChange={setSendBcc} placeholder="Hidden copy" />
