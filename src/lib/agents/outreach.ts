@@ -123,15 +123,18 @@ async function runClientOnboarding(context: AgentContext): Promise<AgentResult> 
 }
 
 /**
- * Agent 4: writes the proposal and sends it.
+ * Agent 4: writes the proposal. It does not send it.
  *
  * Only for a checklist entry that has a confirmed address and no proposal
- * yet. The writing is the same path the admin screen uses, so what this sends
- * is what a person would have sent, and the proposal it creates appears in
+ * yet. The writing is the same path the admin screen uses, so what it
+ * produces is what a person would have produced, and the proposal appears in
  * the proposals list like any other.
  *
- * In 'draft' it does everything except send, which is the setting to leave it
- * on until the output has been read a few times.
+ * Sending is a separate job with a separate agent, because it is almost
+ * entirely about timing: the same proposal is worth sending at nine in the
+ * morning where the reader is, and worth very little at four. This one leaves
+ * a finished draft with a recipient on it, which is what the dispatch agent
+ * looks for.
  */
 async function runProposalWriter(context: AgentContext): Promise<AgentResult> {
   const actions: AgentAction[] = [];
@@ -216,44 +219,8 @@ async function runProposalWriter(context: AgentContext): Promise<AgentResult> {
       );
       if (!created) throw new Error("The proposal row could not be created.");
 
-      if (!context.mayAct) {
-        actions.push({
-          subjectType: "deal_proposal",
-          subjectId: created.id,
-          action: "proposal_prepared",
-          outcome: "drafted",
-          detail: { company: brandName, to: prospect.email, subject: email.subject, prospect_id: prospect.id },
-        });
-        produced += 1;
-        continue;
-      }
-
-      const link = `${SITE_URL}/proposal/${created.public_token}`;
-      const body = `${email.message}\n\nYou can read the whole proposal here: ${link}`;
-      await sendEmail({
-        to: prospect.email as string,
-        subject: email.subject,
-        html: brandedEmailHtml(
-          `${paragraphs(email.message)}<p style="margin:22px 0 0;"><a href="${link}" style="display:inline-block;background:#0A4FE8;color:#ffffff;padding:12px 22px;border-radius:12px;font-weight:600;text-decoration:none;">Read the proposal</a></p>`,
-          { preheader: email.subject, eyebrow: "Proposal" },
-        ),
-        text: body,
-        kind: "marketing",
-      });
-
-      await glashQuery(
-        `update public.deal_proposals
-            set status = 'sent', sent_at = now(), last_sent_at = now(),
-                send_count = coalesce(send_count, 0) + 1, updated_at = now()
-          where id = $1`,
-        [created.id],
-      );
-      // The follow-up agent reads this, which is the handover.
-      await glashQuery(
-        `update public.deal_prospects set status = 'contacted', updated_at = now() where id = $1`,
-        [prospect.id],
-      );
-
+      // Written, with a recipient on it. The dispatch agent takes it from
+      // here and decides the hour.
       actions.push({
         subjectType: "deal_proposal",
         subjectId: created.id,
@@ -277,12 +244,16 @@ async function runProposalWriter(context: AgentContext): Promise<AgentResult> {
     examined: candidates.length,
     actions,
     summary: produced
-      ? `${context.mayAct ? "Sent" : "Prepared"} ${produced} ${produced === 1 ? "proposal" : "proposals"}.`
+      ? `Wrote ${produced} ${produced === 1 ? "proposal" : "proposals"}, ready for dispatch to time.`
       : "No checklist entries were ready for a proposal.",
   };
 }
 
-/** Working days between two moments, so a Friday send is not chased on Sunday. */
+/**
+ * Working days between two moments, so a Friday send is not chased on Sunday.
+ *
+ * Used by the dispatch agent, which owns follow ups now.
+ */
 export function businessDaysBetween(from: Date, to: Date): number {
   if (to <= from) return 0;
   let days = 0;
@@ -294,131 +265,6 @@ export function businessDaysBetween(from: Date, to: Date): number {
     if (day !== 0 && day !== 6) days += 1;
   }
   return days;
-}
-
-/**
- * Agent 5: follows a proposal up, three times, inside seven working days.
- *
- * It stops the moment the proposal is opened or answered, because chasing
- * somebody who is already reading it is how a good proposal becomes an
- * irritation. Each follow up is written from the previous message, so the
- * second email reads as a second email rather than as the first one again.
- */
-async function runFollowUp(context: AgentContext): Promise<AgentResult> {
-  const maxFollowUps = Math.min(Number(context.config.settings.max_follow_ups ?? 3) || 3, 5);
-  const windowDays = Math.min(Number(context.config.settings.business_day_window ?? 7) || 7, 30);
-  const spacingDays = Math.max(Number(context.config.settings.business_days_between ?? 2) || 2, 1);
-  const actions: AgentAction[] = [];
-
-  const proposals = await glashQuery<{
-    id: string; brand_name: string; recipient_email: string | null; email_subject: string | null;
-    content: Record<string, unknown> | null; sent_at: string | null; last_sent_at: string | null;
-    view_count: number | null; stage: string | null; public_token: string;
-  }>(
-    `select id, brand_name, recipient_email, email_subject, content, sent_at, last_sent_at,
-            view_count, stage, public_token
-       from public.deal_proposals
-      where status = 'sent'
-        and recipient_email is not null and recipient_email <> ''
-        and sent_at is not null
-        and coalesce(view_count, 0) = 0
-        and coalesce(stage, '') not in ('won', 'lost', 'negotiation', 'closing')
-        and sent_at >= now() - interval '40 days'
-      order by sent_at asc
-      limit $1`,
-    [context.budget * 3],
-  );
-
-  const now = new Date();
-  let sent = 0;
-  for (const proposal of proposals) {
-    if (context.outOfTime() || sent >= context.budget) break;
-
-    const firstSent = new Date(proposal.sent_at as string);
-    const sinceFirst = businessDaysBetween(firstSent, now);
-    if (sinceFirst > windowDays) continue;
-
-    const already = await glashQuery<{ n: number }>(
-      `select count(*)::int as n from public.agent_actions
-        where agent_key = $1 and subject_type = 'deal_proposal' and subject_id = $2
-          and action = 'followed_up' and outcome in ('done', 'drafted')`,
-      [context.config.key, proposal.id],
-    );
-    const done = already[0]?.n ?? 0;
-    if (done >= maxFollowUps) continue;
-
-    const lastTouch = new Date(proposal.last_sent_at || proposal.sent_at as string);
-    if (businessDaysBetween(lastTouch, now) < spacingDays) continue;
-
-    const previousMessage = typeof proposal.content?.email_message === "string"
-      ? String(proposal.content.email_message)
-      : `We sent you a proposal for ${proposal.brand_name}.`;
-
-    try {
-      const followUp = await buildFollowUpEmail({
-        companyName: proposal.brand_name,
-        previous: {
-          subject: proposal.email_subject || `A proposal for ${proposal.brand_name}`,
-          message: previousMessage,
-          sentAt: proposal.last_sent_at || proposal.sent_at,
-        },
-        attachingProposal: false,
-      });
-
-      if (!context.mayAct) {
-        actions.push({
-          subjectType: "deal_proposal",
-          subjectId: proposal.id,
-          action: "followed_up",
-          outcome: "drafted",
-          detail: { company: proposal.brand_name, number: done + 1, subject: followUp.subject },
-        });
-        sent += 1;
-        continue;
-      }
-
-      const link = `${SITE_URL}/proposal/${proposal.public_token}`;
-      await sendEmail({
-        to: proposal.recipient_email as string,
-        subject: followUp.subject,
-        html: brandedEmailHtml(
-          `${paragraphs(followUp.message)}<p style="margin:22px 0 0;"><a href="${link}" style="display:inline-block;background:#0A4FE8;color:#ffffff;padding:12px 22px;border-radius:12px;font-weight:600;text-decoration:none;">Open the proposal</a></p>`,
-          { preheader: followUp.subject, eyebrow: "Following up" },
-        ),
-        text: `${followUp.message}\n\n${link}`,
-        kind: "marketing",
-      });
-      await glashQuery(
-        `update public.deal_proposals set last_sent_at = now(), send_count = coalesce(send_count, 0) + 1, updated_at = now() where id = $1`,
-        [proposal.id],
-      );
-
-      actions.push({
-        subjectType: "deal_proposal",
-        subjectId: proposal.id,
-        action: "followed_up",
-        outcome: "done",
-        detail: { company: proposal.brand_name, number: done + 1, subject: followUp.subject },
-      });
-      sent += 1;
-    } catch (error) {
-      actions.push({
-        subjectType: "deal_proposal",
-        subjectId: proposal.id,
-        action: "followed_up",
-        outcome: "failed",
-        detail: { company: proposal.brand_name, error: error instanceof Error ? error.message : "the follow up failed" },
-      });
-    }
-  }
-
-  return {
-    examined: proposals.length,
-    actions,
-    summary: sent
-      ? `${context.mayAct ? "Sent" : "Drafted"} ${sent} follow ${sent === 1 ? "up" : "ups"}.`
-      : "Nothing was due a follow up.",
-  };
 }
 
 /**
@@ -536,44 +382,26 @@ export const clientOnboardingAgent: AgentDefinition = {
 export const proposalWriterAgent: AgentDefinition = {
   key: "proposal_writer",
   label: "Proposal writer",
-  description: "Writes a proposal for a checklist entry with a confirmed address, and sends it when allowed to act.",
+  description: "Writes a proposal for a checklist entry with a confirmed address. Sending is dispatch's job, not this one's.",
   handsOverFrom: "address_confirmation",
-  handsOverTo: "proposal_follow_up",
-  reachesOutside: true,
+  handsOverTo: "proposal_dispatch",
+  reachesOutside: false,
   defaults: {
     scheduleMinutes: 240,
     perRunLimit: 3,
     dailyLimit: 12,
-    autonomy: "draft",
+    autonomy: "act",
     instructions: "Lead with the result the work produces. Talk about advancement rather than what is wrong with what they have.",
     settings: {},
   },
   run: runProposalWriter,
 };
 
-export const followUpAgent: AgentDefinition = {
-  key: "proposal_follow_up",
-  label: "Proposal follow up",
-  description: "Up to three follow ups inside seven working days, stopping the moment the proposal is opened or answered.",
-  handsOverFrom: "proposal_writer",
-  handsOverTo: "deal_closing_reminder",
-  reachesOutside: true,
-  defaults: {
-    scheduleMinutes: 720,
-    perRunLimit: 5,
-    dailyLimit: 25,
-    autonomy: "draft",
-    instructions: "Never imply they were rude for not replying. Give them an easy way to say the timing is wrong.",
-    settings: { max_follow_ups: 3, business_day_window: 7, business_days_between: 2 },
-  },
-  run: runFollowUp,
-};
-
 export const closingReminderAgent: AgentDefinition = {
   key: "deal_closing_reminder",
   label: "Deal closing reminder",
   description: "Tells marketing which read proposals have gone quiet and are waiting on somebody to close them.",
-  handsOverFrom: "proposal_follow_up",
+  handsOverFrom: "proposal_dispatch",
   handsOverTo: null,
   reachesOutside: false,
   defaults: {

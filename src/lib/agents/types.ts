@@ -21,7 +21,7 @@ export type AgentKey =
   | "prospect_verification"
   | "address_confirmation"
   | "proposal_writer"
-  | "proposal_follow_up"
+  | "proposal_dispatch"
   | "deal_closing_reminder";
 
 /** What one agent did to one record, for the ledger. */

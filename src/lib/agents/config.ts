@@ -83,6 +83,16 @@ export async function ensureAgentsSeeded(definitions: Array<{
       ],
     );
   }
+
+  // An agent taken out of the code must stay gone. Without this the next
+  // seed puts its row back, and a retired agent that can be switched on
+  // again is a way to send the same company the same email twice. The
+  // ledger of what it did is keyed by text and survives, which is the part
+  // worth keeping.
+  const keys = definitions.map((definition) => definition.key);
+  if (keys.length) {
+    await glashQuery(`delete from public.agents where key <> all($1::text[])`, [keys]);
+  }
 }
 
 export async function readAgentConfig(key: string): Promise<AgentConfig | null> {

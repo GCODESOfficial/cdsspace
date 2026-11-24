@@ -304,8 +304,9 @@ export default function AdminAgentsPage() {
                           <option value="act">Send it</option>
                         </select>
                         <span className="mt-1.5 block text-xs text-slate-500">
-                          This agent reaches people outside the company. Leave it preparing only until you have read a few of
-                          its messages.
+                          {autonomy === "act"
+                            ? "It sends on its own, with nobody checking first. It still cannot exceed the caps above."
+                            : "It prepares everything and stops. Nothing reaches anyone outside until you change this."}
                         </span>
                       </label>
                     )}

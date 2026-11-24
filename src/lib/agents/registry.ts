@@ -12,7 +12,8 @@ import "server-only";
 
 import { ensureAgentsSeeded } from "@/lib/agents/config";
 import { addressAgent, sourcingAgent, verificationAgent } from "@/lib/agents/prospecting";
-import { clientOnboardingAgent, closingReminderAgent, followUpAgent, proposalWriterAgent } from "@/lib/agents/outreach";
+import { clientOnboardingAgent, closingReminderAgent, proposalWriterAgent } from "@/lib/agents/outreach";
+import { dispatchAgent } from "@/lib/agents/dispatch";
 import type { AgentDefinition, AgentKey } from "@/lib/agents/types";
 
 export const AGENTS: AgentDefinition[] = [
@@ -20,7 +21,7 @@ export const AGENTS: AgentDefinition[] = [
   verificationAgent,
   addressAgent,
   proposalWriterAgent,
-  followUpAgent,
+  dispatchAgent,
   closingReminderAgent,
   clientOnboardingAgent,
 ];
