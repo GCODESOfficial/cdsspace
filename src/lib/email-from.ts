@@ -266,10 +266,38 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
     }
     // Everyone on it has opted out: there is nobody left to write to.
     if (!allowed.length) return;
+
+    /**
+     * Outreach goes to one person at a time.
+     *
+     * Three addresses on one To line means each reader sees the other two.
+     * A proposal that arrives looking circulated reads as a mailshot rather
+     * than as a letter, and it hands one company the names of everyone else
+     * we are talking to there, which is theirs to share and not ours.
+     *
+     * Splitting here rather than at each caller also fixes the unsubscribe
+     * link, which could only ever be correct for the first name on the list:
+     * every other recipient was being given somebody else's. Now each
+     * message carries its own.
+     *
+     * Anyone deliberately copied in rides on the first message only. A copy
+     * exists so one person can follow the conversation, and repeating it per
+     * recipient puts the same email in their inbox three times.
+     */
+    if (allowed.length > 1) {
+      for (const [index, address] of allowed.entries()) {
+        await sendEmail({
+          ...input,
+          to: address,
+          cc: index === 0 ? input.cc : undefined,
+          bcc: index === 0 ? input.bcc : undefined,
+        });
+      }
+      return;
+    }
+
     marketing = { ...marketing, to: allowed.join(", ") };
-    // One recipient per message is the rule for outreach, so the link in the
-    // footer is theirs. With several, the inbox header still gives each one a
-    // working button for their own address.
+    // One recipient per message, so the link in the footer is theirs.
     const footerFor = allowed[0];
     if (marketing.html && !marketing.html.includes("/api/unsubscribe")) {
       marketing.html = marketing.html.includes("</body>")

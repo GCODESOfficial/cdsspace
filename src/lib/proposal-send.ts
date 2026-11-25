@@ -214,23 +214,103 @@ export async function sendProposalNow(options: {
 
   // A send that fails must say why, on the proposal's own timeline rather than
   // only in a server log nobody reads.
-  try {
-    await sendEmail({
-      to: toList.join(", "),
-      cc: ccList.join(", ") || undefined,
-      bcc: bccList.join(", ") || undefined,
-      subject,
-      html,
-      // An unsolicited proposal is marketing, whatever else it is, so it
-      // carries a way out and is never sent to someone who has used one.
-      kind: "marketing",
-      fromName: `${CDS_SENDER.name}, CDS Space`,
-      ...(cover || documents.length ? { attachments: [...(cover ? [cover] : []), ...documents] } : {}),
-    });
-  } catch (sendError) {
-    const reason = sendError instanceof Error ? sendError.message : "The mail server rejected the message.";
+  /**
+   * One message per person, each addressed only to them.
+   *
+   * Three addresses in one To line means every reader sees the other two, and
+   * a proposal that arrives looking circulated reads as a mailshot rather
+   * than as a letter to them. It also hands one company the names of
+   * everybody else we are talking to there, which is theirs to share and not
+   * ours.
+   *
+   * So the list is sent through one at a time. Not as blind copies of a
+   * single message, which still arrives with an empty or unfamiliar To line
+   * and is exactly the shape spam filters are built to catch, but as separate
+   * messages that each look like what they are.
+   *
+   * Anyone deliberately copied in is copied on the first message only. A CC
+   * exists so one person can follow the conversation, and repeating it for
+   * every recipient would put the same email in their inbox three times.
+   */
+  const failures: string[] = [];
+  /** The addresses that actually took the message. */
+  const reached: string[] = [];
+
+  for (const [index, address] of toList.entries()) {
+    try {
+      await sendEmail({
+        to: address,
+        cc: index === 0 ? ccList.join(", ") || undefined : undefined,
+        bcc: index === 0 ? bccList.join(", ") || undefined : undefined,
+        subject,
+        html,
+        // An unsolicited proposal is marketing, whatever else it is, so it
+        // carries a way out and is never sent to someone who has used one.
+        kind: "marketing",
+        fromName: `${CDS_SENDER.name}, CDS Space`,
+        ...(cover || documents.length ? { attachments: [...(cover ? [cover] : []), ...documents] } : {}),
+      });
+      reached.push(address);
+    } catch (sendError) {
+      const reason = sendError instanceof Error ? sendError.message : "The mail server rejected the message.";
+      failures.push(`${address}: ${reason.slice(0, 160)}`);
+    }
+  }
+
+  // One refused address among four is not a failed send, and recording it as
+  // one would hide the three that arrived. It is only a failure when nobody
+  // received it.
+  if (!reached.length) {
+    const reason = failures[0] || "The mail server rejected the message.";
     await recordProposalEvent({ proposalId: id, type: "note", actor: options.actor, detail: `Send failed: ${reason.slice(0, 380)}` });
     return { ok: false, status: 502, error: `The proposal was not sent: ${reason}` };
+  }
+  if (failures.length) {
+    await recordProposalEvent({
+      proposalId: id,
+      type: "note",
+      actor: options.actor,
+      detail: `Sent to ${reached.length} of ${toList.length}. Did not reach: ${failures.join("; ").slice(0, 380)}`,
+    });
+  }
+
+  /**
+   * Remember who we actually wrote to.
+   *
+   * An address that received a proposal is better evidence than one found on
+   * a page: somebody chose it, and it did not bounce. Writing it back onto
+   * the company means the next proposal to that brand opens with the people
+   * already on it rather than making somebody find them again.
+   *
+   * Stored on the company record because that is where the recipient lookup
+   * reads from, so nothing else has to change for them to appear.
+   */
+  if (proposal.prospect_id && reached.length) {
+    await glashQuery(
+      `update public.prospect_companies
+          set emails = (
+                select coalesce(jsonb_agg(distinct entry), '[]'::jsonb)
+                  from (
+                    select entry from jsonb_array_elements(coalesce(emails, '[]'::jsonb)) as entry
+                    union all
+                    select jsonb_build_object(
+                      'email', address,
+                      'kind', 'general',
+                      'on_domain', true,
+                      'source_url', 'Written to on ' || to_char(now(), 'DD Mon YYYY'),
+                      'channel', 'we wrote to them'
+                    )
+                      from unnest($2::text[]) as address
+                     where not exists (
+                       select 1 from jsonb_array_elements(coalesce(emails, '[]'::jsonb)) as existing
+                        where lower(existing->>'email') = lower(address)
+                     )
+                  ) as merged
+              ),
+              updated_at = now()
+        where prospect_id = $1::uuid`,
+      [proposal.prospect_id, reached],
+    ).catch(() => []);
   }
 
   await glashQuery(
