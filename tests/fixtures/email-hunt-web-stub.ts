@@ -75,3 +75,17 @@ export function normalizeDomain(_value: string): string | null {
 export async function researchPublicSite(): Promise<never> {
   throw new Error("researchPublicSite is not stubbed for this test.");
 }
+
+/**
+ * robots.txt and sitemap.xml, as the crawler asks for them.
+ *
+ * No robots file and no sitemap, which is the common case and the one that
+ * means "nothing is forbidden". The crawl then follows links, which is what
+ * these tests are about.
+ */
+export async function fetchPublicText(url: string): Promise<string> {
+  if (/robots\.txt$|sitemap\.xml$/i.test(url)) throw new Error("not found");
+  const page = PAGES[url];
+  if (!page) throw new Error(`no stub page for ${url}`);
+  return page.text;
+}

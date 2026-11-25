@@ -343,7 +343,7 @@ export const addressAgent: AgentDefinition = {
   label: "Address confirmation",
   description: "Reads their site and the contact box on their social profiles, then checks likely addresses against their own mail server.",
   handsOverFrom: "prospect_verification",
-  handsOverTo: "proposal_writer",
+  handsOverTo: "claim_verification",
   reachesOutside: false,
   defaults: {
     scheduleMinutes: 120,

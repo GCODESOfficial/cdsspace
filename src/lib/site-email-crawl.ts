@@ -268,7 +268,13 @@ export async function crawlSiteForEmails(input: {
   let disallowed = 0;
   let stopped: CrawlReport["stopped"] = "complete";
 
-  const normalise = (url: string) => url.split("#")[0].replace(/\/$/, "") || url;
+  /**
+   * The key a page is remembered by, which is not the address it is fetched
+   * at. Stripping a trailing slash is right for telling two links apart and
+   * wrong for asking the server, because /contact and /contact/ are the same
+   * page to us and different requests to some servers.
+   */
+  const keyFor = (url: string) => url.split("#")[0].replace(/\/$/, "").toLowerCase() || url;
 
   while (queue.length) {
     if (visited.length >= maxPages) { stopped = "page_limit"; break; }
@@ -278,7 +284,7 @@ export async function crawlSiteForEmails(input: {
     queue.sort((a, b) => Number(PRIORITY_PATH.test(b)) - Number(PRIORITY_PATH.test(a)));
     const next = queue.shift();
     if (!next) break;
-    const key = normalise(next);
+    const key = keyFor(next);
     if (seen.has(key)) continue;
     seen.add(key);
 
@@ -303,8 +309,9 @@ export async function crawlSiteForEmails(input: {
           : host === start.hostname.replace(/^www\./, "").toLowerCase();
         if (!sameCompany) continue;
         if (SKIP_EXTENSION.test(parsed.pathname) || SKIP_PATH.test(parsed.pathname)) continue;
-        const candidate = normalise(parsed.toString());
-        if (!seen.has(candidate) && queue.length < maxPages * 4) queue.push(candidate);
+        // Queued as it was written, remembered in its normalised form.
+        const candidate = parsed.toString().split("#")[0];
+        if (!seen.has(keyFor(candidate)) && queue.length < maxPages * 4) queue.push(candidate);
       }
     } catch {
       // A page that will not load is ordinary. Keep going.

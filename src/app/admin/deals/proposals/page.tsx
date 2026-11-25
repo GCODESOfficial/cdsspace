@@ -202,6 +202,9 @@ export default function DealProposalsPage() {
   // The proposal opens over the table rather than beside it, so the list stays
   // the whole page and one proposal is one focused surface.
   const [detailOpen, setDetailOpen] = useState(false);
+  /** The replacement brief, and whether the box for it is open. */
+  const [regenerateOpen, setRegenerateOpen] = useState(false);
+  const [regenerateBrief, setRegenerateBrief] = useState("");
   /**
    * The proposal whose company is being inspected.
    *
@@ -543,6 +546,59 @@ export default function DealProposalsPage() {
       setNotice({ tone: "success", text: "Proposal generated. Review every slide before sending." });
     } catch (error) {
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "Proposal generation failed." });
+    } finally { setBusy(""); }
+  };
+
+  /**
+   * Writes this proposal again, from a brief that replaces the one it was
+   * written from.
+   *
+   * Editing a slide fixes a sentence. When the brief itself was wrong, or
+   * the engagement has changed, every slide is wrong together and correcting
+   * them one at a time is slower than starting over. This keeps the row and
+   * its public token, so a link already sent still opens and the view
+   * history stays with the company.
+   */
+  const regenerate = async () => {
+    if (!selected) return;
+    const text = regenerateBrief.trim();
+    if (text.length < 12) {
+      setNotice({ tone: "error", text: "Paste the new brief first. One line with the company, their link and what we would do for them is enough." });
+      return;
+    }
+    const confirmed = await appConfirm({
+      title: "Write this proposal again?",
+      message: `Every slide for ${selected.brand_name} is replaced by one written from the new brief. The link already shared keeps working, and anything typed into the current slides is lost.`,
+      confirmLabel: "Rewrite it",
+    });
+    if (!confirmed) return;
+
+    setBusy("regenerate"); setNotice(null);
+    try {
+      const read = await fetch("/api/admin/deals", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "read_brief", text }),
+      });
+      const readJson = await read.json().catch(() => ({}));
+      if (!read.ok) throw new Error(readJson.error || "The brief could not be read.");
+
+      const response = await fetch("/api/admin/deals", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "regenerate_proposal",
+          id: selected.id,
+          ...readJson.fields,
+          kind: selected.kind || "standard",
+        }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(json.error || "It could not be written again.");
+      setProposals((items) => items.map((item) => (item.id === json.proposal.id ? { ...item, ...json.proposal } : item)));
+      setRegenerateBrief("");
+      setRegenerateOpen(false);
+      setNotice({ tone: "success", text: "Written again from the new brief. Read every slide before sending." });
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "It could not be written again." });
     } finally { setBusy(""); }
   };
 
@@ -1264,10 +1320,52 @@ export default function DealProposalsPage() {
                   {busy === "resend" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />} Resend last email
                 </button>
               )}
-              <button type="button" onClick={() => void openSend()} className={`${selected.last_sent_at ? "" : "ms-auto "}inline-flex h-9 items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 text-sm font-semibold text-white hover:bg-[#083EC0]`}>
+              <button
+                type="button"
+                onClick={() => setRegenerateOpen((open) => !open)}
+                title="Replace every slide with one written from a new brief"
+                className={`${selected.last_sent_at ? "" : "ms-auto "}inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8]`}
+              >
+                <RotateCw className="h-4 w-4" /> Write it again
+              </button>
+              <button type="button" onClick={() => void openSend()} className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 text-sm font-semibold text-white hover:bg-[#083EC0]">
                 <Send className="h-4 w-4" /> Send to client
               </button>
             </div>
+
+            {/* Replacing the brief rather than editing the slides. When the
+                brief was wrong, every slide is wrong together, and fixing
+                them one at a time is slower than starting over. */}
+            {regenerateOpen && (
+              <section className="mb-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <h3 className="text-sm font-semibold text-[#07133B]">Write this proposal again</h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Paste the new brief. Every slide is replaced by one written from it. The link you have already shared
+                  keeps working, and so does the view history, but anything typed into the current slides is lost.
+                </p>
+                <textarea
+                  rows={5}
+                  value={regenerateBrief}
+                  onChange={(event) => setRegenerateBrief(event.target.value)}
+                  placeholder={`${selected.brand_name}, their website address, and what we would do for them and why it matters to their business.`}
+                  className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm leading-6 outline-none focus:border-[#0A4FE8]"
+                />
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void regenerate()}
+                    disabled={busy === "regenerate" || regenerateBrief.trim().length < 12}
+                    className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 text-sm font-semibold text-white hover:bg-[#083EC0] disabled:opacity-50"
+                  >
+                    {busy === "regenerate" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}
+                    {busy === "regenerate" ? "Writing it again..." : "Write it again"}
+                  </button>
+                  <button type="button" onClick={() => { setRegenerateOpen(false); setRegenerateBrief(""); }} className="text-sm font-semibold text-slate-500 hover:text-slate-700">
+                    Cancel
+                  </button>
+                </div>
+              </section>
+            )}
 
             {tab === "edit" && (
               <ProposalFieldRewriteContext.Provider value={{ activePath: rewritingField, rewrite: rewriteField }}>

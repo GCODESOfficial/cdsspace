@@ -45,13 +45,14 @@ process.env.GLASHDB_DATABASE_URL ||= PLACEHOLDER_DB;
 const { AGENTS, agentByKey, agentIsDue, businessDaysBetween, resolveCompanyClock, clockStatus } =
   await import(pathToFileURL(bundle).href);
 
-test("all eight agents are registered, each one only once", () => {
-  assert.equal(AGENTS.length, 8);
+test("all nine agents are registered, each one only once", () => {
+  assert.equal(AGENTS.length, 9);
   const keys = AGENTS.map((agent) => agent.key);
-  assert.equal(new Set(keys).size, 8);
+  assert.equal(new Set(keys).size, 9);
   for (const key of [
     "prospect_sourcing", "prospect_research", "prospect_verification", "address_confirmation",
-    "proposal_writer", "proposal_dispatch", "deal_closing_reminder", "client_onboarding",
+    "claim_verification", "proposal_writer", "proposal_dispatch", "deal_closing_reminder",
+    "client_onboarding",
   ]) {
     assert.ok(agentByKey(key), `${key} should be registered`);
   }
@@ -245,4 +246,17 @@ test("a website engagement carries accessibility, chat and agents; nothing else 
   assert.match(source, /isWebEngagement\(/);
   const uses = (source.match(/isWebEngagement\(/g) || []).length;
   assert.ok(uses >= 4, "the gate should guard every proposal writer, not just one");
+});
+
+test("nothing is claimed to a company until it has been checked", () => {
+  // A proposal opened by telling Arista Networks their website does not
+  // respond on www.arista.com. It responds. Everything else in a proposal is
+  // a judgement they might weigh; this is a fact they can disprove in four
+  // seconds, and once they have, the rest is not worth reading.
+  const claims = agentByKey("claim_verification");
+  assert.ok(claims, "the claim checker should be registered");
+  assert.equal(claims.reachesOutside, false);
+  assert.equal(claims.handsOverTo, "proposal_writer");
+  assert.equal(agentByKey("proposal_writer").handsOverFrom, "claim_verification");
+  assert.equal(agentByKey("address_confirmation").handsOverTo, "claim_verification");
 });

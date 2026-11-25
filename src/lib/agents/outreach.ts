@@ -383,7 +383,7 @@ export const proposalWriterAgent: AgentDefinition = {
   key: "proposal_writer",
   label: "Proposal writer",
   description: "Writes a proposal for a checklist entry with a confirmed address. Sending is dispatch's job, not this one's.",
-  handsOverFrom: "address_confirmation",
+  handsOverFrom: "claim_verification",
   handsOverTo: "proposal_dispatch",
   reachesOutside: false,
   defaults: {

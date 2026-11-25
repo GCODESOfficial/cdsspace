@@ -499,7 +499,21 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (action === "generate_proposal") {
+    if (action === "generate_proposal" || action === "regenerate_proposal") {
+      /**
+       * Writing a proposal again, from a brief that replaces the last one.
+       *
+       * The same path as writing the first, deliberately: a regenerated
+       * proposal that went through a shorter route would be a second kind of
+       * proposal with its own faults. The one thing kept is the identity. The
+       * row and its public token survive, so a link already given to somebody
+       * still opens, and the view history stays attached to the company
+       * rather than starting again at zero.
+       */
+      const regenerateId = action === "regenerate_proposal" ? uuid(body.id) : "";
+      if (action === "regenerate_proposal" && !regenerateId) {
+        return NextResponse.json({ ok: false, error: "Which proposal should be rewritten?" }, { status: 400 });
+      }
       if (!checkIntelligenceRateLimit(`deal-proposal:${session.email}`, 12, 60 * 60_000).allowed) {
         return NextResponse.json({ ok: false, error: "Proposal research limit reached. Please wait before generating another." }, { status: 429 });
       }
@@ -579,14 +593,42 @@ export async function POST(req: NextRequest) {
       if (coverPath && !coverPath.startsWith("proposals/")) {
         return NextResponse.json({ ok: false, error: "Invalid proposal cover path." }, { status: 400 });
       }
-      const proposal = await glashMaybeOne<any>(
-        `insert into public.deal_proposals
-          (brand_name,target_url,social_url,recipient_email,focus_area,title,status,stage,cover_storage_path,cover_mime_type,content,deck,sources,email_subject,owner_email,created_by,updated_by,prospect_id,audit_id,recommendations,kind)
-         values ($1,$2,$3,$4,$5,$6,'ready','ready',$7,$8,$9,$10,$11,$12,$13,$13,$13,$14,$15,$16,$17)
-         returning *`,
-        [brandName, targetUrl || null, socialUrl || null, str(body.recipient_email, 320).toLowerCase() || seed.recipient_email || null, focusArea, title, coverPath || null, coverPath ? "image/webp" : null, JSON.stringify(content), JSON.stringify(deck), JSON.stringify(sources), `A proposal for ${friendlyCompanyName(brandName)}`, session.email, prospect?.id || null, seed.audit_id, recommendations || null, kind],
-      );
-      if (proposal?.id) await recordProposalEvent({ proposalId: proposal.id, type: "created", actor: session.email, detail: prospect ? `${title} (from the checklist entry for ${prospect.display_name})` : title });
+      const proposal = regenerateId
+        ? await glashMaybeOne<any>(
+          `update public.deal_proposals set
+             brand_name=$2, target_url=$3, social_url=$4,
+             recipient_email=coalesce(nullif($5,''), recipient_email),
+             focus_area=$6, title=$7, status='ready', stage='ready',
+             cover_storage_path=coalesce($8, cover_storage_path),
+             cover_mime_type=case when $8 is null then cover_mime_type else $9 end,
+             content=$10::jsonb, deck=$11::jsonb, sources=$12::jsonb,
+             recommendations=$13, kind=$14, updated_by=$15, updated_at=now()
+           where id=$1::uuid
+           returning *`,
+          [regenerateId, brandName, targetUrl || null, socialUrl || null,
+           str(body.recipient_email, 320).toLowerCase(), focusArea, title,
+           coverPath || null, coverPath ? "image/webp" : null,
+           JSON.stringify(content), JSON.stringify(deck), JSON.stringify(sources),
+           recommendations || null, kind, session.email],
+        )
+        : await glashMaybeOne<any>(
+          `insert into public.deal_proposals
+            (brand_name,target_url,social_url,recipient_email,focus_area,title,status,stage,cover_storage_path,cover_mime_type,content,deck,sources,email_subject,owner_email,created_by,updated_by,prospect_id,audit_id,recommendations,kind)
+           values ($1,$2,$3,$4,$5,$6,'ready','ready',$7,$8,$9,$10,$11,$12,$13,$13,$13,$14,$15,$16,$17)
+           returning *`,
+          [brandName, targetUrl || null, socialUrl || null, str(body.recipient_email, 320).toLowerCase() || seed.recipient_email || null, focusArea, title, coverPath || null, coverPath ? "image/webp" : null, JSON.stringify(content), JSON.stringify(deck), JSON.stringify(sources), `A proposal for ${friendlyCompanyName(brandName)}`, session.email, prospect?.id || null, seed.audit_id, recommendations || null, kind],
+        );
+      if (regenerateId && !proposal) {
+        return NextResponse.json({ ok: false, error: "That proposal no longer exists." }, { status: 404 });
+      }
+      if (proposal?.id) {
+        await recordProposalEvent({
+          proposalId: proposal.id,
+          type: regenerateId ? "note" : "created",
+          actor: session.email,
+          detail: regenerateId ? `Rewritten from a new brief: ${title}` : (prospect ? `${title} (from the checklist entry for ${prospect.display_name})` : title),
+        });
+      }
       // The link preview is drawn from the deck that was just written, so it
       // is asked for now rather than when a crawler is waiting on it.
       if (proposal?.public_token) after(() => warmProposalPreview(proposal.public_token));

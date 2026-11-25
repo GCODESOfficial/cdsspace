@@ -21,6 +21,7 @@ export type AgentKey =
   | "prospect_research"
   | "prospect_verification"
   | "address_confirmation"
+  | "claim_verification"
   | "proposal_writer"
   | "proposal_dispatch"
   | "deal_closing_reminder";
