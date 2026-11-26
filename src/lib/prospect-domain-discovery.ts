@@ -139,8 +139,19 @@ function leadWordIdentifies(companyName: string): boolean {
   return words.length <= 1;
 }
 
-/** Words that describe what a company does rather than name it. */
-const DESCRIPTIVE_WORD = /^(international|global|worldwide|group|holdings?|partners?|ventures?|capital|trust|realty|properties|property|insurance|assurance|bank|banking|financial|finance|investments?|industries|enterprises?|solutions?|services?|systems?|technologies|technology|energy|resources|mining|gold|pharma|pharmaceuticals?|labs?|laboratories|media|digital|consulting|advisors?|associates|management|development|construction|engineering|electronics|motors|foods?|beverages?)$/i;
+/**
+ * Words that say nothing about who a company is or what it does.
+ *
+ * Only these may be dropped before deciding whether the first word carries
+ * the name. "Honeywell International" is Honeywell; the second word tells you
+ * nothing and honeywell.com is theirs.
+ *
+ * What is deliberately not here is the industry. An earlier version dropped
+ * those too, so "Xenon Pharmaceuticals" became "Xenon" and matched xenon.bot,
+ * a service that saves Discord servers. "Pharmaceuticals" is the word that
+ * tells the two apart, which makes it the last word to throw away.
+ */
+const DESCRIPTIVE_WORD = /^(international|global|worldwide|intl|group|holdings?|holding|partners?|ventures?|enterprises?|company|companies|corp|the|and|of)$/i;
 
 function tldsFor(country: string | null) {
   const key = String(country || "").trim().toLowerCase();

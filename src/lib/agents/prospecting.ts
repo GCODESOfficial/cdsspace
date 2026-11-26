@@ -325,7 +325,7 @@ export const verificationAgent: AgentDefinition = {
   label: "Prospect verification",
   description: "Checks what research found, sets aside anything we could not write about honestly, and puts the rest on the checklist.",
   handsOverFrom: "prospect_research",
-  handsOverTo: "address_confirmation",
+  handsOverTo: "brand_validation",
   reachesOutside: false,
   defaults: {
     scheduleMinutes: 180,
@@ -342,7 +342,7 @@ export const addressAgent: AgentDefinition = {
   key: "address_confirmation",
   label: "Address confirmation",
   description: "Reads their site and the contact box on their social profiles, then checks likely addresses against their own mail server.",
-  handsOverFrom: "prospect_verification",
+  handsOverFrom: "brand_validation",
   handsOverTo: "claim_verification",
   reachesOutside: false,
   defaults: {

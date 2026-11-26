@@ -4,6 +4,8 @@ import { warmProposalPreview } from "@/lib/proposal-preview";
 
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { companyProfileBytes, currentCompanyProfile, proposalPdf } from "@/lib/deal-company-profile";
+import { translateDeck } from "@/lib/proposal-translate";
+import { normalizeLang } from "@/lib/translate-server";
 import { buildProposalEmailOpening } from "@/lib/deals-ai";
 import { normalizeDeck } from "@/lib/proposal-deck";
 import { brandedEmailHtml } from "@/lib/email-template";
@@ -152,7 +154,30 @@ export async function sendProposalNow(options: {
   const readyError = await verifyEmailDeliveryReady();
   if (readyError) return { ok: false, status: 503, error: readyError };
 
-  const link = `${siteUrl()}/proposal/${proposal.public_token}`;
+  /**
+   * The language this company does business in.
+   *
+   * Taken from the company record, which the brand agent establishes from the
+   * lang their own site declares or, failing that, their country. English
+   * when nobody has established one, because a proposal nobody can read is
+   * worse than one in the wrong second language.
+   *
+   * Fixed onto the proposal at the moment of sending, so a document sent in
+   * Portuguese still says so after somebody corrects the company record.
+   */
+  const languageRow = proposal.prospect_id
+    ? await glashMaybeOne<{ language_code: string | null }>(
+      `select language_code from public.prospect_companies where prospect_id = $1::uuid`,
+      [proposal.prospect_id],
+    ).catch(() => null)
+    : null;
+  const language = normalizeLang(proposal.language_code || languageRow?.language_code || "en");
+
+  // The link carries the language, so the page opens in it rather than
+  // waiting for the reader to find the control.
+  const link = language === "en"
+    ? `${siteUrl()}/proposal/${proposal.public_token}`
+    : `${siteUrl()}/proposal/${proposal.public_token}?lang=${language}`;
   // The recipient forwards this link far more often than they reply to it, so
   // the card is rendered now rather than by the first chat app it lands in.
   void warmProposalPreview(proposal.public_token);
@@ -186,7 +211,16 @@ export async function sendProposalNow(options: {
     return { ok: false, status: 400, error: "Upload the company profile on the Proposals page first, or untick it." };
   }
   try {
-    if (attachProposal) documents.push(await proposalPdf(proposal));
+    // The attached file is in their language too. A translated page beside an
+    // English attachment is worse than either on its own: it reads as though
+    // the translation was an afterthought, which it would be.
+    if (attachProposal) {
+      documents.push(await proposalPdf(
+        language === "en"
+          ? proposal
+          : { ...proposal, deck: await translateDeck(deck, language).catch(() => deck) },
+      ));
+    }
     if (profile) {
       documents.push({ filename: profile.file_name, content: await companyProfileBytes(profile), contentType: "application/pdf" });
     }
@@ -315,7 +349,7 @@ export async function sendProposalNow(options: {
 
   await glashQuery(
     `update public.deal_proposals
-        set recipient_email=$2, email_subject=$4, status='sent',
+        set recipient_email=$2, email_subject=$4, status='sent', language_code=$6,
             stage=case when stage in ('draft','ready') then 'sent' else stage end,
             sent_at=coalesce(sent_at, now()), last_sent_at=now(), send_count=send_count+1,
             updated_by=$3, updated_at=now(), last_send=$5::jsonb
@@ -323,7 +357,7 @@ export async function sendProposalNow(options: {
     [id, recipient, options.actor, subject, JSON.stringify({
       to: toList, cc: ccList, bcc: bccList, message: intro, subject,
       recipient_name: recipientName, cover_storage_path: coverPath, attach_profile: attachProfile, attach_proposal: attachProposal,
-    })],
+    }), language],
   );
   await recordProposalEvent({
     proposalId: id,

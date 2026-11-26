@@ -45,14 +45,14 @@ process.env.GLASHDB_DATABASE_URL ||= PLACEHOLDER_DB;
 const { AGENTS, agentByKey, agentIsDue, businessDaysBetween, resolveCompanyClock, clockStatus } =
   await import(pathToFileURL(bundle).href);
 
-test("all nine agents are registered, each one only once", () => {
-  assert.equal(AGENTS.length, 9);
+test("all ten agents are registered, each one only once", () => {
+  assert.equal(AGENTS.length, 10);
   const keys = AGENTS.map((agent) => agent.key);
-  assert.equal(new Set(keys).size, 9);
+  assert.equal(new Set(keys).size, 10);
   for (const key of [
-    "prospect_sourcing", "prospect_research", "prospect_verification", "address_confirmation",
-    "claim_verification", "proposal_writer", "proposal_dispatch", "deal_closing_reminder",
-    "client_onboarding",
+    "prospect_sourcing", "prospect_research", "prospect_verification", "brand_validation",
+    "address_confirmation", "claim_verification", "proposal_writer", "proposal_dispatch",
+    "deal_closing_reminder", "client_onboarding",
   ]) {
     assert.ok(agentByKey(key), `${key} should be registered`);
   }
@@ -259,4 +259,13 @@ test("nothing is claimed to a company until it has been checked", () => {
   assert.equal(claims.handsOverTo, "proposal_writer");
   assert.equal(agentByKey("proposal_writer").handsOverFrom, "claim_verification");
   assert.equal(agentByKey("address_confirmation").handsOverTo, "claim_verification");
+});
+
+test("brand validation stands between research and finding an address", () => {
+  // A record about two companies at once must be caught before anybody
+  // spends a search looking for the wrong company's address.
+  assert.equal(agentByKey("prospect_verification").handsOverTo, "brand_validation");
+  assert.equal(agentByKey("brand_validation").handsOverTo, "address_confirmation");
+  assert.equal(agentByKey("address_confirmation").handsOverFrom, "brand_validation");
+  assert.equal(agentByKey("brand_validation").reachesOutside, false);
 });

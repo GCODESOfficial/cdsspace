@@ -20,6 +20,7 @@ export type AgentKey =
   | "prospect_sourcing"
   | "prospect_research"
   | "prospect_verification"
+  | "brand_validation"
   | "address_confirmation"
   | "claim_verification"
   | "proposal_writer"

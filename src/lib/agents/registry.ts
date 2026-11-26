@@ -16,12 +16,14 @@ import { clientOnboardingAgent, closingReminderAgent, proposalWriterAgent } from
 import { dispatchAgent } from "@/lib/agents/dispatch";
 import { researchAgent } from "@/lib/agents/research";
 import { claimCheckAgent } from "@/lib/agents/claim-check";
+import { brandCheckAgent } from "@/lib/agents/brand-check";
 import type { AgentDefinition, AgentKey } from "@/lib/agents/types";
 
 export const AGENTS: AgentDefinition[] = [
   sourcingAgent,
   researchAgent,
   verificationAgent,
+  brandCheckAgent,
   addressAgent,
   claimCheckAgent,
   proposalWriterAgent,
