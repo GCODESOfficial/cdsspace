@@ -69,12 +69,15 @@ export function identifyingWords(companyName: string): string[] {
 /**
  * Social links addressed by an identifier rather than a name.
  *
- * A YouTube channel id, a playlist and a numeric Facebook profile cannot
- * contain a company's name however right the account is, so finding no name
- * in one is not evidence of anything. Marzetti's own record was flagged over
- * a channel id and OPENLANE's over a playlist.
+ * A YouTube channel id, a playlist, a numeric Facebook profile, a numeric
+ * LinkedIn company id and a WhatsApp number cannot contain a company's name
+ * however right the account is, so finding no name in one is not evidence of
+ * anything. Marzetti's own record was flagged over a channel id, OPENLANE's
+ * over a playlist, Johnson Controls' over linkedin.com/company/538375 and
+ * Stone Beam Demolition's over a wa.me phone number. A bare host with no path
+ * is not an account at all, so it says nothing either.
  */
-const OPAQUE_SOCIAL = /(youtube\.com\/(channel\/UC|playlist)|[?&]list=|facebook\.com\/(profile\.php|people\/)|\/p\/|linkedin\.com\/in\/)/i;
+const OPAQUE_SOCIAL = /(youtube\.com\/(channel\/UC|playlist)|[?&]list=|facebook\.com\/(profile\.php|people\/)|\/p\/|linkedin\.com\/in\/|linkedin\.com\/company\/\d+|wa\.me\/|t\.me\/\+|^https?:\/\/[^/]+\/?$)/i;
 
 /**
  * Checks one company's record against its own website.
@@ -101,7 +104,34 @@ export async function checkBrandRecord(input: {
       const page = await fetchPublicPage(input.website);
       siteRead = true;
       checked.push("their website");
-      const haystack = `${page.title} ${page.text.slice(0, 8000)}`.toLowerCase().replace(/[^a-z0-9]+/g, " ");
+      /**
+       * The whole page, with apostrophes closed up.
+       *
+       * Reading only the first 8000 characters flagged vail.com for never
+       * saying "resorts" when it says it at around the eleven thousandth,
+       * and splitting on every non-letter turned "Pilgrim's" into
+       * "pilgrim s", so pilgrims.com was flagged for not naming Pilgrim's.
+       */
+      const haystack = `${page.title} ${page.text}`
+        .toLowerCase()
+        .replace(/[’'`]/g, "")
+        .replace(/[^a-z0-9]+/g, " ");
+
+      /**
+       * A page that rendered almost nothing is no evidence.
+       *
+       * palantir.com returns 37 characters to a plain fetch and kla.com
+       * returns one, because both build their text in the browser. Both were
+       * reported as not naming their own company. Having read nothing is the
+       * same position as not having read the site at all, so it is reported
+       * that way rather than as a contradiction.
+       */
+      const tooLittleText = haystack.replace(/\s+/g, "").length < 400;
+      if (tooLittleText) {
+        siteRead = false;
+        checked[checked.length - 1] = "their website, which served too little text to read";
+      }
+
 
       /**
        * Does the site say the most distinctive part of the name?
@@ -115,7 +145,7 @@ export async function checkBrandRecord(input: {
        * "biologics", "resorts" over "park", "pharmaceuticals" over "xenon".
        */
       const distinctive = [...words].sort((a, b) => b.length - a.length)[0];
-      if (distinctive && !haystack.includes(distinctive)) {
+      if (!tooLittleText && distinctive && !haystack.includes(distinctive)) {
         mismatches.push({
           field: "website",
           detail: `The site at ${page.url} never says "${distinctive}", so it may not be ${input.companyName}.`,
