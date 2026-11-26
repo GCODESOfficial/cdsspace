@@ -38,6 +38,28 @@ export async function promoteCompanyToChecklist(id: string, actor: string, revie
     const company = companyForOutput(storedCompany);
     if (company.prospect_id) return { error: "This company is already on the prospect checklist.", status: 409 } as const;
 
+    /**
+     * Nothing reaches the checklist before it has been researched.
+     *
+     * The checklist is the queue a proposal is written from, so a company
+     * that arrives there unresearched becomes a proposal with nothing behind
+     * it: a brief that says only what the register said, a website nobody
+     * confirmed, and findings invented to fill the space. Bestest OU reached
+     * the proposals list that way.
+     *
+     * The test is enriched_at rather than the status word, because that is
+     * the moment research actually finished. A company re-queued after its
+     * website turned out to be somebody else's has a status of queued and
+     * last year's findings still attached, and it is the findings that would
+     * be written about.
+     */
+    if (!storedCompany.enriched_at || storedCompany.enrichment_status !== "enriched") {
+      return {
+        error: `${company.company_name || "This company"} has not been researched yet, so there is nothing to write a proposal from. Research it first.`,
+        status: 409,
+      } as const;
+    }
+
     const [contacts, countries] = await Promise.all([
       glashQuery<any>(`select * from public.prospect_company_contacts where company_id=$1 order by seniority`, [id]),
       glashQuery<any>(`select country from public.prospect_company_countries where company_id=$1 order by is_headquarters desc`, [id]),

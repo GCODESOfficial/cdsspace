@@ -167,7 +167,30 @@ async function recordProposalEvent(input: {
 }
 
 async function signedProposalRows() {
-  const rows = await glashQuery<any>(`select * from public.deal_proposals order by updated_at desc limit 200`);
+  /**
+   * Each proposal with whether the company behind it was ever researched.
+   *
+   * A proposal written from an unresearched record looks exactly like any
+   * other in the list, which is how Bestest OU sat there with nothing behind
+   * it. The flag is computed here rather than guessed in the browser, and it
+   * reads enriched_at rather than the status word, because that is the moment
+   * research actually finished.
+   *
+   * A proposal with no company record at all is somebody's own brief, not an
+   * unresearched register row, so it is not flagged.
+   */
+  const rows = await glashQuery<any>(
+    `select d.*,
+            case
+              when d.prospect_id is null then 'manual'
+              when c.id is null then 'manual'
+              when c.enriched_at is not null and c.enrichment_status = 'enriched' then 'researched'
+              else 'unresearched'
+            end as research_state
+       from public.deal_proposals d
+       left join public.prospect_companies c on c.prospect_id = d.prospect_id
+      order by d.updated_at desc limit 200`,
+  );
   const storage = getSupabaseAdmin() as any;
   return Promise.all(rows.map(async (row) => {
     if (!row.cover_storage_path) return { ...row, cover_preview_url: null };
@@ -531,6 +554,39 @@ export async function POST(req: NextRequest) {
       if (!brandName || !focusArea || (!targetUrl && !socialUrl)) {
         return NextResponse.json({ ok: false, error: "Brand name, work focus, and a website or social link are required." }, { status: 400 });
       }
+      /**
+       * A proposal about a company from the register waits for its research.
+       *
+       * Writing one from an unresearched record produces a document with
+       * nothing behind it: a brief that repeats the register, a website
+       * nobody confirmed, and findings invented to fill the slides. Bestest
+       * OU reached the proposals list exactly that way.
+       *
+       * A proposal typed in by hand is not caught by this, and should not
+       * be. When somebody writes the brief themselves they are supplying the
+       * research, and the gate is there for the records that claim to have
+       * been researched and have not.
+       *
+       * Rewriting an existing proposal is also left alone: the brief is
+       * being replaced by a person, which is the same case.
+       */
+      if (!regenerateId) {
+        const linkedProspect = uuid(body.prospect_id) || seed.prospect_id;
+        if (linkedProspect) {
+          const research = await glashMaybeOne<{ company_name: string; enriched_at: string | null; enrichment_status: string | null }>(
+            `select company_name, enriched_at::text, enrichment_status
+               from public.prospect_companies where prospect_id = $1::uuid`,
+            [linkedProspect],
+          );
+          if (research && (!research.enriched_at || research.enrichment_status !== "enriched")) {
+            return NextResponse.json({
+              ok: false,
+              error: `${research.company_name || brandName} has not finished being researched, so a proposal written now would have nothing behind it. It is in the research queue.`,
+            }, { status: 409 });
+          }
+        }
+      }
+
       // The link is kept so the prospect card, the proposal, the audit and that
       // person's chat tag all point at the same deal.
       const prospectId = uuid(body.prospect_id) || seed.prospect_id;

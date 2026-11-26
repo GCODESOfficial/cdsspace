@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import Link from "next/link";
 import {
   ArrowDown, ArrowUp, CalendarClock, Check, ChevronRight, ChevronsUpDown, Copy, Download, ExternalLink, Eye, FileImage, FileText, Instagram,
-  Facebook, Gift, Linkedin, ListChecks, Loader2, Mail, MessageCircle, Paperclip, PenLine, Plus, RotateCw, Search, Send, SquarePen, Trash2, Upload, Users, X, Youtube,
+  AlertTriangle, Facebook, Gift, Linkedin, ListChecks, Loader2, Mail, MessageCircle, Paperclip, PenLine, Plus, RotateCw, Search, Send, SquarePen, Trash2, Upload, Users, X, Youtube,
 } from "lucide-react";
 import ProposalDeckView, { ProposalEditProvider, ProposalKindProvider } from "@/components/proposal/ProposalDeck";
 import { FindEmailButton } from "@/components/email/FindEmailButton";
@@ -39,6 +39,16 @@ type Proposal = {
   cover_preview_url?: string | null; deal_value: string | null; expected_close_on: string | null;
   client_note: string | null; view_count: number; send_count: number; last_viewed_at: string | null;
   last_sent_at: string | null; created_at: string; updated_at: string;
+  /** Exactly what the last send used, so a resend can repeat it. */
+  last_send?: { to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; message?: string } | null;
+  /**
+   * Whether the company behind this was ever researched.
+   *
+   * "manual" means somebody wrote the brief themselves, which is its own
+   * kind of research. "unresearched" means a register row reached a proposal
+   * with nothing behind it.
+   */
+  research_state?: "researched" | "unresearched" | "manual" | null;
 };
 /** A proposal waiting to be emailed at a chosen moment. */
 type ScheduledSend = { id: string; proposal_id: string; send_at: string; reason: string | null; status: string; recipients: string[] };
@@ -707,15 +717,25 @@ export default function DealProposalsPage() {
     } catch { /* the window still works with what was typed */ } finally { setLoadingRecipients(false); }
   };
 
-  /** Sends the last proposal email again: same people, words and attachments. */
-  const resendProposal = async () => {
-    if (!selected) return;
-    const last = (selected as Proposal & { last_send?: { to?: string[]; cc?: string[]; bcc?: string[] } | null }).last_send;
-    const to = last?.to?.length ? last.to : String(selected.recipient_email || "").split(/[\s,;]+/).filter(Boolean);
+  /**
+   * Sends the last proposal email again: the same people, subject, opening
+   * line and attachments.
+   *
+   * It takes the proposal to resend rather than reading whichever one is open,
+   * so the same confirmation and the same request serve both the row button in
+   * the list and the button inside the editor. Nothing is retyped and nothing
+   * is regenerated: the send is replayed from what was recorded when it went
+   * out, which is what "same email as before" has to mean.
+   */
+  const resendProposal = async (target?: Proposal) => {
+    const proposal = target || selected;
+    if (!proposal) return;
+    const last = proposal.last_send;
+    const to = last?.to?.length ? last.to : String(proposal.recipient_email || "").split(/[\s,;]+/).filter(Boolean);
     const copies = [last?.cc?.length ? `CC ${last.cc.join(", ")}` : "", last?.bcc?.length ? `BCC ${last.bcc.length}` : ""].filter(Boolean).join(" · ");
     let timing = "";
     try {
-      const response = await fetch("/api/admin/deals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "proposal_recipients", id: selected.id }) });
+      const response = await fetch("/api/admin/deals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "proposal_recipients", id: proposal.id }) });
       const json = await response.json().catch(() => ({}));
       const clock = json.clock as CompanyClock | null;
       if (clock && outsideHours(clock)) {
@@ -724,13 +744,15 @@ export default function DealProposalsPage() {
       }
     } catch { /* the resend still works without the clock */ }
     const go = await appConfirm({
-      title: "Resend the last proposal email?",
-      message: `It goes again to ${to.join(", ") || "the last recipient"}${copies ? ` (${copies})` : ""}, with the same opening line and attachments.${last ? "" : " This proposal was sent before sends were remembered, so a fresh opening line is written."}${timing}`,
+      title: `Resend the ${proposal.brand_name} proposal?`,
+      // Said in full, because from the list there is no open editor to check
+      // against: who it goes to, under what subject, and with what attached.
+      message: `It goes again to ${to.join(", ") || "the last recipient"}${copies ? ` (${copies})` : ""}${last?.subject ? `, under the subject "${last.subject}"` : ""}, with the same opening line and attachments.${last ? "" : " This proposal was sent before sends were remembered, so a fresh opening line is written."}${timing}`,
       confirmLabel: "Resend",
     });
     if (!go) return;
     try {
-      await post({ action: "resend_proposal", id: selected.id }, "resend");
+      await post({ action: "resend_proposal", id: proposal.id }, `resend:${proposal.id}`);
       await load();
       setNotice({ tone: "success", text: `Proposal email sent again to ${to.join(", ")}.` });
     } catch (error) {
@@ -1237,7 +1259,22 @@ export default function DealProposalsPage() {
                     onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openProposal(proposal.id); } }}
                     className="cursor-pointer align-middle hover:bg-blue-50/60 focus:bg-blue-50/60 focus:outline-none"
                   >
-                    <td className="px-5 py-3 font-semibold text-[#07133B]">{proposal.brand_name}</td>
+                    <td className="px-5 py-3 font-semibold text-[#07133B]">
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        {proposal.brand_name}
+                        {/* A proposal written from a register row that was
+                            never researched has nothing behind it. Said on
+                            the row, because it looks like every other one. */}
+                        {proposal.research_state === "unresearched" && (
+                          <span
+                            title="The company behind this was never researched, so the proposal has nothing behind it. Worth deleting."
+                            className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800"
+                          >
+                            <AlertTriangle className="h-3 w-3" /> not researched
+                          </span>
+                        )}
+                      </span>
+                    </td>
                     <td className="max-w-[280px] truncate px-4 py-3 text-slate-600">{proposal.title}</td>
                     <td className="px-4 py-3">
                       <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${STAGE_TONE[proposal.stage]}`}>
@@ -1263,6 +1300,22 @@ export default function DealProposalsPage() {
                         >
                           <Search className="h-3.5 w-3.5" /> See details
                         </button>
+                        {/* Only a proposal that has actually gone out has a
+                            last email to repeat, so the button is absent
+                            rather than present and refusing. */}
+                        {proposal.last_sent_at && (
+                          <button
+                            type="button"
+                            onClick={(event) => { event.stopPropagation(); void resendProposal(proposal); }}
+                            disabled={busy === `resend:${proposal.id}`}
+                            title={`Send the same email again to ${proposal.last_send?.to?.join(", ") || proposal.recipient_email || "the last recipient"}, with the same subject and content`}
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 transition hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-60"
+                          >
+                            {busy === `resend:${proposal.id}`
+                              ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              : <RotateCw className="h-3.5 w-3.5" />} Resend
+                          </button>
+                        )}
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0A4FE8]">Open <ChevronRight className="h-3.5 w-3.5" /></span>
                       </span>
                     </td>
@@ -1315,9 +1368,9 @@ export default function DealProposalsPage() {
               {/* Sending works from any tab: the preview is often where the
                   decision to send is made. */}
               {selected.last_sent_at && (
-                <button type="button" onClick={() => void resendProposal()} disabled={busy === "resend"} title="Send the last proposal email again, to the same people"
+                <button type="button" onClick={() => void resendProposal(selected)} disabled={busy === `resend:${selected.id}`} title="Send the last proposal email again, to the same people"
                   className="ms-auto inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-60">
-                  {busy === "resend" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />} Resend last email
+                  {busy === `resend:${selected.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />} Resend last email
                 </button>
               )}
               <button
