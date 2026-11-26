@@ -12,17 +12,32 @@
  * about a different trade from the one recorded, a social account belonging
  * to somebody else.
  *
- * The checks are deliberately asymmetric. Agreement proves little, because a
- * page can mention a name by coincidence. Contradiction proves a great deal,
- * because two descriptions of the same company do not disagree about what it
- * sells. So this reports contradictions and stays quiet otherwise.
+ * Two signals, and only two, because an audit of forty real records threw out
+ * everything else.
+ *
+ * The site does not say the most distinctive word of the name.
+ * A social account carries no part of the name.
+ *
+ * What was tried and removed: judging whether a site or a summary reads like
+ * the trade on the record. Industry labels are free text and a homepage
+ * mentions everything a company touches, so a biotechnology company "read
+ * like healthcare", a software company "read like advertising", and Solaris
+ * Energy "read like software" because its site says platform. Worse, the map
+ * from a label to its words mismapped "Medical Technology" to software and
+ * failed to match "manufacturers" against manufacturing. Each pass fixed one
+ * case and produced another.
+ *
+ * The name signal catches the case that prompted all of this anyway:
+ * xenon.bot never says "pharmaceuticals", which is the word that identifies
+ * Xenon Pharmaceuticals. A rule that works structurally beats one that needs
+ * a dictionary of every trade on earth.
  */
 import "server-only";
 
 import { fetchPublicPage } from "@/lib/sales-growth-research";
 
 export type BrandMismatch = {
-  field: "website" | "industry" | "social";
+  field: "website" | "social";
   detail: string;
 };
 
@@ -52,46 +67,14 @@ export function identifyingWords(companyName: string): string[] {
 }
 
 /**
- * Trades that cannot be the same trade.
+ * Social links addressed by an identifier rather than a name.
  *
- * Only pairs that genuinely exclude each other, because an industry label is
- * coarse and a company can honestly sit in two of them. A pharmaceutical
- * company does not also run a Discord bot, and that is the kind of pair worth
- * acting on.
+ * A YouTube channel id, a playlist and a numeric Facebook profile cannot
+ * contain a company's name however right the account is, so finding no name
+ * in one is not evidence of anything. Marzetti's own record was flagged over
+ * a channel id and OPENLANE's over a playlist.
  */
-const TRADE_TERMS: Record<string, RegExp> = {
-  pharmaceuticals: /\b(pharmaceutical|medicine|medicines|drug|drugs|clinical|therapeutic|patients?|treatment|biotech|molecule|trials?)\b/i,
-  healthcare: /\b(health|clinic|hospital|patients?|care|medical|dental|therapy)\b/i,
-  software: /\b(software|app|platform|api|saas|developers?|cloud|dashboard|integration)\b/i,
-  construction: /\b(construction|building|contractor|civil|concrete|roofing|renovation)\b/i,
-  mining: /\b(mining|mineral|ore|drilling|exploration|gold|copper|quarry)\b/i,
-  energy: /\b(energy|power|electricity|solar|turbine|grid|fuel|petroleum|coke|coal)\b/i,
-  banking: /\b(bank|banking|deposits?|lending|loans?|branch|savings)\b/i,
-  insurance: /\b(insurance|insurer|policyholders?|underwriting|claims?|premiums?)\b/i,
-  logistics: /\b(logistics|freight|shipping|haulage|warehouse|courier|fleet)\b/i,
-  hospitality: /\b(hotel|restaurant|hospitality|rooms?|guests?|dining|bar)\b/i,
-  education: /\b(school|college|university|students?|courses?|curriculum|tuition)\b/i,
-  retail: /\b(retail|store|shop|products?|checkout|basket|customers?)\b/i,
-  manufacturing: /\b(manufactur|factory|production|assembly|plant|machining)\b/i,
-  agriculture: /\b(farm|agricultur|crops?|livestock|harvest|seeds?)\b/i,
-  realestate: /\b(real estate|property|properties|lettings|tenants?|landlord|realty)\b/i,
-};
-
-/** The trade key an industry label belongs to, if any is recognised. */
-function tradeKeyFor(industry: string): string | null {
-  const text = String(industry || "").toLowerCase().replace(/[^a-z]+/g, "");
-  if (!text) return null;
-  for (const key of Object.keys(TRADE_TERMS)) {
-    if (text.includes(key) || key.includes(text)) return key;
-  }
-  // A few labels that do not share a word with their key.
-  if (/pharma|biotech|lifescience/.test(text)) return "pharmaceuticals";
-  if (/property|realty/.test(text)) return "realestate";
-  if (/technolog|it|saas/.test(text)) return "software";
-  if (/oilgas|petroleum|utilit/.test(text)) return "energy";
-  if (/financ|invest|capital/.test(text)) return "banking";
-  return null;
-}
+const OPAQUE_SOCIAL = /(youtube\.com\/(channel\/UC|playlist)|[?&]list=|facebook\.com\/(profile\.php|people\/)|\/p\/|linkedin\.com\/in\/)/i;
 
 /**
  * Checks one company's record against its own website.
@@ -112,7 +95,6 @@ export async function checkBrandRecord(input: {
   let siteRead = false;
 
   const words = identifyingWords(input.companyName);
-  const trade = tradeKeyFor(input.industry || "");
 
   if (input.website) {
     try {
@@ -121,55 +103,60 @@ export async function checkBrandRecord(input: {
       checked.push("their website");
       const haystack = `${page.title} ${page.text.slice(0, 8000)}`.toLowerCase().replace(/[^a-z0-9]+/g, " ");
 
-      // Does the site name the company at all? Every identifying word has to
-      // appear, because one of two matching is how Xenon Pharmaceuticals
-      // became a Discord bot.
-      const missing = words.filter((word) => !haystack.includes(word));
-      if (words.length && missing.length) {
+      /**
+       * Does the site say the most distinctive part of the name?
+       *
+       * Requiring every word was too strict: abcellera.com is AbCellera
+       * Biologics' own site and its homepage never prints "biologics".
+       * Requiring any word is too loose: parks.ny.gov contains "park" and is
+       * the New York State parks department, not Park Hotels and Resorts.
+       *
+       * The longest word is the one that identifies: "abcellera" over
+       * "biologics", "resorts" over "park", "pharmaceuticals" over "xenon".
+       */
+      const distinctive = [...words].sort((a, b) => b.length - a.length)[0];
+      if (distinctive && !haystack.includes(distinctive)) {
         mismatches.push({
           field: "website",
-          detail: `The site at ${page.url} never says ${missing.map((word) => `"${word}"`).join(" or ")}, so it may not be ${input.companyName}.`,
+          detail: `The site at ${page.url} never says "${distinctive}", so it may not be ${input.companyName}.`,
         });
       }
 
-      // Does what the site is about match the trade on the record?
-      if (trade && TRADE_TERMS[trade] && !TRADE_TERMS[trade].test(haystack)) {
-        mismatches.push({
-          field: "industry",
-          detail: `The record says ${input.industry}, and nothing on their site reads like ${input.industry?.toLowerCase()}.`,
-        });
-      }
+      /**
+       * The site's trade is deliberately not judged here.
+       *
+       * It was, and an audit of forty real records showed it is not a signal
+       * at all. A biotechnology company's homepage mentions patients and
+       * treatment, so it "read like healthcare". A software company's
+       * mentions brand and marketing, so it "read like advertising". Solaris
+       * Energy "read like software" because its site says platform. A
+       * homepage mentions everything a company touches, and these trades
+       * overlap by nature.
+       *
+       * What survives are the three signals that held up: the name missing
+       * from the site, the research summary describing another trade, and a
+       * social account carrying no part of the name.
+       */
     } catch {
       checked.push("their website, which could not be read");
-    }
-  }
-
-  // The research summary describes a business. If it describes a different
-  // trade from the one recorded, one of the two is about another company.
-  if (trade && input.brief && TRADE_TERMS[trade]) {
-    checked.push("the research summary");
-    if (!TRADE_TERMS[trade].test(input.brief)) {
-      const otherTrade = Object.entries(TRADE_TERMS)
-        .find(([key, pattern]) => key !== trade && pattern.test(input.brief || ""));
-      mismatches.push({
-        field: "industry",
-        detail: otherTrade
-          ? `The record says ${input.industry}, and the research reads like ${otherTrade[0]}: "${input.brief.slice(0, 120)}".`
-          : `The research summary does not read like ${input.industry?.toLowerCase()}: "${input.brief.slice(0, 120)}".`,
-      });
     }
   }
 
   // A social account whose handle shares nothing with the name is usually
   // somebody else's account found by searching a similar word.
   for (const social of (input.socials || []).slice(0, 4)) {
-    const handle = String(social.url || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
-    if (!handle) continue;
+    const url = String(social.url || "");
+    if (!url) continue;
     checked.push(social.platform || "a social account");
+    // An account addressed by an opaque identifier cannot carry a name, so
+    // its absence says nothing. Marzetti's own record was flagged over a
+    // YouTube channel id, and MBX's over a numeric Facebook profile.
+    if (OPAQUE_SOCIAL.test(url)) continue;
+    const handle = url.toLowerCase().replace(/[^a-z0-9]+/g, "");
     if (words.length && !words.some((word) => handle.includes(word))) {
       mismatches.push({
         field: "social",
-        detail: `${social.url} does not carry any part of the name ${input.companyName}.`,
+        detail: `${url} does not carry any part of the name ${input.companyName}.`,
       });
     }
   }

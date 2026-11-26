@@ -60,29 +60,41 @@ test("the same rule applies where the domain is chosen", () => {
   assert.ok(!/pharmaceuticals\?\|labs\?/.test(discovery), "industry words must not be in the strip list");
 });
 
-test("a research summary about another trade is a contradiction", () => {
-  // No network needed: with no website, the summary and the industry are
-  // compared on their own.
-  return checkBrandRecord({
-    companyName: "Xenon Pharmaceuticals Inc",
-    website: null,
-    industry: "Pharmaceuticals",
-    brief: "Xenon saves your Discord server",
-    socials: [],
-  }).then((result) => {
-    assert.ok(result.mismatches.length >= 1);
-    assert.ok(result.mismatches.some((entry) => entry.field === "industry"));
-    assert.match(result.mismatches.map((entry) => entry.detail).join(" "), /Discord server/);
-  });
+test("the word that identifies a company is the longest one", () => {
+  // "pharmaceuticals" over "xenon", "resorts" over "park", "abcellera" over
+  // "biologics". Requiring every word flagged abcellera.com, which is
+  // AbCellera's own site and never prints "biologics". Requiring any word
+  // passed parks.ny.gov for Park Hotels and Resorts, because it says "park".
+  const longest = (name) => [...identifyingWords(name)].sort((a, b) => b.length - a.length)[0];
+  assert.equal(longest("Xenon Pharmaceuticals Inc"), "pharmaceuticals");
+  assert.equal(longest("Park Hotels & Resorts Inc"), "resorts");
+  assert.equal(longest("AbCellera Biologics Inc"), "abcellera");
+  assert.equal(longest("Vesta Real Estate Corporation"), "estate");
 });
 
-test("a summary that matches its trade is left alone", async () => {
+test("the trade of a site is deliberately not judged", () => {
+  // It was, and forty real records showed it is not a signal: a
+  // biotechnology company read like healthcare, a software company like
+  // advertising, an energy company like software. A homepage mentions
+  // everything a company touches.
+  const source = readFileSync(path.join(root, "src/lib/brand-validation.ts"), "utf8");
+  assert.ok(!/TRADE_TERMS/.test(source), "the trade keyword map should be gone");
+  assert.match(source, /The site's trade is deliberately not judged here/);
+  assert.match(source, /field: "website" \| "social"/);
+});
+
+test("an opaque social link is never evidence of a mismatch", async () => {
+  // A channel id or a playlist cannot carry a name whatever the account is.
   const result = await checkBrandRecord({
-    companyName: "SunCoke Energy, Inc",
+    companyName: "MARZETTI CO",
     website: null,
-    industry: "Energy",
-    brief: "SunCoke Energy produces coke for the steel industry and operates logistics terminals.",
-    socials: [],
+    industry: null,
+    brief: null,
+    socials: [
+      { url: "https://www.youtube.com/channel/UCDJq-yRoKv2Xbtz08duyqtA", platform: "youtube" },
+      { url: "https://youtube.com/playlist?list=PLC9_KrtW8lc", platform: "youtube" },
+      { url: "https://www.facebook.com/profile.php?id=61572572198731", platform: "facebook" },
+    ],
   });
   assert.deepEqual(result.mismatches, []);
 });
