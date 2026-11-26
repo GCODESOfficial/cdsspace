@@ -534,9 +534,9 @@ export default function NewInvoicePage() {
       title="New invoice"
       back={{ href: "/admin/finance/invoices", label: "Invoices" }}
       actions={
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
           <div className="text-right hidden sm:block">
-            <p className="text-[10px] uppercase tracking-wider text-gray-400 font-bold">Status</p>
+            <p className="text-[10px] text-gray-400 font-bold">Status</p>
             <div className="flex items-center gap-1.5 justify-end">
               <div className={`w-1.5 h-1.5 rounded-full ${isOffline ? "bg-amber-500 animate-pulse" : "bg-emerald-500"}`} />
               <p className="text-xs font-semibold text-gray-600">
@@ -597,9 +597,9 @@ export default function NewInvoicePage() {
           </div>
 
           <div className={`${glassCard} p-6`}>
-            <h3 className="font-semibold text-gray-900 mb-4">Bill To</h3>
+            <h3 className="font-semibold text-gray-900 mb-4">Bill to</h3>
             <div className="space-y-4">
-              <Field label="Client Name">
+              <Field label="Client name">
                 <div className="relative">
                   <Input
                     className="h-11 rounded-xl"
@@ -652,7 +652,7 @@ export default function NewInvoicePage() {
                   )}
                 </div>
               </Field>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Field label="Email"><Input className="h-11 rounded-xl" value={client.email} onChange={(e) => setClient({ ...client, email: e.target.value })} /></Field>
                 <Field label="Address"><Input className="h-11 rounded-xl" value={client.address} onChange={(e) => setClient({ ...client, address: e.target.value })} /></Field>
               </div>
@@ -662,7 +662,7 @@ export default function NewInvoicePage() {
           <div className={`${glassCard} p-6`}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-semibold text-gray-900">Items</h3>
-              <Button onClick={addRow} variant="outline" size="sm" className="rounded-xl"><Plus className="w-4 h-4 mr-1" /> Add Item</Button>
+              <Button onClick={addRow} variant="outline" size="sm" className="rounded-xl"><Plus className="w-4 h-4 mr-1" /> Add item</Button>
             </div>
             <p className="text-xs text-gray-500 mb-3">Type a name to search the price list, or enter a new item - new items are auto-saved to your price list.</p>
             <div className="space-y-3">
@@ -698,7 +698,7 @@ export default function NewInvoicePage() {
                       </div>
                     </div>
                     {/* Qty / unit / amount / delete - wraps on mobile, stays tight on desktop */}
-                    <div className="flex items-start gap-2 md:flex-none md:w-auto">
+                    <div className="flex flex-wrap items-start gap-2 md:flex-nowrap md:flex-none md:w-auto">
                       <input
                         type="number"
                         value={r.quantity}
@@ -713,7 +713,7 @@ export default function NewInvoicePage() {
                         className="w-24 md:w-28 h-10 px-3 rounded-lg border border-gray-200 text-sm bg-white shrink-0"
                         placeholder="Unit price"
                       />
-                      <div className="min-w-[110px] md:min-w-[130px] text-right text-sm font-semibold pt-2.5 whitespace-nowrap shrink-0 tabular-nums">
+                      <div className="order-last w-full min-w-0 text-right text-sm font-semibold pt-2.5 tabular-nums md:order-none md:w-auto md:min-w-[130px] md:whitespace-nowrap md:shrink-0">
                         {formatMoney(Number(r.quantity || 0) * Number(r.unit_price || 0), currency)}
                       </div>
                       <button
@@ -754,7 +754,7 @@ export default function NewInvoicePage() {
           {/* Payment terms & delivery */}
           <div className={`${glassCard} p-6`}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-gray-900">Payment Terms & Delivery</h3>
+              <h3 className="font-semibold text-gray-900">Payment terms and delivery</h3>
               <button
                 type="button"
                 onClick={() => {
@@ -769,19 +769,19 @@ export default function NewInvoicePage() {
             </div>
 
             <div className="space-y-4">
-              <Field label="Payment Terms">
+              <Field label="Payment terms">
                 <Input className="h-11 rounded-xl" value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)} placeholder="e.g. 100% Upfront Payment. Payment is not Refundable" />
               </Field>
-              <Field label="No. of Revisions / Policy">
+              <Field label="Number of revisions or policy">
                 <Input className="h-11 rounded-xl" value={revisionsNote} onChange={(e) => setRevisionsNote(e.target.value)} placeholder="e.g. Designs are subject to Free 2 Revisions" />
               </Field>
-              <Field label="Service Hours">
+              <Field label="Service hours">
                 <Input className="h-11 rounded-xl" value={workingHours} onChange={(e) => setWorkingHours(e.target.value)} placeholder="Monday to Friday" />
               </Field>
 
               <div>
-                <Label className="text-xs uppercase tracking-wide text-gray-500">Delivery Speed</Label>
-                <div className="mt-1.5 grid grid-cols-2 md:grid-cols-4 gap-2">
+                <Label className="text-xs text-gray-500">Delivery speed</Label>
+                <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
                   {DELIVERY_SPEEDS.map((s) => {
                     const Icon = s.value === "flash" ? Zap : s.value === "super_express" ? Rocket : s.value === "express" ? ClockIcon : Truck;
                     const active = deliverySpeed === s.value;
@@ -807,7 +807,7 @@ export default function NewInvoicePage() {
                 </div>
               </div>
 
-              <Field label="Delivery Period (manual)">
+              <Field label="Delivery period (manual)">
                 <Input
                   className="h-11 rounded-xl"
                   value={deliveryPeriod}
@@ -831,8 +831,8 @@ export default function NewInvoicePage() {
                 </Select>
               </Field>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Issue Date"><Input type="date" className="h-11 rounded-xl" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></Field>
-                <Field label="Due Date"><Input type="date" className="h-11 rounded-xl" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
+                <Field label="Issue date"><Input type="date" className="h-11 rounded-xl" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></Field>
+                <Field label="Due date"><Input type="date" className="h-11 rounded-xl" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Tax %"><Input type="number" className="h-11 rounded-xl" value={taxRate} onChange={(e) => setTaxRate(e.target.value)} /></Field>
@@ -869,7 +869,7 @@ export default function NewInvoicePage() {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <Label className="text-xs uppercase tracking-wide text-gray-500">{label}</Label>
+      <Label className="text-xs text-gray-500">{label}</Label>
       <div className="mt-1.5">{children}</div>
     </div>
   );

@@ -50,7 +50,7 @@ export default function MetaIntegrationPage() {
 
   if (loading) {
     return (
-      <div className="p-8 flex items-center gap-2 text-gray-400">
+      <div className="p-4 sm:p-8 flex items-center gap-2 text-gray-400">
         <Loader2 className="w-4 h-4 animate-spin" /> Loading…
       </div>
     );
@@ -62,10 +62,10 @@ export default function MetaIntegrationPage() {
     typeof window !== "undefined" ? `${window.location.origin}/api/webhooks/meta` : "";
 
   return (
-    <div className="p-8 max-w-[1000px]">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-[1000px]">
       <div className="mb-6">
         <p className="text-[#0A4FE8] text-sm font-semibold">Integrations</p>
-        <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">Facebook &amp; Instagram</h1>
+        <h1 className="text-[24px] sm:text-[28px] font-bold text-[#0D1B39] tracking-tight">Facebook &amp; Instagram</h1>
         <p className="text-sm text-gray-500 mt-1">
           Connect a Facebook Page and/or linked Instagram Business account, then backfill up to 12 months of messages.
         </p>
@@ -73,9 +73,9 @@ export default function MetaIntegrationPage() {
 
       {(integrations.some(i => i.id.startsWith('env'))) && (
         <div className="mb-8 p-4 bg-emerald-50 border border-emerald-100 rounded-2xl text-emerald-800 text-[13px] flex items-start gap-3">
-          <CheckCircle2 className="w-5 h-5 mt-0.5" />
-          <div>
-            <p className="font-bold">Secure Environment Mode Active</p>
+          <CheckCircle2 className="w-5 h-5 mt-0.5 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-bold">Secure environment mode active</p>
             <p className="mt-0.5 opacity-90">
               Your Meta integrations are currently configured via environment variables in the <code>.env</code> file.
               Manual editing is disabled to ensure your secrets remain secure.
@@ -88,7 +88,7 @@ export default function MetaIntegrationPage() {
         <div className="flex items-center gap-2 mb-1 font-semibold">
           <Link2 className="w-3.5 h-3.5" /> Webhook URL
         </div>
-        <code className="text-[11.5px] break-all">{webhookUrl}</code>
+        <code className="block min-w-0 text-[11.5px] break-all">{webhookUrl}</code>
         <p className="text-[11px] text-gray-500 mt-1">
           Subscribe to <b>messages</b>, <b>messaging_postbacks</b>, and <b>message_reactions</b> under
           both the <b>Page</b> and <b>Instagram</b> products in the Meta Developer portal.
@@ -201,21 +201,21 @@ function PlatformCard({
   const isIg = integ.platform === "instagram";
 
   return (
-    <section className="bg-white border border-gray-100 rounded-2xl p-6">
-      <div className="flex items-start justify-between mb-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#0A4FE8]/10 text-[#0A4FE8] flex items-center justify-center">
+    <section className="bg-white border border-gray-100 rounded-2xl p-4 sm:p-6">
+      <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-[#0A4FE8]/10 text-[#0A4FE8] flex items-center justify-center">
             {icon}
           </div>
-          <div>
-            <h2 className="font-semibold text-[#0D1B39]">{label}</h2>
-            <p className="text-[12px] text-gray-500">
+          <div className="min-w-0">
+            <h2 className="font-semibold text-[#0D1B39] break-words">{label}</h2>
+            <p className="text-[12px] text-gray-500 break-words">
               {integ.is_active ? "Active" : "Not connected"}
               {integ.page_name ? ` · ${integ.page_name}` : ""}
             </p>
           </div>
         </div>
-        <label className="flex items-center gap-2 text-[12px] text-gray-600">
+        <label className="flex min-h-10 shrink-0 items-center gap-2 self-start text-[12px] text-gray-600 sm:min-h-0">
           <input
             type="checkbox"
             checked={integ.is_active}
@@ -256,7 +256,7 @@ function PlatformCard({
         <button
           onClick={() => onSave(form)}
           disabled={saving}
-          className="px-4 py-2 bg-[#0A4FE8] text-white rounded-lg text-[13px] font-semibold hover:bg-[#083bb3] disabled:opacity-50"
+          className="min-h-10 px-4 py-2 bg-[#0A4FE8] text-white rounded-lg text-[13px] font-semibold hover:bg-[#083bb3] disabled:opacity-50 sm:min-h-0"
         >
           {saving ? "Saving…" : "Save"}
         </button>
@@ -277,13 +277,13 @@ function PlatformCard({
               max={24}
               value={months}
               onChange={(e) => setMonths(Number(e.target.value))}
-              className="w-16 px-2 py-1 rounded-md border border-gray-200 text-[12.5px]"
+              className="w-16 min-h-10 px-2 py-1 rounded-md border border-gray-200 text-[12.5px] sm:min-h-0"
             />
           </label>
           <button
             onClick={() => onBackfill(months, true)}
             disabled={runningBackfill || !integ.page_access_token_set}
-            className="px-4 py-2 rounded-lg text-[13px] font-semibold border border-[#0A4FE8] text-[#0A4FE8] hover:bg-blue-50 disabled:opacity-40"
+            className="min-h-10 px-4 py-2 rounded-lg text-[13px] font-semibold border border-[#0A4FE8] text-[#0A4FE8] hover:bg-blue-50 disabled:opacity-40 sm:min-h-0"
             title={!integ.page_access_token_set ? "Save a page access token first" : ""}
           >
             {runningBackfill ? (
@@ -297,7 +297,7 @@ function PlatformCard({
           {integ.backfill_status === "running" && !runningBackfill && (
             <button
               onClick={() => onBackfill(months, false)}
-              className="px-3 py-2 rounded-lg text-[12.5px] text-gray-700 border border-gray-200 hover:border-[#0A4FE8]"
+              className="min-h-10 px-3 py-2 rounded-lg text-[12.5px] text-gray-700 border border-gray-200 hover:border-[#0A4FE8] sm:min-h-0"
             >
               Resume
             </button>
@@ -325,9 +325,9 @@ function BackfillStatus({ integ }: { integ: Integration }) {
   return (
     <div className={`mt-3 rounded-xl border p-3 text-[12.5px] flex items-start gap-2 ${tone}`}>
       <Icon className="w-4 h-4 mt-0.5 shrink-0" />
-      <div className="flex-1">
+      <div className="min-w-0 flex-1">
         <p className="font-semibold capitalize">{integ.backfill_status}</p>
-        <p className="mt-0.5">
+        <p className="mt-0.5 break-words">
           {integ.backfill_messages_ingested.toLocaleString()} messages across {integ.backfill_conversations_seen.toLocaleString()} conversations
           {integ.backfill_since ? ` · since ${new Date(integ.backfill_since).toLocaleDateString()}` : ""}
         </p>
@@ -360,7 +360,7 @@ function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full px-3 py-2 rounded-lg border border-gray-200 text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#0A4FE8]"
+        className="w-full min-h-10 px-3 py-2 rounded-lg border border-gray-200 text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#0A4FE8] sm:min-h-0"
       />
     </label>
   );

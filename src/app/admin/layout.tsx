@@ -6,8 +6,8 @@ import { useRouter, usePathname } from 'next/navigation';
 import Image from 'next/image';
 import AdminSidebar from '@/components/admin/AdminSidebar';
 import { getPermissionForRoute, hasPermission } from '@/lib/admin-permissions';
-import { Loader2, Menu } from 'lucide-react';
-import AdminActivityLayer from '@/components/admin/AdminActivityLayer';
+import { Clock3, Loader2, Menu } from 'lucide-react';
+import AdminActivityLayer, { OPEN_ACTIVITY_LOG } from '@/components/admin/AdminActivityLayer';
 import { DashboardAutoSave } from '@/components/autosave/DashboardAutoSave';
 import AdminNotificationBell from '@/components/notifications/admin-notification-bell';
 import { ViewAsProvider, useViewAs } from '@/components/admin/view-as';
@@ -213,7 +213,24 @@ function AdminLayoutBody({ children }: { children: React.ReactNode }) {
             <Menu className="h-5 w-5" />
           </button>
           <Image src="/images/cds-logo.svg" alt="CDS Space" width={92} height={32} className="brightness-0" />
-          <span className="h-10 w-10" aria-hidden="true" />
+          {/* The activity log opens from here on a phone, where its floating
+              pill is hidden. The spacer beside it reserves the place the
+              notification bell occupies: the bell is positioned over the
+              header rather than inside it, so that it stays mounted once
+              instead of twice. */}
+          <div className="flex items-center gap-1.5">
+            {!denied && (
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new Event(OPEN_ACTIVITY_LOG))}
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E4EAF5] bg-white text-[#0A4FE8] shadow-sm transition hover:border-blue-200 hover:bg-blue-50"
+                aria-label="Open page activity log"
+              >
+                <Clock3 className="h-[18px] w-[18px]" />
+              </button>
+            )}
+            <span className="h-10 w-10" aria-hidden="true" />
+          </div>
         </header>
 
         <div className="fixed end-4 top-3 z-40 rounded-xl border border-gray-100 bg-white shadow-sm">

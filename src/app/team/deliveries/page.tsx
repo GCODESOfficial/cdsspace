@@ -117,7 +117,7 @@ export default function TeamDeliveriesPage() {
   };
 
   return (
-    <main className="min-h-full bg-[#F4F6FB] p-4 sm:p-6 lg:p-8">
+    <main className="min-h-full bg-[#F4F6FB] py-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl">
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div><p className="text-sm font-semibold text-[#0A4FE8]">Production</p><h1 className="mt-1 text-3xl font-bold text-[#0D1B39]">Delivery drafts</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Upload finished work, keep it as a private draft, and submit it for internal review. Client identity and contact details are not available in this workspace.</p></div>

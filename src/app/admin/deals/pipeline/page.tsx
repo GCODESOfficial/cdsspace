@@ -362,21 +362,28 @@ export default function DealPipelinePage() {
         )}
       </section>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
+      {/* The search box alone asks for 220px and the three chips another 420,
+          so on a phone the bar stacks: search, then the chips as a strip that
+          scrolls sideways, then the sort select. `sm:contents` dissolves the
+          strip back into this row from the small breakpoint up, so the desktop
+          bar is the same single wrapping line it always was. */}
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative w-full sm:min-w-[220px] sm:max-w-sm sm:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name, company, email or website" className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-[#0A4FE8]" />
         </div>
-        <ToggleChip icon={Clock} label={`Gone quiet · ${quietCount}`} active={quiet} onClick={() => setQuiet(!quiet)} />
-        <ToggleChip icon={BellRing} label={`Follow-up due · ${dueCount}`} active={followUpDue} onClick={() => setFollowUpDue(!followUpDue)} />
-        <ToggleChip icon={Mail} label="Has an email" active={withEmail} onClick={() => setWithEmail(!withEmail)} />
-        <select value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)} aria-label="Sort prospects" className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-[#0A4FE8]">
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:contents">
+          <ToggleChip icon={Clock} label={`Gone quiet · ${quietCount}`} active={quiet} onClick={() => setQuiet(!quiet)} />
+          <ToggleChip icon={BellRing} label={`Follow-up due · ${dueCount}`} active={followUpDue} onClick={() => setFollowUpDue(!followUpDue)} />
+          <ToggleChip icon={Mail} label="Has an email" active={withEmail} onClick={() => setWithEmail(!withEmail)} />
+        </div>
+        <select value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)} aria-label="Sort prospects" className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-[#0A4FE8] sm:w-auto">
           <option value="recent">Latest activity first</option>
           <option value="furthest">Closest to closing first</option>
           <option value="quiet">Quietest first</option>
           <option value="name">Name A to Z</option>
         </select>
-        <span className="ms-auto text-xs text-slate-400">
+        <span className="text-xs text-slate-400 sm:ms-auto">
           {visible.length} of {inMonth.length}
           {activeFilterCount > 0 && <button type="button" onClick={clearFilters} className="ms-2 font-semibold text-[#0A4FE8] hover:underline">Clear filters</button>}
         </span>
@@ -500,7 +507,7 @@ function SubChip({ label, active, onClick }: { label: string; active: boolean; o
 function ToggleChip({ icon: Icon, label, active, onClick }: { icon: typeof Mail; label: string; active: boolean; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={active}
-      className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm ${active ? "border-[#0A4FE8] bg-blue-50 font-semibold text-[#0A4FE8]" : "border-slate-200 bg-white text-slate-600 hover:border-blue-200"}`}>
+      className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-sm ${active ? "border-[#0A4FE8] bg-blue-50 font-semibold text-[#0A4FE8]" : "border-slate-200 bg-white text-slate-600 hover:border-blue-200"}`}>
       <Icon className="h-3.5 w-3.5" /> {label}
     </button>
   );
@@ -646,7 +653,7 @@ function ClientPanel({ row, working, onClose, onStep }: {
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-7">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-7">
           {loadError && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{loadError}</p>}
 
           {tab === "overview" && (
@@ -657,7 +664,11 @@ function ClientPanel({ row, working, onClose, onStep }: {
                 {row.stage === "lost" ? (
                   <p className="mt-2 text-sm text-rose-600">This prospect is marked as not going ahead.</p>
                 ) : (
-                  <ol className="mt-3 grid grid-cols-5 gap-1 sm:grid-cols-10">
+                  // An explicit template rather than grid-cols-5: the shared
+                  // phone stylesheet flattens the named multi-column classes to
+                  // one column, which would stack the ten stage markers down
+                  // the panel instead of reading as a ladder.
+                  <ol className="mt-3 grid grid-cols-[repeat(5,minmax(0,1fr))] gap-1 sm:grid-cols-[repeat(10,minmax(0,1fr))]">
                     {PIPELINE_STAGES.map((stage, index) => {
                       const done = row.reached.includes(stage.key);
                       const current = stage.key === row.stage;

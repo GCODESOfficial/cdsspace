@@ -133,24 +133,24 @@ export default function BsdStudioPage() {
           </button>
           {clipVideo && <p className="mt-2 truncate text-[12px] text-gray-500">{clipVideo.file_name}</p>}
 
-          <p className="mt-4 mb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">Number of clips</p>
+          <p className="mt-4 mb-2 text-[11px] font-bold text-gray-400">Number of clips</p>
           <div className="flex gap-2">
             {CLIP_COUNTS.map((n) => (
-              <button key={n} onClick={() => setClipCount(n)} className={`flex-1 rounded-xl border py-2 text-[13px] font-bold transition ${clipCount === n ? "border-[#0A4FE8] bg-blue-50 text-[#0A4FE8]" : "border-gray-200 text-gray-500 hover:border-blue-200"}`}>{n} clips</button>
+              <button key={n} onClick={() => setClipCount(n)} className={`min-h-10 flex-1 rounded-xl border py-2 text-[13px] font-bold transition sm:min-h-0 ${clipCount === n ? "border-[#0A4FE8] bg-blue-50 text-[#0A4FE8]" : "border-gray-200 text-gray-500 hover:border-blue-200"}`}>{n} clips</button>
             ))}
           </div>
 
-          <p className="mt-4 mb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">Clip types</p>
+          <p className="mt-4 mb-2 text-[11px] font-bold text-gray-400">Clip types</p>
           <div className="flex flex-wrap gap-2">
             {CLIP_TYPES.map((t) => (
-              <button key={t.value} onClick={() => setClipTypes(toggle(clipTypes, t.value))} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${clipTypes.includes(t.value) ? "bg-[#0A4FE8] text-white" : "bg-gray-100 text-gray-600 hover:bg-blue-50"}`}>{t.label}</button>
+              <button key={t.value} onClick={() => setClipTypes(toggle(clipTypes, t.value))} className={`min-h-10 rounded-full px-3 py-1.5 text-[12px] font-semibold transition sm:min-h-0 ${clipTypes.includes(t.value) ? "bg-[#0A4FE8] text-white" : "bg-gray-100 text-gray-600 hover:bg-blue-50"}`}>{t.label}</button>
             ))}
           </div>
 
-          <p className="mt-4 mb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">CDS Space branding presets</p>
+          <p className="mt-4 mb-2 text-[11px] font-bold text-gray-400">CDS Space branding presets</p>
           <div className="flex flex-wrap gap-2">
             {BRAND_PRESETS.map((b) => (
-              <button key={b} onClick={() => setBranding(toggle(branding, b))} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${branding.includes(b) ? "bg-violet-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-violet-50"}`}>{b}</button>
+              <button key={b} onClick={() => setBranding(toggle(branding, b))} className={`min-h-10 rounded-full px-3 py-1.5 text-[12px] font-semibold transition sm:min-h-0 ${branding.includes(b) ? "bg-violet-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-violet-50"}`}>{b}</button>
             ))}
           </div>
 
@@ -164,11 +164,11 @@ export default function BsdStudioPage() {
             <div className="mt-4 space-y-2">
               {jobs.map((j) => (
                 <div key={j.id} className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 p-3">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-[12.5px] font-bold text-[#0D1B39]">{j.requested_clips} clips · {j.clip_types.join(", ") || "auto"}</p>
                     <p className="text-[11px] text-gray-400">{new Date(j.created_at).toLocaleString()}</p>
                   </div>
-                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${j.status === "done" ? "bg-emerald-50 text-emerald-700" : j.status === "failed" ? "bg-red-50 text-red-600" : "bg-amber-50 text-amber-700"}`}>{j.status}</span>
+                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${j.status === "done" ? "bg-emerald-50 text-emerald-700" : j.status === "failed" ? "bg-red-50 text-red-600" : "bg-amber-50 text-amber-700"}`}>{j.status}</span>
                 </div>
               ))}
             </div>
@@ -182,9 +182,9 @@ export default function BsdStudioPage() {
 function PackageBlock({ label, text, onSave }: { label: string; text: string; onSave: () => void }) {
   return (
     <div className="rounded-xl border border-gray-100 bg-gray-50 p-3">
-      <div className="mb-1 flex items-center justify-between">
-        <span className="text-[12px] font-bold text-[#0D1B39]">{label}</span>
-        <button onClick={onSave} className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#0A4FE8] hover:underline"><Plus className="h-3.5 w-3.5" /> Save to library</button>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0 break-words text-[12px] font-bold text-[#0D1B39]">{label}</span>
+        <button onClick={onSave} className="inline-flex min-h-10 shrink-0 items-center gap-1 sm:min-h-0 text-[11.5px] font-semibold text-[#0A4FE8] hover:underline"><Plus className="h-3.5 w-3.5" /> Save to library</button>
       </div>
       <div className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-[13px] leading-6 text-[#0D1B39]">{text}</div>
     </div>

@@ -170,10 +170,10 @@ export function UploadedWorksTable({
 							<th className="py-2.5 px-3 w-10">
 								<input type="checkbox" checked={paginatedWorks.length > 0 && selected.size === paginatedWorks.length} onChange={toggleAll} className="w-4 h-4 rounded border-gray-300 text-[#0A4FE8] cursor-pointer" />
 							</th>
-							<th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Date</th>
-							<th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Name</th>
-							<th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Category</th>
-							<th className="text-right py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Actions</th>
+							<th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Date</th>
+							<th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Name</th>
+							<th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Category</th>
+							<th className="text-right py-2.5 px-3 text-[11px] font-semibold text-gray-400">Actions</th>
 						</tr>
 					</thead>
 					<tbody>

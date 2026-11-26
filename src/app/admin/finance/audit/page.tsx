@@ -867,13 +867,13 @@ export default function FinancialAuditPage() {
   return (
     <div className="p-6 sm:p-8 max-w-[1440px]">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between mb-8">
-        <div>
+        <div className="min-w-0">
           <p className="text-[#0A4FE8] text-sm font-semibold">Finance</p>
-          <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">Financial Audit</h1>
+          <h1 className="text-[22px] sm:text-[28px] font-bold text-[#0D1B39] tracking-tight">Financial audit</h1>
           <p className="text-gray-400 text-[13px] mt-1">Generate reports, principal books, P&L, balance sheets, and reconcile bank statements</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+          <div className="flex min-w-0 items-center rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
             <select
               aria-label="Download format"
               value={exportFormat}
@@ -897,7 +897,7 @@ export default function FinancialAuditPage() {
             onClick={() => setShowUpload(!showUpload)}
             className="flex w-fit items-center gap-2 px-5 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition"
           >
-            <Upload className="w-4 h-4" /> Upload Statement
+            <Upload className="w-4 h-4" /> Upload statement
           </button>
         </div>
       </div>
@@ -922,7 +922,7 @@ export default function FinancialAuditPage() {
               </select>
             </Field>
             <div>
-              <div className="text-[11px] uppercase tracking-wide text-gray-400 font-semibold mb-1.5">Quarter</div>
+              <div className="text-[11px] text-gray-400 font-semibold mb-1.5">Quarter</div>
               <div className="flex flex-wrap gap-1.5 rounded-xl bg-gray-50 border border-gray-200 p-1">
                 {QUICK_PERIODS.map((period) => (
                   <button
@@ -960,7 +960,7 @@ export default function FinancialAuditPage() {
       {showUpload && (
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-6">
           <h2 className="text-[15px] font-semibold text-[#0D1B39] mb-4 flex items-center gap-2">
-            <Upload className="w-4 h-4 text-[#0A4FE8]" /> Upload Bank Statement
+            <Upload className="w-4 h-4 text-[#0A4FE8]" /> Upload bank statement
           </h2>
           <p className="text-xs text-gray-500 mb-4">Select the corporate bank account and upload a PDF, CSV, or Excel statement. Its period, credits, debits, invoice matches, and duplicate entries are processed automatically.</p>
           <form onSubmit={handleUpload} className="space-y-4">
@@ -976,7 +976,7 @@ export default function FinancialAuditPage() {
               </Field>
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1.5">Statement File</label>
+              <label className="block text-xs font-medium text-gray-500 mb-1.5">Statement file</label>
               <label className={`flex flex-col items-center justify-center w-full h-28 rounded-xl border-2 border-dashed cursor-pointer transition ${
                 file ? "border-[#0A4FE8] bg-blue-50/30" : "border-gray-300 bg-gray-50 hover:border-[#0A4FE8] hover:bg-blue-50/30"
               }`}>
@@ -1006,7 +1006,7 @@ export default function FinancialAuditPage() {
         </div>
       )}
 
-      <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Generate Reports</h2>
+      <h2 className="text-sm font-semibold text-gray-500 mb-4">Generate reports</h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
         <ReportCard
           icon={<TrendingUp className="w-5 h-5 text-emerald-600" />}
@@ -1169,7 +1169,7 @@ export default function FinancialAuditPage() {
                   </div>
                 </div>
               </div>
-              <span className={`w-fit text-[11px] uppercase tracking-wider font-semibold px-3 py-1.5 rounded-full ring-1 ${taxStatusTone}`}>
+              <span className={`w-fit text-[11px] capitalize font-semibold px-3 py-1.5 rounded-full ring-1 ${taxStatusTone}`}>
                 {taxDetails.filingStatus.replace("_", " ")}
               </span>
             </div>
@@ -1257,6 +1257,7 @@ export default function FinancialAuditPage() {
           <div className="divide-y divide-gray-50">
             {statements.map((statement) => (
               <div key={statement.id} className="flex flex-col gap-4 px-6 py-4 transition hover:bg-blue-50/30 sm:flex-row sm:items-center">
+                <div className="flex min-w-0 flex-1 items-start gap-4">
                 <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-[#0A4FE8] flex-shrink-0">
                   <FileText className="w-5 h-5" />
                 </div>
@@ -1278,7 +1279,8 @@ export default function FinancialAuditPage() {
                     {Number(statement.duplicate_count || 0) > 0 && <span className="rounded-full bg-gray-100 px-2 py-1 text-gray-600">{statement.duplicate_count} duplicates skipped</span>}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                </div>
+                <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                   <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${statement.processing_status === "completed" ? "bg-emerald-50 text-emerald-700" : statement.processing_status === "failed" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"}`}>{statement.processing_status.replace(/_/g, " ")}</span>
                   <button onClick={() => void openStatement(statement)} className="rounded-lg bg-[#0A4FE8] px-3 py-2 text-[11px] font-semibold text-white">View details</button>
                   {statement.processing_status === "failed" && <button onClick={() => handleDelete(statement)} className="rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-500" aria-label="Delete failed statement"><Trash2 className="w-4 h-4" /></button>}
@@ -1289,11 +1291,11 @@ export default function FinancialAuditPage() {
         )}
       </div>
       {selectedStatement && (
-        <div className="fixed inset-0 z-[160] grid place-items-center bg-[#06103A]/55 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Bank statement transactions" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedStatement(null); }}>
+        <div className="fixed inset-0 layer-modal grid place-items-center bg-[#06103A]/55 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Bank statement transactions" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedStatement(null); }}>
           <div className="max-h-[92vh] w-full max-w-6xl overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-start justify-between border-b border-gray-100 px-5 py-4">
-              <div><p className="text-xs font-semibold text-[#0A4FE8]">{selectedStatement.bank_name} · {selectedStatement.currency}</p><h3 className="mt-1 text-lg font-bold text-[#0D1B39]">{selectedStatement.filename}</h3><p className="mt-1 text-xs text-gray-500">{selectedStatement.period_start || "-"} to {selectedStatement.period_end || "-"}</p></div>
-              <button type="button" onClick={() => setSelectedStatement(null)} className="rounded-full bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-600">Close</button>
+            <div className="flex items-start justify-between gap-3 border-b border-gray-100 px-5 py-4">
+              <div className="min-w-0"><p className="text-xs font-semibold text-[#0A4FE8]">{selectedStatement.bank_name} · {selectedStatement.currency}</p><h3 className="mt-1 text-lg font-bold text-[#0D1B39]">{selectedStatement.filename}</h3><p className="mt-1 text-xs text-gray-500">{selectedStatement.period_start || "-"} to {selectedStatement.period_end || "-"}</p></div>
+              <button type="button" onClick={() => setSelectedStatement(null)} className="shrink-0 rounded-full bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-600">Close</button>
             </div>
             <div className="max-h-[75vh] overflow-auto">
               {detailsLoading ? <div className="grid min-h-56 place-items-center"><Loader2 className="h-6 w-6 animate-spin text-[#0A4FE8]" /></div> : (
@@ -1334,7 +1336,7 @@ function MetricCard({ icon, label, value, tone }: { icon: ReactNode; label: stri
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
       <div className={`w-9 h-9 rounded-xl flex items-center justify-center mb-4 ${tones[tone]}`}>{icon}</div>
-      <p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">{label}</p>
+      <p className="text-[11px] text-gray-500 font-semibold">{label}</p>
       <p className="text-2xl font-bold text-[#0D1B39] mt-1 tabular-nums">{value}</p>
     </div>
   );
@@ -1369,7 +1371,7 @@ function ProfitLossReport({ report, fmt, periodLabel }: { report: FinancialRepor
             question above. Bills are paid out of whatever is in the account,
             so this counts every naira received against every naira spent. */}
         <div className="border-t border-dashed border-gray-200 pt-3">
-          <p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold mb-2">Cash position</p>
+          <p className="text-[11px] text-gray-500 font-semibold mb-2">Cash position</p>
           <Row label="Trading revenue" value={fmt(report.totalRevenue)} />
           {report.financingReceived > 0 && (
             <Row label="Loans and owner capital received" value={fmt(report.financingReceived)} />
@@ -1400,13 +1402,13 @@ function BalanceSheetReport({ report, fmt, periodLabel }: { report: FinancialRep
       <p className="text-xs text-gray-400 mb-6">{periodLabel}</p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
         <div>
-          <h4 className="text-[12px] font-semibold uppercase tracking-wider text-gray-400 mb-3">Assets</h4>
+          <h4 className="text-[12px] font-semibold text-gray-500 mb-3">Assets</h4>
           <Row label="Collected Revenue + Inflow" value={fmt(report.totalRevenue)} />
           <Row label="Outstanding Receivables" value={fmt(report.outstandingReceivables)} />
           <Row label="Total Assets" value={fmt(report.totalAssets)} bold />
         </div>
         <div>
-          <h4 className="text-[12px] font-semibold uppercase tracking-wider text-gray-400 mb-3">Liabilities & Equity</h4>
+          <h4 className="text-[12px] font-semibold text-gray-500 mb-3">Liabilities and equity</h4>
           <Row label="Estimated Liabilities" value={fmt(report.totalLiabilities)} />
           <Row label="Equity" value={fmt(report.equity)} bold />
         </div>
@@ -1424,9 +1426,9 @@ function LedgerReport({ report, fmt, periodLabel }: { report: FinancialReport; f
         <p className="text-sm text-gray-500">No ledger entries in this period.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[640px] text-sm">
             <thead>
-              <tr className="text-left text-[11px] uppercase tracking-wider text-gray-400">
+              <tr className="text-left text-[11px] font-semibold text-gray-500">
                 <th className="py-3 pr-4">Date</th>
                 <th className="py-3 pr-4">Account</th>
                 <th className="py-3 pr-4">Memo</th>
@@ -1467,7 +1469,7 @@ function InsightCard({ label, value, detail, positive }: { label: string; value:
   return (
     <div className="rounded-xl border border-gray-100 bg-gray-50/70 p-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-[12px] uppercase tracking-wider text-gray-400 font-semibold">{label}</p>
+        <p className="text-[12px] text-gray-500 font-semibold">{label}</p>
         {positive ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <AlertTriangle className="w-4 h-4 text-amber-500" />}
       </div>
       <p className="text-2xl font-bold text-[#0D1B39] mt-2 tabular-nums">{value}</p>
@@ -1480,7 +1482,7 @@ function TaxStat({ icon, label, value }: { icon: ReactNode; label: string; value
   return (
     <div className="rounded-xl border border-gray-100 bg-gray-50/70 p-4">
       <div className="w-8 h-8 rounded-lg bg-white text-[#0A4FE8] flex items-center justify-center mb-3">{icon}</div>
-      <p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">{label}</p>
+      <p className="text-[11px] text-gray-500 font-semibold">{label}</p>
       <p className="text-xl font-bold text-[#0D1B39] mt-1 tabular-nums">{value}</p>
     </div>
   );
@@ -1498,7 +1500,7 @@ function EmptyChart({ icon, label }: { icon: ReactNode; label: string }) {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <label className="text-[11px] uppercase tracking-wide text-gray-400 font-semibold">{label}</label>
+      <label className="text-[11px] text-gray-500 font-semibold">{label}</label>
       <div className="mt-1.5">{children}</div>
     </div>
   );
@@ -1507,8 +1509,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function Row({ label, value, bold, color }: { label: string; value: string; bold?: boolean; color?: string }) {
   return (
     <div className="flex items-center justify-between gap-4 py-1.5">
-      <span className={`text-[14px] ${bold ? "font-semibold text-[#0D1B39]" : "text-gray-600"}`}>{label}</span>
-      <span className={`text-[14px] tabular-nums text-right ${bold ? "font-bold" : ""} ${color || "text-[#0D1B39]"}`}>{value}</span>
+      <span className={`min-w-0 text-[14px] ${bold ? "font-semibold text-[#0D1B39]" : "text-gray-600"}`}>{label}</span>
+      <span className={`shrink-0 whitespace-nowrap text-[14px] tabular-nums text-right ${bold ? "font-bold" : ""} ${color || "text-[#0D1B39]"}`}>{value}</span>
     </div>
   );
 }

@@ -181,7 +181,7 @@ export function ScreenCapture() {
     : "Sunday";
 
   return (
-    <div className="layer-chrome fixed bottom-4 left-4 w-[min(92vw,340px)] rounded-2xl border border-blue-100 bg-white p-4 shadow-[0_18px_40px_rgba(15,40,90,0.12)]">
+    <div data-floating-widget="screen-capture" className="layer-chrome fixed bottom-4 left-4 w-[min(92vw,340px)] rounded-2xl border border-blue-100 bg-white p-4 shadow-[0_18px_40px_rgba(15,40,90,0.12)]">
       <p className="flex items-center gap-2 text-sm font-semibold text-[#07133B]">
         <ShieldCheck className="h-4 w-4 text-[#0A4FE8]" /> Work screen capture
       </p>

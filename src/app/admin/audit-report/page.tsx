@@ -542,7 +542,7 @@ export default function AuditReportPage() {
             </div>
 
             <div className="grid gap-2 sm:grid-cols-[88px_1fr] sm:items-end">
-              <label className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+              <label className="text-[11px] font-bold text-slate-400">
                 Year
                 <select
                   value={year}
@@ -556,14 +556,14 @@ export default function AuditReportPage() {
               </label>
 
               <div>
-                <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-slate-400">Range</p>
+                <p className="mb-1 text-[11px] font-bold text-slate-400">Range</p>
                 <div className="flex flex-wrap gap-1 rounded-2xl border border-slate-200 bg-slate-50 p-1">
                   {PERIOD_MODES.map((item) => (
                     <button
                       key={item}
                       type="button"
                       onClick={() => applyMode(item)}
-                      className={`h-9 whitespace-nowrap rounded-xl px-3 text-xs font-bold uppercase transition ${
+                      className={`h-9 whitespace-nowrap rounded-xl px-3 text-xs font-bold transition ${
                         mode === item ? "bg-[#0A4FE8] text-white shadow-sm" : "text-slate-500 hover:bg-white hover:text-[#0D1B39]"
                       }`}
                     >
@@ -575,7 +575,7 @@ export default function AuditReportPage() {
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+              <label className="text-[11px] font-bold text-slate-400">
                 From
                 <input
                   type="date"
@@ -587,7 +587,7 @@ export default function AuditReportPage() {
                   className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold normal-case tracking-normal text-[#0D1B39] outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-100"
                 />
               </label>
-              <label className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+              <label className="text-[11px] font-bold text-slate-400">
                 To
                 <input
                   type="date"

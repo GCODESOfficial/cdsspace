@@ -215,8 +215,8 @@ export default function ViewWorkPage() {
   }
 
   return (
-    <div className="min-h-screen bg-white pb-40 text-black p-6">
-      <div className="max-w-6xl mx-auto pt-28">
+    <div className="min-h-screen bg-white pb-20 text-black p-4 sm:p-6 md:pb-40">
+      <div className="max-w-6xl mx-auto pt-10 md:pt-28">
         {/* Breadcrumb */}
         <div className="text-sm md:text-base">
           <Link href="/Works" className="hover:underline mr-1">Works</Link>
@@ -233,16 +233,16 @@ export default function ViewWorkPage() {
           )}
         </div>
 
-        <div className="space-y-6 md:flex justify-between max-w-6xl border-b pt-18 pb-40">
-          <h1 className="text-5xl font-black">{work.title}</h1>
-          <div className="text-right md:mt-44 mt-32 max-w-md">
+        <div className="space-y-6 md:flex justify-between max-w-6xl border-b pt-10 pb-16 md:pt-18 md:pb-40">
+          <h1 className="text-3xl font-black break-words sm:text-4xl md:text-5xl">{work.title}</h1>
+          <div className="max-w-md md:mt-44 md:text-right">
             <p className="text-black whitespace-pre-line">
               {work.description || "No description provided."}
             </p>
           </div>
         </div>
 
-        <div className="pt-40">
+        <div className="pt-16 md:pt-40">
           {images.length > 0 ? (
             <div>
               {gridRows.map((row, rowIndex) => (

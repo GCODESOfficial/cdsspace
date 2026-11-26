@@ -949,7 +949,14 @@ export default function DealProposalsPage() {
       <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
 
       {/* The company profile that can travel with any proposal. */}
-      <section className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+      {/* Stacked on a phone, one row from the small breakpoint up.
+          `flex-wrap` alone cannot do this: a `flex-1` column has a zero flex
+          basis, so it adds nothing to the line and never pushes the buttons
+          onto a row of their own. The buttons then take their full width and
+          the file name is left with whatever is over, which on a 390px screen
+          was 32 pixels. */}
+      <section className="mb-6 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0A4FE8]"><FileText className="h-5 w-5" /></span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-[#07133B]">Company profile</p>
@@ -958,6 +965,7 @@ export default function DealProposalsPage() {
               ? `${companyProfile.file_name} · ${(companyProfile.size_bytes / (1024 * 1024)).toFixed(1)} MB · uploaded ${new Date(companyProfile.uploaded_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`
               : "Upload the CDS Space company profile (PDF) once. You can then attach it to any proposal you send."}
           </p>
+        </div>
         </div>
         <input ref={profileInput} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadCompanyProfile(file); }} />
         <div className="flex flex-wrap gap-2">
@@ -979,7 +987,10 @@ export default function DealProposalsPage() {
         </div>
       </section>
 
-      <section className="mb-6 grid gap-2 sm:grid-cols-4 xl:grid-cols-8">
+      {/* Nine small counters. Two to a row on a phone rather than one, so the
+          funnel is still readable at a glance instead of a column nine cards
+          long. Below 380px the shared mobile rules drop them to one. */}
+      <section className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
         <StageCard label="All open" total={proposals.filter((item) => item.stage !== "archived").length} value={0} active={stageFilter === "all"} onClick={() => setStageFilter("all")} />
         {OPEN_STAGES.map((stage) => (
           <StageCard
@@ -1216,7 +1227,7 @@ export default function DealProposalsPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[880px] text-left text-sm">
-              <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500">
                 <tr>
                   {([
                     ["brand", "Brand", "px-5 py-3", "start"],
@@ -1235,7 +1246,7 @@ export default function DealProposalsPage() {
                           type="button"
                           onClick={() => toggleSort(column)}
                           title={`Sort by ${label.toLowerCase()}`}
-                          className={`inline-flex items-center gap-1 rounded uppercase tracking-wide transition hover:text-[#0A4FE8] ${align === "end" ? "flex-row-reverse" : ""} ${active ? "text-[#0A4FE8]" : ""}`}
+                          className={`inline-flex items-center gap-1 rounded transition hover:text-[#0A4FE8] ${align === "end" ? "flex-row-reverse" : ""} ${active ? "text-[#0A4FE8]" : ""}`}
                         >
                           {label}
                           {active
@@ -1277,8 +1288,8 @@ export default function DealProposalsPage() {
                     </td>
                     <td className="max-w-[280px] truncate px-4 py-3 text-slate-600">{proposal.title}</td>
                     <td className="px-4 py-3">
-                      <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${STAGE_TONE[proposal.stage]}`}>
-                        {proposal.stage === "draft" ? "editing" : proposal.stage}
+                      <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${STAGE_TONE[proposal.stage]}`}>
+                        {sentenceCase(proposal.stage === "draft" ? "editing" : proposal.stage)}
                       </span>
                     </td>
                     <td className="max-w-[200px] truncate px-4 py-3 text-slate-500">{proposal.recipient_email || "Not set"}</td>
@@ -1361,29 +1372,37 @@ export default function DealProposalsPage() {
               </div>
             </div>
 
-            <div className="mb-5 flex flex-wrap items-center gap-2">
-              {(["edit", "preview", "activity"] as const).map((key) => (
-                <button key={key} onClick={() => setTab(key)} className={`h-9 rounded-xl px-4 text-sm font-semibold capitalize ${tab === key ? "bg-[#0A4FE8] text-white" : "bg-slate-100 text-slate-600"}`}>{key}</button>
-              ))}
-              {/* Sending works from any tab: the preview is often where the
-                  decision to send is made. */}
-              {selected.last_sent_at && (
-                <button type="button" onClick={() => void resendProposal(selected)} disabled={busy === `resend:${selected.id}`} title="Send the last proposal email again, to the same people"
-                  className="ms-auto inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-60">
-                  {busy === `resend:${selected.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />} Resend last email
+            {/* Two groups rather than one wrapping row. The tabs and the
+                actions each keep their own line on a phone, and `ms-auto` on
+                the action group holds the desktop layout without leaving a
+                gap in the middle of a wrapped line. */}
+            <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+              <div className="flex flex-wrap items-center gap-2">
+                {(["edit", "preview", "activity"] as const).map((key) => (
+                  <button key={key} onClick={() => setTab(key)} className={`h-9 rounded-xl px-4 text-sm font-semibold capitalize ${tab === key ? "bg-[#0A4FE8] text-white" : "bg-slate-100 text-slate-600"}`}>{key}</button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 sm:ms-auto">
+                {/* Sending works from any tab: the preview is often where the
+                    decision to send is made. */}
+                {selected.last_sent_at && (
+                  <button type="button" onClick={() => void resendProposal(selected)} disabled={busy === `resend:${selected.id}`} title="Send the last proposal email again, to the same people"
+                    className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-60">
+                    {busy === `resend:${selected.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />} Resend last email
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setRegenerateOpen((open) => !open)}
+                  title="Replace every slide with one written from a new brief"
+                  className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8]"
+                >
+                  <RotateCw className="h-4 w-4" /> Write it again
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setRegenerateOpen((open) => !open)}
-                title="Replace every slide with one written from a new brief"
-                className={`${selected.last_sent_at ? "" : "ms-auto "}inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8]`}
-              >
-                <RotateCw className="h-4 w-4" /> Write it again
-              </button>
-              <button type="button" onClick={() => void openSend()} className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 text-sm font-semibold text-white hover:bg-[#083EC0]">
-                <Send className="h-4 w-4" /> Send to client
-              </button>
+                <button type="button" onClick={() => void openSend()} className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 text-sm font-semibold text-white hover:bg-[#083EC0]">
+                  <Send className="h-4 w-4" /> Send to client
+                </button>
+              </div>
             </div>
 
             {/* Replacing the brief rather than editing the slides. When the
@@ -1564,8 +1583,12 @@ export default function DealProposalsPage() {
                     <h3 className="text-sm font-bold text-[#07133B]">Evidence sources</h3>
                     <div className="mt-3 space-y-2">
                       {selected.sources.map((source, index) => (
-                        <a key={`${source.url}-${index}`} href={source.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 truncate text-xs font-medium text-[#0A4FE8] hover:underline">
-                          <ExternalLink className="h-3.5 w-3.5 shrink-0" />{source.title || source.url}
+                        // `truncate` on the row itself cannot clip the text,
+                        // because the text is a flex item of its own. The
+                        // ellipsis has to sit on a span that can shrink, or a
+                        // long source URL widens the card.
+                        <a key={`${source.url}-${index}`} href={source.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-xs font-medium text-[#0A4FE8] hover:underline">
+                          <ExternalLink className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 truncate">{source.title || source.url}</span>
                         </a>
                       ))}
                     </div>
@@ -1582,7 +1605,11 @@ export default function DealProposalsPage() {
       {sendOpen && selected && editor && (
         // Above the proposal drawer (layer-modal-top), which it opens from.
         <div className="layer-popover fixed inset-0 flex items-center justify-center overflow-y-auto bg-slate-950/45 p-3 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget && busy !== "send") setSendOpen(false); }}>
-          <div role="dialog" aria-modal="true" aria-label="Send to the client" className="my-auto flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
+          {/* No vertical auto margin on a phone. The shared mobile rules sit
+              this sheet on the bottom edge and round only its top corners, and
+              an auto block margin would re-centre it against them, leaving a
+              square-bottomed panel floating in the middle. */}
+          <div role="dialog" aria-modal="true" aria-label="Send to the client" className="my-0 flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl sm:my-auto">
             <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0A4FE8]"><Mail className="h-5 w-5" /></span>
               <div className="min-w-0 flex-1">
@@ -1592,13 +1619,15 @@ export default function DealProposalsPage() {
               <button type="button" onClick={() => setSendOpen(false)} disabled={busy === "send"} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
             </div>
             {/* Email, or their own inbox. The same proposal either way. */}
-            <div className="flex gap-1 border-b border-slate-100 px-5 pt-1">
+            {/* A scrolling strip rather than a wrapping one: a tab that wraps
+                to a second line takes its underline with it. */}
+            <div className="flex gap-1 overflow-x-auto border-b border-slate-100 px-5 pt-1">
               {([["email", "Email", Mail], ["direct", "WhatsApp and DMs", MessageCircle]] as const).map(([key, label, Icon]) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => { setSendTab(key); if (key === "direct" && !outreachLoaded) void loadOutreach(true); }}
-                  className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm ${sendTab === key ? "border-[#0A4FE8] font-semibold text-[#0A4FE8]" : "border-transparent text-slate-500 hover:text-[#07133B]"}`}
+                  className={`-mb-px inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm ${sendTab === key ? "border-[#0A4FE8] font-semibold text-[#0A4FE8]" : "border-transparent text-slate-500 hover:text-[#07133B]"}`}
                 >
                   <Icon className="h-4 w-4" /> {label}
                 </button>
@@ -1795,13 +1824,13 @@ export default function DealProposalsPage() {
                     <p className="mt-0.5 text-xs text-slate-500">
                       Paste the number from their site, their Facebook page or their letterhead. It opens in your own WhatsApp with the message ready.
                     </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                       <input
                         value={waNumber}
                         onChange={(event) => setWaNumber(event.target.value)}
                         inputMode="tel"
                         placeholder="+1 952 925 3878"
-                        className="h-11 min-w-[200px] flex-1 rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8]"
+                        className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0A4FE8] sm:w-auto sm:min-w-[200px] sm:flex-1"
                       />
                       {typedWhatsApp ? (
                         <button
@@ -1828,15 +1857,22 @@ export default function DealProposalsPage() {
                         </p>
                         <ul className="mt-2.5 space-y-2">
                           {outreachChannels.map((channel) => (
-                            <li key={channel.key} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-                              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${CHANNEL_TONE[channel.platform] || "bg-slate-100 text-slate-500"}`}>
-                                {channelIcon(channel.platform)}
+                            // Stacked on a phone, one row from the small
+                            // breakpoint up. The handle column is `flex-1`, so
+                            // it has a zero flex basis and the row would never
+                            // wrap: the two buttons would take their full width
+                            // and leave a long handle a few pixels to show in.
+                            <li key={channel.key} className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 sm:flex-row sm:items-center">
+                              <span className="flex min-w-0 flex-1 items-center gap-3">
+                                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${CHANNEL_TONE[channel.platform] || "bg-slate-100 text-slate-500"}`}>
+                                  {channelIcon(channel.platform)}
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-semibold text-[#07133B]">{channel.label}</span>
+                                  <span className="block truncate text-xs text-slate-500">{channel.handle} · {channel.source}</span>
+                                </span>
                               </span>
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm font-semibold text-[#07133B]">{channel.label}</span>
-                                <span className="block truncate text-xs text-slate-500">{channel.handle} · {channel.source}</span>
-                              </span>
-                              <span className="flex items-center gap-1.5">
+                              <span className="flex flex-wrap items-center gap-1.5">
                                 <a
                                   href={channel.profileUrl}
                                   target="_blank"
@@ -1882,15 +1918,15 @@ export default function DealProposalsPage() {
               </div>
             )}
             {sendTab === "direct" ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-4">
-              <p className="text-xs text-slate-500">
+            <div className="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <p className="min-w-0 text-xs text-slate-500">
                 {outreachChannels.length ? `${outreachChannels.length} ${outreachChannels.length === 1 ? "way" : "ways"} in. Opening one is noted on the timeline.` : "Nothing to message yet."}
               </p>
               <button type="button" onClick={() => setSendOpen(false)} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-600">Close</button>
             </div>
             ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50/70 px-5 py-4">
-              <p className="text-xs text-slate-500">{sendTo.length} {sendTo.length === 1 ? "recipient" : "recipients"}{sendCc.length ? ` · ${sendCc.length} CC` : ""}{sendBcc.length ? ` · ${sendBcc.length} BCC` : ""}{(() => { const n = (attachProposal ? 1 : 0) + (attachProfile && companyProfile ? 1 : 0); return n ? ` · ${n} ${n === 1 ? "PDF" : "PDFs"} attached` : " · no attachment"; })()}</p>
+            <div className="flex flex-col gap-3 bg-slate-50/70 px-5 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <p className="min-w-0 text-xs text-slate-500">{sendTo.length} {sendTo.length === 1 ? "recipient" : "recipients"}{sendCc.length ? ` · ${sendCc.length} CC` : ""}{sendBcc.length ? ` · ${sendBcc.length} BCC` : ""}{(() => { const n = (attachProposal ? 1 : 0) + (attachProfile && companyProfile ? 1 : 0); return n ? ` · ${n} ${n === 1 ? "PDF" : "PDFs"} attached` : " · no attachment"; })()}</p>
               <div className="flex flex-wrap items-center gap-2">
                 {/* Offered only when there is a moment to wait for: the clock
                     already knows when they open, so the sender picks that hour

@@ -137,22 +137,26 @@ export default function CDocEditor() {
 
   const isDark = theme === "dark";
   return (
-    <div className={`min-h-screen ${isDark ? "bg-[#0D1B39] text-white" : "bg-[#f5f7fb] text-[#0D1B39]"}`}>
-      <header className="sticky top-0 z-10 px-4 md:px-8 py-3 border-b flex items-center gap-3"
+    <div className={`min-h-[100dvh] max-w-full overflow-x-clip ${isDark ? "bg-[#0D1B39] text-white" : "bg-[#f5f7fb] text-[#0D1B39]"}`}>
+      {/* Twelve toolbar controls plus a title field do not fit one phone row,
+          so the title takes its own line and the actions scroll sideways. */}
+      <header className="sticky top-0 z-10 flex flex-col gap-2 border-b px-0 py-3 sm:px-4 md:flex-row md:items-center md:gap-3 md:px-8"
         style={isDark ? { background: "#10225A", borderColor: "rgba(255,255,255,0.08)" } : { background: "white", borderColor: "#f0f2f7" }}>
-        <Link href="/team/cdocs" className="p-2 rounded-lg hover:bg-gray-100/10">
-          <ArrowLeft className="w-4 h-4" />
-        </Link>
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className={`flex-1 min-w-0 bg-transparent text-[15px] font-semibold focus:outline-none ${isDark ? "text-white" : "text-[#0D1B39]"}`}
-          placeholder="Untitled"
-        />
+        <div className="flex min-w-0 items-center gap-2 md:flex-1 md:gap-3">
+          <Link href="/team/cdocs" className="shrink-0 rounded-lg p-2 hover:bg-gray-100/10">
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className={`flex-1 min-w-0 bg-transparent text-[15px] font-semibold focus:outline-none ${isDark ? "text-white" : "text-[#0D1B39]"}`}
+            placeholder="Untitled"
+          />
+        </div>
         <div className="text-[11px] opacity-60 hidden md:block">
           {saving ? "Saving…" : savedAt ? `Saved ${new Date(savedAt).toLocaleTimeString()}` : ""}
         </div>
-        <div className="flex items-center gap-1">
+        <div className="no-scrollbar -mx-1 flex items-center gap-1 overflow-x-auto px-1 [&>*]:shrink-0 md:mx-0 md:overflow-visible md:px-0">
           <button onClick={() => setTheme(theme === "light" ? "dark" : "light")} className="p-2 rounded-lg hover:bg-gray-100/10" title="Toggle theme">
             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -187,7 +191,7 @@ export default function CDocEditor() {
         </div>
       </header>
 
-      <main className="max-w-[860px] mx-auto p-6 md:p-10">
+      <main className="max-w-[860px] mx-auto px-0 py-5 sm:p-6 md:p-10">
         <RichDocEditor
           value={body}
           onChange={setBody}

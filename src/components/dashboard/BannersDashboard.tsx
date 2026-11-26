@@ -141,20 +141,21 @@ const BannerDetailPreview = ({ banner, onClose, onCancel, onRequestEdit, onViewL
                 className="w-full max-w-[550px] 2xl:max-w-[650px] bg-white h-full relative shadow-[-20px_0_50px_rgba(4,11,55,0.15)] flex flex-col overflow-hidden"
             >
                 {/* Drawer Header */}
-                <div className="p-6 xl:p-8 flex items-center justify-between border-b border-brand-stroke bg-brand-bg/30">
-                    <div className="space-y-1">
+                <div className="flex items-center justify-between gap-3 border-b border-brand-stroke bg-brand-bg/30 p-5 sm:p-6 xl:p-8">
+                    <div className="min-w-0 space-y-1">
                         <span className="text-[10px] font-semibold text-brand-blue">{banner.display_id}</span>
                         <h2 className="max-w-[300px] truncate text-[18px] font-bold leading-tight text-brand-navy xl:text-[22px]">{banner.title}</h2>
                     </div>
                     <button 
+                        aria-label="Close banner preview"
                         onClick={onClose}
-                        className="size-10 flex items-center justify-center bg-white border border-brand-stroke hover:bg-brand-stroke rounded-full transition-all text-brand-navy shadow-sm"
+                        className="size-10 shrink-0 flex items-center justify-center bg-white border border-brand-stroke hover:bg-brand-stroke rounded-full transition-all text-brand-navy shadow-sm"
                     >
                         <X size={18} />
                     </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto premium-scrollbar p-6 xl:p-10 space-y-10">
+                <div className="flex-1 overflow-y-auto premium-scrollbar p-5 sm:p-6 xl:p-10 space-y-8 sm:space-y-10">
                     {/* Visual Preview Section */}
                     <div className="aspect-[3/4.2] w-full bg-brand-bg rounded-3xl relative flex items-center justify-center overflow-hidden border border-brand-stroke shadow-inner">
                         {banner.artwork_preview_url ? (
@@ -175,7 +176,7 @@ const BannerDetailPreview = ({ banner, onClose, onCancel, onRequestEdit, onViewL
                     </div>
 
                     {/* Metadata Grid */}
-                    <div className="grid grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
                         <div className="bg-brand-bg rounded-2xl p-5 space-y-3">
                             <h3 className="text-[12px] font-semibold text-brand-navy/60">Specifications</h3>
                             <div className="space-y-4">
@@ -246,7 +247,7 @@ const BannerDetailPreview = ({ banner, onClose, onCancel, onRequestEdit, onViewL
                 </div>
 
                 {/* Footer Actions */}
-                <div className="p-6 xl:p-8 border-t border-brand-stroke glass flex gap-3">
+                <div className="flex flex-col gap-3 border-t border-brand-stroke glass p-5 sm:flex-row sm:p-6 xl:p-8">
                     {canCancel && (
                         <button onClick={() => onCancel(banner.id)} className="h-12 flex-1 rounded-[12px] border border-red-200 bg-white text-[12px] font-semibold text-red-600 shadow-sm transition-all hover:bg-red-50 active:scale-95">
                             Cancel order
@@ -299,11 +300,12 @@ const BannerCard = ({
                 {/* Delete button for drafts */}
                 {isEditable && (
                     <button 
+                        aria-label={`Delete draft ${banner.title}`}
                         onClick={(e) => {
                             e.stopPropagation();
                             onDelete(banner.id);
                         }}
-                        className="absolute top-3 right-3 size-8 rounded-full bg-red-50 text-red-500 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:bg-red-500 hover:text-white"
+                        className="absolute top-3 right-3 size-8 rounded-full bg-red-50 text-red-500 flex items-center justify-center opacity-100 transition-all hover:bg-red-500 hover:text-white sm:opacity-0 sm:group-hover:opacity-100"
                     >
                         <Trash2 className="w-4 h-4" />
                     </button>
@@ -350,7 +352,7 @@ const BannerCard = ({
                         Preview
                     </button>
                     {isEditable && (
-                        <button className="size-9 rounded-full bg-brand-blue text-white flex items-center justify-center hover:bg-brand-navy transition-all active:scale-95 shadow-md shadow-brand-blue/10">
+                        <button aria-label={`Edit ${banner.title}`} className="size-9 shrink-0 rounded-full bg-brand-blue text-white flex items-center justify-center hover:bg-brand-navy transition-all active:scale-95 shadow-md shadow-brand-blue/10">
                             <Pencil className="size-4" />
                         </button>
                     )}

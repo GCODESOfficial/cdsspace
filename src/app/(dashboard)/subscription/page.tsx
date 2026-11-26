@@ -130,7 +130,7 @@ export default function SubscriptionPage() {
     <div className="flex h-full min-h-0 w-full flex-col bg-[#F4F6FB]">
       {pending?.invoice && ["sent", "overdue"].includes(pending.invoice.status) && (
         <div className="mx-4 mt-4 flex flex-col gap-3 rounded-[14px] border border-blue-200 bg-blue-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between lg:mx-6">
-          <div>
+          <div className="min-w-0">
             <p className="text-sm font-semibold text-brand-navy">A plan change is awaiting payment</p>
             <p className="mt-0.5 text-xs text-brand-body">Invoice {pending.invoice.invoice_number} is ready. Your current plan remains active until payment is verified.</p>
           </div>

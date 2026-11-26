@@ -67,7 +67,7 @@ const GlobalStatCard = ({
  */
 const PipelineItem = ({ project }: { project: DashboardProject }) => (
     <div className="group flex flex-col sm:flex-row sm:items-center justify-between p-3.5 lg:p-4 bg-brand-bg/40 hover:bg-white border border-transparent hover:border-brand-blue/10 rounded-[16px] transition-all duration-300 gap-4">
-        <div className="flex items-center gap-3 lg:gap-4">
+        <div className="flex min-w-0 flex-1 items-center gap-3 lg:gap-4">
             <div className={cn(
                 "size-8 lg:size-10 xl:size-12 rounded-lg lg:rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110",
                 project.type === "Merch" ? "bg-[#E6EBFA] text-brand-blue" : "bg-[#FEF6E6] text-[#D97706]"

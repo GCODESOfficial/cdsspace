@@ -277,7 +277,7 @@ export default function DashboardPage() {
     };
 
     return (
-        <div className="p-6 lg:p-8 max-w-[1400px] mx-auto">
+        <div className="p-4 sm:p-6 lg:p-8 max-w-[1400px] mx-auto">
             {/* Welcome */}
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
                 <p className="text-brand-blue text-sm font-semibold">Welcome back, {userName}! 👋</p>
@@ -288,7 +288,7 @@ export default function DashboardPage() {
             {/* Quick Actions */}
             {quickActions.length > 0 && <div className="mb-8">
                 <p className="mb-3 text-[12px] font-semibold text-gray-500">Quick actions</p>
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-6">
                     {quickActions.map((a, i) => (
                         <motion.div key={a.label}
                             initial={{ opacity: 0, y: 20 }}
@@ -309,8 +309,8 @@ export default function DashboardPage() {
 
             {/* Recent Deliveries */}
             {isModuleEnabled("documents") && <section className="mb-8 rounded-2xl border border-white/70 bg-white/80 p-5 shadow-[0_10px_40px_rgba(15,40,90,0.05)] backdrop-blur-xl lg:p-6">
-                <div className="mb-4 flex items-center justify-between gap-4">
-                    <div>
+                <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                    <div className="min-w-0">
                         <h2 className="text-[17px] font-semibold text-brand-navy">Recent deliveries</h2>
                         <p className="mt-1 text-[12px] text-brand-body/55">Your newest finished work from CDS Space.</p>
                     </div>
@@ -347,7 +347,7 @@ export default function DashboardPage() {
                 <motion.div
                     initial={{ opacity: 0, scale: 0.98 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    className="lg:col-span-2 relative bg-[#0050DB] rounded-2xl p-7 lg:p-8 text-white overflow-hidden"
+                    className="lg:col-span-2 relative bg-[#0050DB] rounded-2xl p-5 sm:p-7 lg:p-8 text-white overflow-hidden"
                 >
                     <div className="relative">
                         <div className="flex items-center gap-2 mb-3">
@@ -395,7 +395,7 @@ export default function DashboardPage() {
                     initial={{ opacity: 0, scale: 0.98 }}
                     animate={{ opacity: 1, scale: 1 }}
                     transition={{ delay: 0.1 }}
-                    className="bg-white/80 backdrop-blur-xl border border-white/70 rounded-2xl shadow-[0_10px_40px_rgba(15,40,90,0.05)] p-7 flex flex-col"
+                    className="bg-white/80 backdrop-blur-xl border border-white/70 rounded-2xl shadow-[0_10px_40px_rgba(15,40,90,0.05)] p-5 sm:p-7 flex flex-col"
                 >
                     <div className="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center mb-4">
                         <Calendar className="w-6 h-6 text-amber-600" />
@@ -412,8 +412,8 @@ export default function DashboardPage() {
             </div>
 
             <section className="mb-8 rounded-2xl border border-white/70 bg-white/80 p-5 shadow-[0_10px_40px_rgba(15,40,90,0.05)] backdrop-blur-xl lg:p-6">
-                <div className="mb-4 flex items-center justify-between gap-4">
-                    <div><h2 className="text-[17px] font-semibold text-brand-navy">Tutorials</h2><p className="mt-1 text-[12px] text-brand-body/55">Short videos for getting the best from your CDS Space tools.</p></div>
+                <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                    <div className="min-w-0"><h2 className="text-[17px] font-semibold text-brand-navy">Tutorials</h2><p className="mt-1 text-[12px] text-brand-body/55">Short videos for getting the best from your CDS Space tools.</p></div>
                     <Link href={dashboardPath("/dashboard/tutorials")} className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-semibold text-brand-blue hover:underline">View all <ArrowRight className="h-3.5 w-3.5" /></Link>
                 </div>
                 <ClientTutorialLibrary compact />
@@ -458,7 +458,7 @@ export default function DashboardPage() {
                                         <p className="text-[12px] font-medium text-brand-navy truncate">{inv.invoice_number}</p>
                                         <p className="text-[10px] text-brand-body/50">{formatFinanceDate(inv.issue_date)}</p>
                                     </div>
-                                    <div className="text-right">
+                                    <div className="shrink-0 text-right">
                                         <p className="text-[12px] font-semibold tabular-nums text-brand-navy">{inv.currency} {Number(inv.total).toLocaleString()}</p>
                                         <p className={`text-[9px] font-bold uppercase tracking-wider ${inv.status === "paid" ? "text-emerald-500" : "text-amber-500"}`}>{inv.status}</p>
                                     </div>

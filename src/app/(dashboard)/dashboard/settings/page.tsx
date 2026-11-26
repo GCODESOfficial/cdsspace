@@ -98,7 +98,7 @@ export default function ClientSettingsPage() {
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[12px] bg-blue-50 text-brand-blue">
           <Settings2 className="h-5 w-5" />
         </span>
-        <div>
+        <div className="min-w-0">
           <h1 className="text-[26px] font-bold tracking-[-0.02em] text-brand-navy sm:text-[32px]">Account Config</h1>
           <p className="mt-1 text-sm text-brand-body/60">Manage your profile, sign-in security and payment preferences.</p>
         </div>
@@ -561,16 +561,16 @@ function PaymentMethodSection() {
       ) : method ? (
         <div className="rounded-[16px] border border-blue-100 bg-[#0A4FE8] p-5 text-white shadow-[0_12px_28px_rgba(7,91,229,0.18)]">
           <div className="flex items-start justify-between gap-4">
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-semibold text-white/65">Default payment option</p>
               <p className="mt-4 text-lg font-bold capitalize">{cardName} •••• {method.last4 || "••••"}</p>
               <p className="mt-1 text-xs text-white/70">{method.bank || "Paystack card"}{method.exp_month && method.exp_year ? ` · Expires ${method.exp_month}/${method.exp_year}` : ""}</p>
             </div>
-            <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-semibold">Verified</span>
+            <span className="shrink-0 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-semibold">Verified</span>
           </div>
           <div className="mt-5 flex flex-wrap items-end justify-between gap-3">
-            <p className="text-[11px] text-white/65">Paystack · {method.payment_email}</p>
-            <div className="flex gap-2">
+            <p className="min-w-0 break-words text-[11px] text-white/65">Paystack · {method.payment_email}</p>
+            <div className="flex shrink-0 gap-2">
               {data?.available && <button type="button" onClick={() => { void startSetup(); }} disabled={starting} className="inline-flex h-9 items-center gap-2 rounded-[10px] bg-white px-3 text-[12px] font-bold text-[#075BE5] disabled:opacity-60">
                 {starting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CreditCard className="h-3.5 w-3.5" />} Update card
               </button>}

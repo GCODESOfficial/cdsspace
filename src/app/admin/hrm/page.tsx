@@ -186,7 +186,7 @@ export default function HRMOverview() {
           {/* Quick actions */}
           {quickActions.length > 0 && (
             <>
-              <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Quick Actions</h2>
+              <h2 className="text-sm font-semibold text-gray-400 mb-4">Quick actions</h2>
               <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4 mb-8">
                 {quickActions.map((a) => {
                   const inner = (
@@ -212,7 +212,7 @@ export default function HRMOverview() {
           )}
 
           {/* Modules */}
-          <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Modules</h2>
+          <h2 className="text-sm font-semibold text-gray-400 mb-4">Modules</h2>
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-5">
             {visibleModules.map((s) => (
               <Link key={s.href} href={s.href} className="group">
@@ -621,7 +621,7 @@ function Modal({ title, children, onClose }: { title: string; children: React.Re
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">{label}</label>
+      <label className="mb-1 block text-[11px] font-bold text-gray-400">{label}</label>
       {children}
     </div>
   );

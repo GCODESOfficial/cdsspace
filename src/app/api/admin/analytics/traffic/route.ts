@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
     ).catch(() => []);
 
   try {
-    const [totals, countries, devices, browsers, systems, pages, referrers, series] = await Promise.all([
+    const [totals, countries, devices, browsers, systems, pages, referrers, series, today, hourly, liveRows, entry] = await Promise.all([
       glashMaybeOne<{
         views: string; visitors: string; countries: string; live_now: string;
         views_prev: string; visitors_prev: string;
@@ -87,6 +87,67 @@ export async function GET(req: NextRequest) {
               group by d.bucket order by d.bucket`,
         window === "24h" ? [] : [window],
       ).catch(() => []),
+
+      // The last 24 hours, always, whichever window the page is showing. The
+      // question "what happened today" is asked constantly and should never
+      // cost a second trip.
+      glashMaybeOne<{
+        views: string; visitors: string; countries: string; pages: string;
+        views_prev: string; visitors_prev: string; live_now: string; live_hour: string;
+      }>(
+        `select
+           count(*) filter (where occurred_at >= now() - interval '24 hours')::text as views,
+           count(distinct visitor_hash) filter (where occurred_at >= now() - interval '24 hours')::text as visitors,
+           count(distinct country) filter (where occurred_at >= now() - interval '24 hours' and country is not null)::text as countries,
+           count(distinct path) filter (where occurred_at >= now() - interval '24 hours' and path is not null)::text as pages,
+           count(*) filter (where occurred_at >= now() - interval '48 hours' and occurred_at < now() - interval '24 hours')::text as views_prev,
+           count(distinct visitor_hash) filter (where occurred_at >= now() - interval '48 hours' and occurred_at < now() - interval '24 hours')::text as visitors_prev,
+           count(distinct visitor_hash) filter (where occurred_at >= now() - interval '5 minutes')::text as live_now,
+           count(distinct visitor_hash) filter (where occurred_at >= now() - interval '1 hour')::text as live_hour
+         from public.traffic_events`,
+      ).catch(() => null),
+
+      // Hour by hour across the last 24, so the shape of a day is readable
+      // even when the page is showing a month.
+      glashQuery<{ bucket: string; views: string; visitors: string }>(
+        `select to_char(d.bucket, 'YYYY-MM-DD"T"HH24:00') as bucket,
+                count(e.id)::text as views,
+                count(distinct e.visitor_hash)::text as visitors
+           from generate_series(date_trunc('hour', now()) - interval '23 hours', date_trunc('hour', now()), interval '1 hour') as d(bucket)
+           left join public.traffic_events e
+                  on e.occurred_at >= d.bucket and e.occurred_at < d.bucket + interval '1 hour'
+          group by d.bucket order by d.bucket`,
+      ).catch(() => []),
+
+      // Who is on the site right now: one row per reader, newest first, with
+      // the page they are on. Capped, because this is a glance and not a log.
+      glashQuery<{ path: string; country: string; device_type: string; browser: string; seen_at: string }>(
+        `select distinct on (visitor_hash)
+                coalesce(path, '') as path,
+                coalesce(country, '') as country,
+                coalesce(device_type, '') as device_type,
+                coalesce(browser, '') as browser,
+                occurred_at as seen_at
+           from public.traffic_events
+          where occurred_at >= now() - interval '5 minutes'
+          order by visitor_hash, occurred_at desc
+          limit 40`,
+      ).catch(() => []),
+
+      // The first page of each visitor's day: where the site is actually
+      // being entered, which is a different question from what is most read.
+      glashQuery<{ label: string; visitors: string; views: string }>(
+        `select coalesce(nullif(trim(first_path), ''), '') as label,
+                count(*)::text as visitors,
+                count(*)::text as views
+           from (
+             select distinct on (visitor_hash) visitor_hash, path as first_path
+               from public.traffic_events
+              where occurred_at >= ${since}
+              order by visitor_hash, occurred_at asc
+           ) entries
+          group by 1 order by count(*) desc limit 10`,
+      ).catch(() => []),
     ]);
 
     const n = (value: string | undefined) => Number(value || 0);
@@ -112,6 +173,27 @@ export async function GET(req: NextRequest) {
         pages: rows(pages),
         referrers: rows(referrers),
         series: series.map((row) => ({ bucket: row.bucket, views: n(row.views), visitors: n(row.visitors) })),
+        // The last 24 hours, independent of the chosen window.
+        today: {
+          views: n(today?.views),
+          visitors: n(today?.visitors),
+          countries: n(today?.countries),
+          pages: n(today?.pages),
+          viewsPrevious: n(today?.views_prev),
+          visitorsPrevious: n(today?.visitors_prev),
+          liveNow: n(today?.live_now),
+          liveHour: n(today?.live_hour),
+        },
+        hourly: hourly.map((row) => ({ bucket: row.bucket, views: n(row.views), visitors: n(row.visitors) })),
+        live: liveRows.map((row) => ({
+          path: row.path,
+          country: row.country,
+          device: row.device_type,
+          browser: row.browser,
+          seenAt: new Date(row.seen_at).toISOString(),
+        })),
+        entryPages: rows(entry),
+        generatedAt: new Date().toISOString(),
       },
       { headers: { "Cache-Control": "no-store" } },
     );

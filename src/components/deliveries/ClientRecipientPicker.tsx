@@ -129,7 +129,7 @@ export function ClientRecipientPicker({
         <div className="mt-2 flex flex-wrap gap-2">
           {selectedOptions.map((option, index) => (
             <span key={option.value} className="inline-flex max-w-full items-center gap-2 rounded-lg border border-blue-100 bg-blue-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-[#17366F]">
-              {index === 0 && multiple && <span className="text-[9px] font-bold uppercase tracking-wider text-[#0A4FE8]">Primary</span>}
+              {index === 0 && multiple && <span className="text-[10px] font-semibold text-[#0A4FE8]">Primary</span>}
               <span className="max-w-52 truncate">{option.name}</span>
               <button
                 type="button"
@@ -199,7 +199,7 @@ export function ClientRecipientPicker({
                     <span className="block truncate text-[13px] font-bold text-[#07133B]">{option.name}</span>
                     <span className="mt-0.5 block truncate text-[11px] font-normal text-gray-400">{option.email || "No email address saved"}</span>
                   </span>
-                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide ${option.hasPlatformAccount ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${option.hasPlatformAccount ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
                     {option.hasPlatformAccount ? "CDS Space account" : "Invite required"}
                   </span>
                 </button>

@@ -446,7 +446,7 @@ export default function AdminTimebookPage() {
             <div className="flex flex-wrap items-end gap-3">
               <FilterInput label="Attendance date" value={date} onChange={updateDate} />
               <div>
-                <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">Range</span>
+                <span className="mb-1 block text-[10px] font-bold text-gray-400">Range</span>
                 <div className="flex rounded-xl border border-gray-200 bg-gray-50 p-1">
                   {(["day", "week", "month", "custom"] as RangeMode[]).map((mode) => (
                     <button
@@ -675,23 +675,23 @@ export default function AdminTimebookPage() {
               <p className="mb-4 text-xs text-gray-500">Check-in requires being within this radius of the office. Super-admins only. Tip: copy lat/long from Google Maps.</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="sm:col-span-2 block">
-                  <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">Office name</span>
+                  <span className="mb-1 block text-[10px] font-bold text-gray-400">Office name</span>
                   <input value={officeForm.name} onChange={(e) => setOfficeForm({ ...officeForm, name: e.target.value })} className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm outline-none" placeholder="CDS Space HQ" />
                 </label>
                 <label className="sm:col-span-2 block">
-                  <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">Address</span>
+                  <span className="mb-1 block text-[10px] font-bold text-gray-400">Address</span>
                   <input value={officeForm.address} onChange={(e) => setOfficeForm({ ...officeForm, address: e.target.value })} className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm outline-none" placeholder="Street, city, country" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">Latitude</span>
+                  <span className="mb-1 block text-[10px] font-bold text-gray-400">Latitude</span>
                   <input value={officeForm.latitude} onChange={(e) => setOfficeForm({ ...officeForm, latitude: e.target.value })} inputMode="decimal" className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm outline-none" placeholder="5.0064207" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">Longitude</span>
+                  <span className="mb-1 block text-[10px] font-bold text-gray-400">Longitude</span>
                   <input value={officeForm.longitude} onChange={(e) => setOfficeForm({ ...officeForm, longitude: e.target.value })} inputMode="decimal" className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm outline-none" placeholder="7.9457973" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">Radius (meters)</span>
+                  <span className="mb-1 block text-[10px] font-bold text-gray-400">Radius (meters)</span>
                   <input value={officeForm.radius_meters} onChange={(e) => setOfficeForm({ ...officeForm, radius_meters: e.target.value })} inputMode="numeric" className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm outline-none" placeholder="150" />
                 </label>
                 <div className="flex items-end">
@@ -728,7 +728,7 @@ export default function AdminTimebookPage() {
 function FilterInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">{label}</span>
+      <span className="mb-1 block text-[10px] font-bold text-gray-400">{label}</span>
       <input
         type="date"
         value={value}
@@ -745,7 +745,7 @@ function Stat({ icon: Icon, label, value }: { icon: LucideIcon; label: string; v
       <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#0A4FE8]">
         <Icon className="h-5 w-5" />
       </div>
-      <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">{label}</p>
+      <p className="text-[11px] font-bold text-gray-400">{label}</p>
       <p className="mt-1 text-3xl font-bold text-[#0D1B39]">{value}</p>
     </div>
   );
@@ -776,7 +776,7 @@ function AttendanceTable({
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[1180px] text-sm">
-          <thead className="bg-gray-50/80 text-left text-[11px] uppercase tracking-wider text-gray-500">
+          <thead className="bg-gray-50/80 text-left text-[11px] text-gray-500">
             <tr>
               <th className="px-5 py-3">Team member</th>
               <th className="px-5 py-3">Schedule</th>
@@ -843,7 +843,7 @@ function AttendanceTable({
                     </div>
                   </td>
                   <td className="px-5 py-4">
-                    <span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wide ring-1 ${statusStyles[row.attendance_status] || statusStyles.absent}`}>
+                    <span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-bold ring-1 ${statusStyles[row.attendance_status] || statusStyles.absent}`}>
                       {statusLabel(row.attendance_status)}
                     </span>
                     <p className="mt-2 text-xs text-gray-500">{statusLabel(row.entry?.current_status || (row.entry ? "available" : "offline"))}</p>

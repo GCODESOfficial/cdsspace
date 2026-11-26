@@ -78,13 +78,13 @@ export default function ClientBrandIdentityPage() {
           {identities.map((identity) => (
             <article key={identity.id} className="overflow-hidden rounded-[16px] border border-[#E1E7F2] bg-white shadow-[0_16px_48px_rgba(15,40,90,0.055)]">
               <div className="flex flex-col gap-4 border-b border-[#EDF1F7] bg-[#0A4FE8] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
-                <div>
+                <div className="min-w-0">
                   <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/60">{identity.client_name || "Client Brand Identity"}</p>
                   <h2 className="mt-1 text-[22px] font-bold tracking-[-0.02em]">{identity.title}</h2>
                   {identity.description && <p className="mt-2 max-w-2xl text-[12px] leading-5 text-white/75">{identity.description}</p>}
                   {identity.published_at && <p className="mt-3 inline-flex items-center gap-1.5 text-[10px] text-white/60"><CalendarDays className="h-3.5 w-3.5" /> Delivered {new Date(identity.published_at).toLocaleDateString()}</p>}
                 </div>
-                <div className="flex shrink-0 gap-2">
+                <div className="flex shrink-0 flex-wrap gap-2">
                   {identity.public_url && <UniversalShareButton title={identity.title} text={`View ${identity.title}, a completed Brand Identity from CDS Space.`} url={identity.public_url} className="h-10 rounded-[8px] border-white/20 bg-white/12 px-4 text-[12px] text-white ring-1 ring-white/20 hover:bg-white/20" />}
                   {identity.public_url && <Link href={identity.public_url} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-[8px] bg-white px-4 text-[12px] font-bold text-[#0A4FE8] transition hover:bg-blue-50"><ExternalLink className="h-4 w-4" /> Public view</Link>}
                 </div>

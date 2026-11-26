@@ -30,13 +30,13 @@ export default function AdminMessagesPage() {
   const [surface, setSurface] = useState<"clients" | "team">("clients");
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-64px)] w-full max-w-[1480px] flex-col p-4 md:p-6 lg:h-screen lg:p-8">
-      <div className="mb-3 flex gap-1.5">
+    <div className="mx-auto flex h-[calc(100dvh-64px)] w-full min-w-0 max-w-[1480px] flex-col p-3 sm:p-4 md:p-6 lg:h-screen lg:p-8">
+      <div className="mb-3 flex gap-1.5 overflow-x-auto">
         <button
           type="button"
           onClick={() => setSurface("clients")}
           aria-pressed={surface === "clients"}
-          className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold transition ${
+          className={`inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[12px] font-semibold transition sm:h-9 ${
             surface === "clients" ? "bg-[#0A4FE8] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
           }`}
         >
@@ -46,7 +46,7 @@ export default function AdminMessagesPage() {
           type="button"
           onClick={() => setSurface("team")}
           aria-pressed={surface === "team"}
-          className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold transition ${
+          className={`inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[12px] font-semibold transition sm:h-9 ${
             surface === "team" ? "bg-[#0A4FE8] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
           }`}
         >

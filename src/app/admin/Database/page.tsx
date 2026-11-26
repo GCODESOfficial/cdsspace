@@ -209,7 +209,7 @@ export default function DatabaseCheckPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0a0a14] text-white p-6 flex items-center justify-center">
+      <div className="min-h-screen bg-[#0a0a14] text-white p-4 sm:p-6 flex items-center justify-center">
         <div className="text-center">
           <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4" />
           <p>Checking database...</p>
@@ -219,14 +219,14 @@ export default function DatabaseCheckPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0a14] text-white p-6">
+    <div className="min-h-screen bg-[#0a0a14] text-white p-4 sm:p-6">
       <div className="max-w-6xl mx-auto">
-        <h1 className="text-3xl font-bold mb-6">Database Check</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold mb-6">Database check</h1>
 
         {error && (
           <div className="bg-red-900/50 border border-red-700 p-4 rounded-md mb-6">
             <h2 className="text-lg font-semibold text-red-400 mb-2">Error</h2>
-            <p>{error}</p>
+            <p className="break-words">{error}</p>
           </div>
         )}
 
@@ -239,8 +239,8 @@ export default function DatabaseCheckPage() {
               {tables.length > 0 ? (
                 <ul className="space-y-2">
                   {tables.map((table, index) => (
-                    <li key={index} className="flex items-center justify-between">
-                      <span>{table.name}</span>
+                    <li key={index} className="flex items-center justify-between gap-3">
+                      <span className="min-w-0 break-all">{table.name}</span>
                       <span className={table.exists === false ? "text-red-500" : "text-green-500"}>
                         {table.exists === false ? "Missing" : "Available"}
                       </span>
@@ -258,20 +258,20 @@ export default function DatabaseCheckPage() {
               <CardTitle>Actions</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <Button variant="outline" onClick={checkDatabase} className="w-full">
-                Refresh Database Info
+              <Button variant="outline" onClick={checkDatabase} className="w-full min-h-10">
+                Refresh database info
               </Button>
 
-              <Button variant="outline" onClick={createWorkImagesTable} className="w-full">
-                Create work_images Table
+              <Button variant="outline" onClick={createWorkImagesTable} className="w-full min-h-10">
+                Create work_images table
               </Button>
 
-              <Button variant="outline" onClick={fixWorkImagesRelationship} className="w-full">
-                Fix work_images Relationships
+              <Button variant="outline" onClick={fixWorkImagesRelationship} className="w-full min-h-10">
+                Fix work_images relationships
               </Button>
 
-              <Button variant="outline" onClick={createSampleWorkImage} className="w-full">
-                Create Sample Work Image
+              <Button variant="outline" onClick={createSampleWorkImage} className="w-full min-h-10">
+                Create sample work image
               </Button>
             </CardContent>
           </Card>
@@ -280,25 +280,25 @@ export default function DatabaseCheckPage() {
         <div className="grid grid-cols-1 gap-6">
           <Card className="bg-[#1a1a2e] border-gray-800">
             <CardHeader>
-              <CardTitle>Works Sample</CardTitle>
+              <CardTitle>Works sample</CardTitle>
             </CardHeader>
             <CardContent>
               {works.length > 0 ? (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="w-full min-w-[560px] text-sm">
                     <thead>
                       <tr className="border-b border-gray-700">
                         <th className="text-left p-2">ID</th>
                         <th className="text-left p-2">Title</th>
-                        <th className="text-left p-2">Created At</th>
+                        <th className="text-left p-2">Created at</th>
                       </tr>
                     </thead>
                     <tbody>
                       {works.map((work) => (
                         <tr key={work.id} className="border-b border-gray-800">
-                          <td className="p-2">{work.id}</td>
+                          <td className="p-2 whitespace-nowrap">{work.id}</td>
                           <td className="p-2">{work.title}</td>
-                          <td className="p-2">{new Date(work.created_at).toLocaleString()}</td>
+                          <td className="p-2 whitespace-nowrap">{new Date(work.created_at).toLocaleString()}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -312,12 +312,12 @@ export default function DatabaseCheckPage() {
 
           <Card className="bg-[#1a1a2e] border-gray-800">
             <CardHeader>
-              <CardTitle>Work Images Sample</CardTitle>
+              <CardTitle>Work images sample</CardTitle>
             </CardHeader>
             <CardContent>
               {workImages.length > 0 ? (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="w-full min-w-[620px] text-sm">
                     <thead>
                       <tr className="border-b border-gray-700">
                         <th className="text-left p-2">ID</th>
@@ -330,7 +330,7 @@ export default function DatabaseCheckPage() {
                       {workImages.map((image) => (
                         <tr key={image.id} className="border-b border-gray-800">
                           <td className="p-2">{image.id}</td>
-                          <td className="p-2">{image.work_id}</td>
+                          <td className="p-2 whitespace-nowrap">{image.work_id}</td>
                           <td className="p-2">{image.position}</td>
                           <td className="p-2 truncate max-w-[200px]">{image.image_url}</td>
                         </tr>

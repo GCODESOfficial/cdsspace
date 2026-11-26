@@ -71,9 +71,13 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
 
 function Line({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap gap-2 py-1 text-sm">
-      <span className="w-40 shrink-0 text-xs text-slate-500">{label}</span>
-      <span className="min-w-0 flex-1 text-[#07133B]">{value || <span className="text-slate-400">Not recorded</span>}</span>
+    // Label above the value on a phone, side by side from the small
+    // breakpoint up. A 160px label against a zero-basis value column left the
+    // value about 158px of a 390px screen, which is too little for a website
+    // or an email address.
+    <div className="flex flex-col gap-0.5 py-1 text-sm sm:flex-row sm:flex-wrap sm:gap-2">
+      <span className="text-xs text-slate-500 sm:w-40 sm:shrink-0">{label}</span>
+      <span className="min-w-0 text-[#07133B] sm:flex-1">{value || <span className="text-slate-400">Not recorded</span>}</span>
     </div>
   );
 }

@@ -378,12 +378,12 @@ export default function NewQuotationPage() {
 
   return (
     <FinanceShell
-      title="New Quotation"
+      title="New quotation"
       back={{ href: "/admin/finance/quotations", label: "Quotations" }}
       actions={
         <div className="flex items-center gap-4">
           <div className="text-right hidden sm:block">
-            <p className="text-[10px] uppercase tracking-wider text-gray-400 font-bold">Status</p>
+            <p className="text-[10px] text-gray-500 font-semibold">Status</p>
             <div className="flex items-center gap-1.5 justify-end">
               <div className={`w-1.5 h-1.5 rounded-full ${isOffline ? "bg-amber-500 animate-pulse" : "bg-emerald-500"}`} />
               <p className="text-xs font-semibold text-gray-600">
@@ -392,7 +392,7 @@ export default function NewQuotationPage() {
             </div>
           </div>
           <Button onClick={save} disabled={saving} className="h-11 px-6 rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30">
-            {saving ? "Creating..." : "Create Quotation"}
+            {saving ? "Creating..." : "Create quotation"}
           </Button>
         </div>
       }
@@ -442,10 +442,10 @@ export default function NewQuotationPage() {
           <div className={`${glassCard} p-6`}>
             <h3 className="font-semibold text-gray-900 mb-4">Quotation Metadata</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Field label="Project / Company Name">
+              <Field label="Project / company name">
                 <Input className="h-11 rounded-xl" value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="e.g. Citywave brand rollout" />
               </Field>
-              <Field label="Delivery Period Range">
+              <Field label="Delivery period range">
                 <Select value={deliveryPeriod} onValueChange={setDeliveryPeriod}>
                   <SelectTrigger className="h-11 rounded-xl"><SelectValue /></SelectTrigger>
                   <SelectContent>{QUOTATION_DELIVERY_PERIODS.map((period) => <SelectItem key={period} value={period}>{period}</SelectItem>)}</SelectContent>
@@ -457,7 +457,7 @@ export default function NewQuotationPage() {
           <div className={`${glassCard} p-6`}>
             <h3 className="font-semibold text-gray-900 mb-4">Prepared For</h3>
             <div className="space-y-4">
-              <Field label="Client Name">
+              <Field label="Client name">
                 <div className="relative">
                   <Input
                     className="h-11 rounded-xl"
@@ -493,7 +493,7 @@ export default function NewQuotationPage() {
                   )}
                 </div>
               </Field>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Email"><Input className="h-11 rounded-xl" value={client.email} onChange={(e) => setClient({ ...client, email: e.target.value })} /></Field>
                 <Field label="Address"><Input className="h-11 rounded-xl" value={client.address} onChange={(e) => setClient({ ...client, address: e.target.value })} /></Field>
               </div>
@@ -502,8 +502,8 @@ export default function NewQuotationPage() {
 
           <div className={`${glassCard} p-6`}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-gray-900">Estimate Items</h3>
-              <Button onClick={addRow} variant="outline" size="sm" className="rounded-xl"><Plus className="w-4 h-4 mr-1" /> Add Item</Button>
+              <h3 className="font-semibold text-gray-900">Estimate items</h3>
+              <Button onClick={addRow} variant="outline" size="sm" className="rounded-xl"><Plus className="w-4 h-4 mr-1" /> Add item</Button>
             </div>
             <p className="text-xs text-gray-500 mb-3">Type a name to search the price list, or enter a new estimate item.</p>
             <div className="space-y-3">
@@ -527,10 +527,10 @@ export default function NewQuotationPage() {
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-start gap-2 md:flex-none md:w-auto">
+                    <div className="flex flex-wrap items-start gap-2 md:flex-nowrap md:flex-none md:w-auto">
                       <input type="number" value={r.quantity} onChange={(e) => updateRow(i, { quantity: e.target.value })} className="w-16 md:w-20 h-10 px-3 rounded-lg border border-gray-200 text-sm bg-white shrink-0" placeholder="Qty" />
                       <input type="number" value={r.unit_price} onChange={(e) => updateRow(i, { unit_price: e.target.value })} className="w-24 md:w-28 h-10 px-3 rounded-lg border border-gray-200 text-sm bg-white shrink-0" placeholder="Unit price" />
-                      <div className="min-w-[110px] md:min-w-[130px] text-right text-sm font-semibold pt-2.5 whitespace-nowrap shrink-0 tabular-nums">{formatMoney(Number(r.quantity || 0) * Number(r.unit_price || 0), currency)}</div>
+                      <div className="min-w-[90px] md:min-w-[130px] text-right text-sm font-semibold pt-2.5 whitespace-nowrap shrink-0 tabular-nums">{formatMoney(Number(r.quantity || 0) * Number(r.unit_price || 0), currency)}</div>
                       <button onClick={() => removeRow(i)} aria-label="Remove item" className="shrink-0 w-9 h-9 rounded-lg hover:bg-red-50 grid place-items-center text-gray-400 hover:text-red-600">
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -542,9 +542,9 @@ export default function NewQuotationPage() {
           </div>
 
           <div className={`${glassCard} p-6`}>
-            <h3 className="font-semibold text-gray-900 mb-4">Sample References</h3>
+            <h3 className="font-semibold text-gray-900 mb-4">Sample references</h3>
             <div className="grid grid-cols-1 md:grid-cols-[auto_1fr_auto] gap-3 items-end">
-              <Field label="Upload Picture">
+              <Field label="Upload picture">
                 <label className="h-11 px-4 rounded-xl bg-white/80 border border-gray-200 hover:bg-white cursor-pointer inline-flex items-center gap-2 text-sm font-medium text-gray-700">
                   <Upload className="w-4 h-4" /> {uploading ? "Uploading..." : "Choose image"}
                   <input type="file" accept="image/*" className="hidden" disabled={uploading} onChange={(e) => {
@@ -554,7 +554,7 @@ export default function NewQuotationPage() {
                   }} />
                 </label>
               </Field>
-              <Field label="Sample Link">
+              <Field label="Sample link">
                 <Input className="h-11 rounded-xl" value={sampleForm.url} onChange={(e) => setSampleForm((f) => ({ ...f, url: e.target.value }))} placeholder="https://..." />
               </Field>
               <div className="flex gap-2">
@@ -568,7 +568,7 @@ export default function NewQuotationPage() {
                 <Button type="button" variant="outline" className="h-11 rounded-xl" onClick={addSampleLink}><Plus className="w-4 h-4" /></Button>
               </div>
             </div>
-            <Field label="Sample Label">
+            <Field label="Sample label">
               <Input className="h-11 rounded-xl" value={sampleForm.label} onChange={(e) => setSampleForm((f) => ({ ...f, label: e.target.value }))} placeholder="Optional label for the sample link" />
             </Field>
             {samples.length > 0 && (
@@ -596,18 +596,18 @@ export default function NewQuotationPage() {
           </div>
 
           <div className={`${glassCard} p-6`}>
-            <h3 className="font-semibold text-gray-900 mb-4">Notes & Estimate Terms</h3>
+            <h3 className="font-semibold text-gray-900 mb-4">Notes and estimate terms</h3>
             <div className="space-y-4">
-              <Field label="Rough Estimate Notice">
+              <Field label="Rough estimate notice">
                 <Textarea className="rounded-xl min-h-[80px]" value={estimateNote} onChange={(e) => setEstimateNote(e.target.value)} />
               </Field>
               <Field label="Notes">
                 <Textarea className="rounded-xl min-h-[90px]" value={notes} onChange={(e) => setNotes(e.target.value)} />
               </Field>
-              <Field label="No. of Revisions / Policy">
+              <Field label="No. of revisions / policy">
                 <Input className="h-11 rounded-xl" value={revisionsNote} onChange={(e) => setRevisionsNote(e.target.value)} />
               </Field>
-              <Field label="Service Hours">
+              <Field label="Service hours">
                 <Input className="h-11 rounded-xl" value={workingHours} onChange={(e) => setWorkingHours(e.target.value)} />
               </Field>
             </div>
@@ -624,9 +624,9 @@ export default function NewQuotationPage() {
                   <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
                 </Select>
               </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Issue Date"><Input type="date" className="h-11 rounded-xl" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></Field>
-                <Field label="Valid Until"><Input type="date" className="h-11 rounded-xl" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></Field>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Issue date"><Input type="date" className="h-11 rounded-xl" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></Field>
+                <Field label="Valid until"><Input type="date" className="h-11 rounded-xl" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></Field>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Tax %"><Input type="number" className="h-11 rounded-xl" value={taxRate} onChange={(e) => setTaxRate(e.target.value)} /></Field>
@@ -641,7 +641,7 @@ export default function NewQuotationPage() {
               <div className="flex justify-between text-gray-600"><span>Subtotal</span><span>{formatMoney(subtotal, currency)}</span></div>
               {Number(discount) > 0 && <div className="flex justify-between text-gray-600"><span>Discount</span><span>- {formatMoney(Number(discount), currency)}</span></div>}
               {Number(taxRate) > 0 && <div className="flex justify-between text-gray-600"><span>Tax ({taxRate}%)</span><span>{formatMoney(taxAmt, currency)}</span></div>}
-              <div className="flex justify-between pt-3 border-t border-gray-200 text-lg font-bold"><span>Estimated Total</span><span>{formatMoney(total, currency)}</span></div>
+              <div className="flex justify-between pt-3 border-t border-gray-200 text-lg font-bold"><span>Estimated total</span><span>{formatMoney(total, currency)}</span></div>
             </div>
             <p className="text-[11px] text-gray-500 mt-4">This quotation stays outside the financial books until converted to an invoice.</p>
           </div>
@@ -654,7 +654,7 @@ export default function NewQuotationPage() {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <Label className="text-xs uppercase tracking-wide text-gray-500">{label}</Label>
+      <Label className="text-xs text-gray-500">{label}</Label>
       <div className="mt-1.5">{children}</div>
     </div>
   );

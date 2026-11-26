@@ -195,7 +195,7 @@ export default function ApplicationsPage() {
     label: string; options: { key: string; label: string }[]; value: string; onChange: (v: string) => void; accent?: "blue" | "navy";
   }) => (
     <div className="flex items-center gap-1.5 flex-wrap">
-      <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mr-1 w-[64px] shrink-0">{label}</span>
+      <span className="text-[11px] font-semibold text-gray-400 mr-1 w-[64px] shrink-0">{label}</span>
       {options.map((o) => {
         const active = value === o.key;
         return (
@@ -250,7 +250,7 @@ export default function ApplicationsPage() {
           />
           {showStatusMenu && (
             <div className="absolute right-0 top-full mt-2 bg-white rounded-xl border border-gray-200 shadow-lg py-2 w-48 z-50">
-              <p className="px-3 py-1.5 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Set status</p>
+              <p className="px-3 py-1.5 text-[11px] font-semibold text-gray-400">Set status</p>
               {STATUS_KEYS.map((s) => (
                 <button key={s} onClick={() => runAction("update_status", { status: s })}
                   className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-[#0A4FE8] transition flex items-center gap-2">
@@ -301,20 +301,21 @@ export default function ApplicationsPage() {
         {loading ? (
           <div className="py-20 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-[#0A4FE8]" /></div>
         ) : (
-          <table className="w-full">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[900px]">
             <thead>
               <tr className="border-b border-gray-100">
                 <th className="py-2.5 px-6 w-10">
                   <input type="checkbox" checked={selected.size === filtered.length && filtered.length > 0} onChange={toggleAll}
                     className="w-4 h-4 rounded border-gray-300 text-[#0A4FE8] focus:ring-blue-200 cursor-pointer" />
                 </th>
-                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Full Name</th>
-                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Role</th>
-                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Work</th>
-                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Email</th>
-                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Status</th>
-                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Date</th>
-                <th className="text-right py-2.5 px-6 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Action</th>
+                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Full Name</th>
+                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Role</th>
+                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Work</th>
+                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Email</th>
+                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Status</th>
+                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Date</th>
+                <th className="text-right py-2.5 px-6 text-[11px] font-semibold text-gray-400">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -332,7 +333,7 @@ export default function ApplicationsPage() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[13px] font-medium text-[#0D1B39]">{r.full_name}</span>
                         {r.is_archived && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-500">
                             <Archive className="w-3 h-3" /> Archived
                           </span>
                         )}
@@ -371,6 +372,7 @@ export default function ApplicationsPage() {
               })}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 
@@ -415,8 +417,8 @@ function ViewModal({ item, onClose, onChanged }: { item: Application; onClose: (
   }
 
   const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
-    <div className="flex text-sm gap-3">
-      <span className="w-36 flex-shrink-0 text-gray-400 font-medium">{label}</span>
+    <div className="flex flex-col text-sm gap-0.5 sm:flex-row sm:gap-3">
+      <span className="text-gray-400 font-medium sm:w-36 sm:flex-shrink-0">{label}</span>
       <span className="text-[#0D1B39] min-w-0 break-words">{children}</span>
     </div>
   );

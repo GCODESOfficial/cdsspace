@@ -135,7 +135,10 @@ export default function CompanyProfilePage() {
       </Link>
 
       <div className="mt-4 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        {/* Stacked on a phone, one row from the small breakpoint up, so the
+            file name and its size keep the full width of the card instead of
+            whatever the button group leaves over. */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
           <div className="min-w-0">
             <h1 className="text-xl font-bold text-[#07133B]">Company profile</h1>
             {loading ? (

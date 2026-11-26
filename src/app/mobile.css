@@ -89,8 +89,19 @@ body,
   max-inline-size: 100%;
 }
 
+/*
+ * Long words and URLs break instead of overflowing their card.
+ *
+ * This must be break-word and never `anywhere`. The two look identical until a
+ * flex row is narrow: `anywhere` makes an element's min-content width one
+ * character, so a `min-w-0 flex-1` column will happily shrink to nothing when
+ * a sibling button group refuses to shrink. That is what stacked a file name
+ * one letter per line and squeezed the company-profile row to 32px of text on
+ * a 390px screen. `break-word` breaks the same long words while still
+ * reporting the real min-content width, so the row wraps rather than collapses.
+ */
 :where(p, li, dd, dt, h1, h2, h3, h4, h5, h6, a, button, label, code, pre) {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 :where(button, a, input, select, textarea, [role="button"]) {
@@ -135,6 +146,11 @@ body,
     min-block-size: var(--mobile-control-height);
     white-space: normal;
     line-height: 1.2;
+    /* A label may wrap onto a second line, but "Replace" must never become
+       "Repla / ce". break-word breaks only a word that cannot fit on a line of
+       its own, so an ordinary label wraps between words while a freakishly
+       long one still breaks rather than overflowing the control. */
+    overflow-wrap: break-word;
   }
 
   :where(button, [role="button"])[aria-label] {
@@ -273,6 +289,26 @@ body,
 
   [data-chat-composer] {
     padding-block-end: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  /*
+   * Floating buttons are a desktop affordance.
+   *
+   * On a phone they sit on top of the content, cover the controls underneath
+   * and cannot be moved out of the way, which is what made the dashboards feel
+   * crowded: a page guide, a chat bubble, an activity pill and the
+   * accessibility launcher all competing for the same two corners.
+   *
+   * Only the accessibility launcher stays, because it is the one control that
+   * has to be reachable from anywhere. Everything else is reached from the
+   * navigation instead: every portal has its own chat page, and the admin
+   * activity log is in the admin header.
+   *
+   * A widget opts in by tagging its launcher. Keeping the policy in one place
+   * means a new floating button cannot quietly reappear on phones.
+   */
+  [data-floating-widget]:not([data-floating-widget="accessibility"]) {
+    display: none !important;
   }
 }
 

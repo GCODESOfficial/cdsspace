@@ -173,24 +173,24 @@ export default function DeveloperAccessPage() {
             )}
             <div className="space-y-3">
               {applications.map((application) => (
-                <article key={application.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
+                <article key={application.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-bold text-[#07133B]">{application.company_name || application.applicant_name}</h3>
+                        <h3 className="font-bold text-[#07133B] break-words">{application.company_name || application.applicant_name}</h3>
                         <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${STATUS_TONE[application.status]}`}>{application.status}</span>
                         {application.products.map((product) => (
                           <span key={product} className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-[#0A4FE8]">{productName(product)}</span>
                         ))}
                       </div>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="mt-1 text-xs text-slate-500 break-words">
                         {application.applicant_name} · <a href={`mailto:${application.email}`} className="hover:text-[#0A4FE8]">{application.email}</a>
                         {application.website && <> · <a href={application.website} target="_blank" rel="noopener noreferrer" className="hover:text-[#0A4FE8]">{application.website.replace(/^https?:\/\//, "")}</a></>}
                         {application.expected_monthly_calls > 0 && <> · expects {application.expected_monthly_calls.toLocaleString()} requests a month</>}
                       </p>
                     </div>
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      <div className="inline-flex rounded-xl border border-slate-200 p-1">
+                    <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                      <div className="flex max-w-full overflow-x-auto rounded-xl border border-slate-200 p-1 sm:inline-flex sm:overflow-visible">
                         {DEVELOPER_TIERS.map((tier) => (
                           <button
                             key={tier.key}
@@ -198,7 +198,7 @@ export default function DeveloperAccessPage() {
                             onClick={() => void setTier(application, tier.key)}
                             disabled={busy === `tier:${application.id}`}
                             title={tier.blurb}
-                            className={`min-h-8 rounded-lg px-3 text-[11px] font-semibold transition disabled:opacity-50 ${application.tier === tier.key ? "bg-[#0A4FE8] text-white" : "text-slate-600 hover:bg-slate-50"}`}
+                            className={`min-h-10 shrink-0 rounded-lg px-3 text-[11px] font-semibold transition disabled:opacity-50 sm:min-h-8 ${application.tier === tier.key ? "bg-[#0A4FE8] text-white" : "text-slate-600 hover:bg-slate-50"}`}
                           >
                             {tier.name}
                           </button>
@@ -208,7 +208,7 @@ export default function DeveloperAccessPage() {
                         type="button"
                         onClick={() => void issueKey(application)}
                         disabled={busy === `issue:${application.id}`}
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#0A4FE8] px-3 text-[11px] font-semibold text-white transition hover:bg-[#083FC0] disabled:opacity-50"
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#0A4FE8] px-3 text-[11px] font-semibold text-white transition hover:bg-[#083FC0] disabled:opacity-50 sm:min-h-9"
                       >
                         {busy === `issue:${application.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
                         Issue key
@@ -218,7 +218,7 @@ export default function DeveloperAccessPage() {
                           type="button"
                           onClick={() => void patch({ applicationId: application.id, status: "rejected" }, `reject:${application.id}`)}
                           disabled={busy === `reject:${application.id}`}
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-[11px] font-semibold text-slate-600 transition hover:border-rose-200 hover:text-rose-600 disabled:opacity-50"
+                          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-[11px] font-semibold text-slate-600 transition hover:border-rose-200 hover:text-rose-600 disabled:opacity-50 sm:min-h-9"
                         >
                           <X className="h-3.5 w-3.5" /> Decline
                         </button>
@@ -246,8 +246,8 @@ export default function DeveloperAccessPage() {
               <p className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-sm text-slate-400">No key has been issued yet.</p>
             ) : (
               <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <table className="min-w-full text-left">
-                  <thead className="bg-slate-50 text-[10px] font-semibold uppercase text-slate-500">
+                <table className="w-full min-w-[860px] text-left">
+                  <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500">
                     <tr>
                       <th className="px-5 py-3">Key</th>
                       <th className="px-5 py-3">Developer</th>
@@ -273,7 +273,7 @@ export default function DeveloperAccessPage() {
                               type="button"
                               onClick={() => void revoke(key)}
                               disabled={busy === `revoke:${key.id}`}
-                              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-[11px] font-semibold text-slate-600 transition hover:border-rose-200 hover:text-rose-600 disabled:opacity-50"
+                              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-[11px] font-semibold text-slate-600 transition hover:border-rose-200 hover:text-rose-600 disabled:opacity-50 sm:min-h-8"
                             >
                               <ShieldOff className="h-3.5 w-3.5" /> Revoke
                             </button>
@@ -291,7 +291,7 @@ export default function DeveloperAccessPage() {
 
       {issued && (
         <div className="layer-modal fixed inset-0 grid place-items-center bg-[#07123F]/60 p-4 backdrop-blur-sm" onClick={() => setIssued(null)}>
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6" onClick={(event) => event.stopPropagation()}>
             <h3 className="text-lg font-bold text-[#07133B]">Key issued to {issued.label}</h3>
             <p className="mt-1 text-[12.5px] leading-6 text-slate-500">
               Copy it now and send it to the developer over a channel they trust. We store only a hash, so this is the
@@ -302,7 +302,7 @@ export default function DeveloperAccessPage() {
               <button
                 type="button"
                 onClick={() => void copySecret()}
-                className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[11px] font-bold transition ${copied ? "bg-emerald-500 text-white" : "bg-[#0A4FE8] text-white hover:bg-[#083FC0]"}`}
+                className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[11px] font-bold transition sm:min-h-9 ${copied ? "bg-emerald-500 text-white" : "bg-[#0A4FE8] text-white hover:bg-[#083FC0]"}`}
               >
                 {copied ? <><Check className="h-4 w-4" /> Copied</> : <><Copy className="h-4 w-4" /> Copy</>}
               </button>

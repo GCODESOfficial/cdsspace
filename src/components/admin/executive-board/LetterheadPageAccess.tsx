@@ -77,12 +77,12 @@ export function LetterheadPageAccess() {
 
   return (
     <section className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 p-4 sm:p-5">
-        <div className="flex items-start gap-3">
+      <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
+        <div className="flex min-w-0 items-start gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0A4FE8]">
             <Users className="h-5 w-5" />
           </span>
-          <div>
+          <div className="min-w-0">
             <h2 className="text-[15px] font-semibold text-[#07133B]">Who can use this page</h2>
             <p className="mt-1 max-w-2xl text-[12px] leading-5 text-slate-500">
               Choose the sub-admins who may open the letterhead page and write their own official letters.
@@ -90,7 +90,7 @@ export function LetterheadPageAccess() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {saving && <Loader2 className="h-4 w-4 animate-spin text-[#0A4FE8]" />}
           <span className="text-[11.5px] text-slate-500">
             {granted.length ? `${granted.length} sub-admin${granted.length === 1 ? "" : "s"}` : "Only you"}
@@ -100,7 +100,7 @@ export function LetterheadPageAccess() {
             onClick={() => setExpanded((open) => !open)}
             aria-expanded={expanded}
             aria-controls="letterhead-page-access-list"
-            className="inline-flex h-9 items-center gap-2 rounded-xl border border-[#CFE0FF] bg-[#F6F9FF] px-3 text-xs font-semibold text-[#0A4FE8] transition hover:bg-blue-50"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#CFE0FF] bg-[#F6F9FF] sm:h-9 px-3 text-xs font-semibold text-[#0A4FE8] transition hover:bg-blue-50"
           >
             {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
             {expanded ? "Hide access" : "Manage access"}

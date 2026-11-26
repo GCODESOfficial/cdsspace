@@ -48,7 +48,7 @@ export default function AiAssistantPage() {
           <h2 className="text-[15px] font-bold text-[#0D1B39]">Brief</h2>
           <div className="mt-3 space-y-2.5">
             <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Topic or idea" className="h-11 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-[13.5px] outline-none focus:border-blue-300 focus:bg-white focus:ring-2 focus:ring-blue-100" />
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <input value={audience} onChange={(e) => setAudience(e.target.value)} placeholder="Audience" className="h-11 rounded-xl border border-gray-200 bg-gray-50 px-3 text-[13.5px]" />
               <input value={objective} onChange={(e) => setObjective(e.target.value)} placeholder="Objective" className="h-11 rounded-xl border border-gray-200 bg-gray-50 px-3 text-[13.5px]" />
               <select value={platform} onChange={(e) => setPlatform(e.target.value)} className="h-11 rounded-xl border border-gray-200 bg-gray-50 px-3 text-[13px] font-medium">
@@ -66,12 +66,12 @@ export default function AiAssistantPage() {
         </section>
 
         <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-[15px] font-bold text-[#0D1B39]">Output</h2>
             {output && (
               <div className="flex gap-2">
-                <button onClick={async () => { await navigator.clipboard.writeText(output); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-[11.5px] font-semibold text-gray-600 hover:bg-gray-50">{copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{copied ? "Copied" : "Copy"}</button>
-                <button onClick={saveDraft} className="inline-flex items-center gap-1 rounded-lg bg-[#0A4FE8] px-2.5 py-1.5 text-[11.5px] font-semibold text-white hover:bg-[#083EC0]"><Plus className="h-3.5 w-3.5" /> Save</button>
+                <button onClick={async () => { await navigator.clipboard.writeText(output); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-[11.5px] font-semibold text-gray-600 hover:bg-gray-50 sm:min-h-0">{copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{copied ? "Copied" : "Copy"}</button>
+                <button onClick={saveDraft} className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-[#0A4FE8] px-2.5 py-1.5 text-[11.5px] font-semibold text-white hover:bg-[#083EC0] sm:min-h-0"><Plus className="h-3.5 w-3.5" /> Save</button>
               </div>
             )}
           </div>
@@ -79,12 +79,12 @@ export default function AiAssistantPage() {
           {output && (
             <div className="mt-3 flex flex-wrap gap-2">
               {ENHANCE_ACTIONS.map((a) => (
-                <button key={a.value} disabled={!!busy} onClick={() => enhance(a.value)} className="rounded-full border border-blue-200 bg-blue-50/60 px-3 py-1.5 text-[12px] font-semibold text-[#0A4FE8] hover:bg-blue-100 disabled:opacity-50">{a.label}</button>
+                <button key={a.value} disabled={!!busy} onClick={() => enhance(a.value)} className="min-h-10 rounded-full border border-blue-200 bg-blue-50/60 px-3 py-1.5 text-[12px] font-semibold text-[#0A4FE8] hover:bg-blue-100 disabled:opacity-50 sm:min-h-0">{a.label}</button>
               ))}
-              <button disabled={!!busy} onClick={genHashtags} className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50/60 px-3 py-1.5 text-[12px] font-semibold text-[#0A4FE8] hover:bg-blue-100 disabled:opacity-50"><Hash className="h-3.5 w-3.5" /> Hashtags</button>
+              <button disabled={!!busy} onClick={genHashtags} className="inline-flex min-h-10 items-center gap-1 rounded-full border border-blue-200 bg-blue-50/60 px-3 py-1.5 text-[12px] font-semibold text-[#0A4FE8] hover:bg-blue-100 disabled:opacity-50 sm:min-h-0"><Hash className="h-3.5 w-3.5" /> Hashtags</button>
             </div>
           )}
-          {hashtags.length > 0 && <p className="mt-3 rounded-xl bg-gray-50 p-3 text-[12px] font-medium text-[#0A4FE8]">{hashtags.join(" ")}</p>}
+          {hashtags.length > 0 && <p className="mt-3 break-words rounded-xl bg-gray-50 p-3 text-[12px] font-medium text-[#0A4FE8]">{hashtags.join(" ")}</p>}
         </section>
       </div>
     </ContentHubShell>

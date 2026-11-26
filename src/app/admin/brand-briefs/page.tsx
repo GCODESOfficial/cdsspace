@@ -472,39 +472,39 @@ export default function AdminBrandBriefsPage() {
             ) : (
                 <>
                     {selected.size > 0 && (
-                        <div className={`${glassCard} p-3 mb-4 flex items-center gap-3 border border-blue-200 bg-blue-50/60`}>
+                        <div className={`${glassCard} p-3 mb-4 flex flex-col gap-3 sm:flex-row sm:items-center border border-blue-200 bg-blue-50/60`}>
                             <div className="flex items-center gap-2 px-2">
                                 <span className="w-7 h-7 rounded-lg bg-blue-600 text-white text-xs font-bold grid place-items-center">
                                     {selected.size}
                                 </span>
                                 <span className="text-sm font-medium text-gray-700">selected</span>
                             </div>
-                            <div className="flex items-center gap-2 ml-auto flex-wrap">
+                            <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
                                 <button
                                     disabled={working}
                                     onClick={bulkCopyLinks}
-                                    className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50 inline-flex items-center gap-1.5"
+                                    className="text-[11.5px] font-semibold px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50 inline-flex items-center gap-1.5"
                                 >
                                     <Copy className="w-3.5 h-3.5" /> Copy Links
                                 </button>
                                 <button
                                     disabled={working}
                                     onClick={() => bulkPatch("pending")}
-                                    className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100 transition disabled:opacity-50 inline-flex items-center gap-1.5"
+                                    className="text-[11.5px] font-semibold px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100 transition disabled:opacity-50 inline-flex items-center gap-1.5"
                                 >
                                     Reactivate
                                 </button>
                                 <button
                                     disabled={working}
                                     onClick={() => bulkPatch("archived")}
-                                    className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-slate-50 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100 transition disabled:opacity-50 inline-flex items-center gap-1.5"
+                                    className="text-[11.5px] font-semibold px-3 py-1.5 rounded-lg bg-slate-50 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100 transition disabled:opacity-50 inline-flex items-center gap-1.5"
                                 >
                                     <Archive className="w-3.5 h-3.5" /> Archive
                                 </button>
                                 <button
                                     disabled={working}
                                     onClick={bulkDelete}
-                                    className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-red-50 text-red-700 ring-1 ring-red-200 hover:bg-red-100 transition disabled:opacity-50 inline-flex items-center gap-1.5"
+                                    className="text-[11.5px] font-semibold px-3 py-1.5 rounded-lg bg-red-50 text-red-700 ring-1 ring-red-200 hover:bg-red-100 transition disabled:opacity-50 inline-flex items-center gap-1.5"
                                 >
                                     <Trash2 className="w-3.5 h-3.5" /> Delete
                                 </button>
@@ -520,9 +520,16 @@ export default function AdminBrandBriefsPage() {
                     )}
 
                     <div className={`${glassCard} overflow-visible`}>
-                        <table className="w-full text-sm">
+                        {/* The card keeps visible overflow so the row menu can open
+                            outside it. On a phone the shared mobile stylesheet
+                            already turns a table into its own horizontal scroller,
+                            so the only thing missing was a width worth scrolling:
+                            without it these seven columns crush to a few
+                            characters each. The minimum is phone-only, so nothing
+                            wider than the phone range changes. */}
+                        <table className="w-full text-sm max-md:min-w-[920px]">
                             <thead className="bg-white/50">
-                                <tr className="text-left text-[11px] uppercase tracking-wider text-gray-500">
+                                <tr className="text-left text-[11px] text-gray-500">
                                     <th className="pl-5 pr-2 py-4 w-10">
                                         <input
                                             type="checkbox"
@@ -581,7 +588,7 @@ export default function AdminBrandBriefsPage() {
                                             <td className="px-5 py-4">
                                                 <div className="flex flex-col items-start gap-1">
                                                     <span
-                                                        className={`text-[10px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-full ${
+                                                        className={`text-[10.5px] font-semibold capitalize px-2.5 py-1 rounded-full ${
                                                             STATUS_STYLES[r.status] ?? STATUS_STYLES.pending
                                                         }`}
                                                     >
@@ -726,7 +733,7 @@ export default function AdminBrandBriefsPage() {
                         </div>
                         <div className="p-6 space-y-4">
                             <div>
-                                <label className="text-[11px] uppercase tracking-wider text-gray-500 font-bold">
+                                <label className="text-[11px] text-gray-500 font-bold">
                                     Label
                                 </label>
                                 <Input
@@ -737,7 +744,7 @@ export default function AdminBrandBriefsPage() {
                                 />
                             </div>
                             <div>
-                                <label className="text-[11px] uppercase tracking-wider text-gray-500 font-bold">
+                                <label className="text-[11px] text-gray-500 font-bold">
                                     Internal note
                                 </label>
                                 <Textarea

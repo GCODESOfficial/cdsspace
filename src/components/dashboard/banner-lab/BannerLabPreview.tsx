@@ -75,7 +75,7 @@ export function BannerLabPreview({ formData, product }: PreviewProps) {
     : formData.size ? `${formData.size} cm` : "Banner size pending";
 
   return (
-    <StudioPreview isEmpty={!hasSelectedBanner} subtitle={showArtwork ? "Your printable artwork" : "Product presentation"} previewClassName="!aspect-auto min-h-[calc(100vh-220px)] flex-1 !p-3 2xl:!p-4">
+    <StudioPreview isEmpty={!hasSelectedBanner} subtitle={showArtwork ? "Your printable artwork" : "Product presentation"} previewClassName="!aspect-auto min-h-[280px] flex-1 !p-3 xl:min-h-[calc(100vh-220px)] 2xl:!p-4">
       <div className="flex h-full w-full flex-col gap-3">
         <div className="min-h-0 flex-1 overflow-hidden rounded-[18px] border border-slate-200 bg-slate-50 p-2 shadow-inner">
           {showArtwork ? <PlainArtwork file={activeFile} /> : <ProductPresentation product={product} custom={formData.isCustom} />}

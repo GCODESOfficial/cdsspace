@@ -1353,7 +1353,7 @@ export default function AdminSidebar({
             </div>
           ) : (
             <div className="pt-4 pb-1 px-4">
-              <p className="text-[10px] font-bold text-gray-300 uppercase tracking-[0.12em]">
+              <p className="text-[10px] font-bold text-gray-300">
                 Operations
               </p>
             </div>

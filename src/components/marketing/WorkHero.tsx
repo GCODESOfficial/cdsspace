@@ -82,7 +82,7 @@ export const WorkHero = ({ activeCategory, onCategoryChange, searchQuery, onSear
                                     data-category={cat.id}
                                     onClick={() => onCategoryChange(cat.id)}
                                     className={cn(
-                                        "shrink-0 px-4 sm:px-[18px] xl:px-[24px] py-[8px] xl:py-[13px] rounded-[100px] text-[13px] sm:text-[14px] xl:text-[18px] font-medium tracking-[-0.18px] transition-all duration-300 snap-start whitespace-nowrap cursor-pointer",
+                                        "shrink-0 min-h-10 md:min-h-0 px-4 sm:px-[18px] xl:px-[24px] py-[8px] xl:py-[13px] rounded-[100px] text-[13px] sm:text-[14px] xl:text-[18px] font-medium tracking-[-0.18px] transition-all duration-300 snap-start whitespace-nowrap cursor-pointer",
                                         activeCategory === cat.id
                                             ? "bg-[#4B5563] text-white shadow-[0px_2px_4px_0px_rgba(75,85,99,0.3)] border-2 border-white"
                                             : "bg-transparent text-[#4B5563] border border-[#E3E8F4] hover:border-[#4B5563]/30"
@@ -107,7 +107,7 @@ export const WorkHero = ({ activeCategory, onCategoryChange, searchQuery, onSear
                                 onChange={(e) => onSearchChange(e.target.value)}
                                 placeholder="Search projects or categories..."
                                 aria-label="Search works"
-                                className="flex-1 min-w-0 bg-transparent outline-none text-[14px] md:text-[15px] xl:text-[16px] text-brand-navy placeholder:text-brand-mute font-medium"
+                                className="flex-1 min-w-0 bg-transparent outline-none text-[16px] md:text-[15px] xl:text-[16px] text-brand-navy placeholder:text-brand-mute font-medium"
                             />
                             {searchQuery && (
                                 <button

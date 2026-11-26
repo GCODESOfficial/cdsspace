@@ -71,7 +71,7 @@ export default function ClientsOverview() {
       {isLoading ? (
         <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-blue-400" /></div>
       ) : stats && (
-        <div className="grid grid-cols-4 gap-5 mb-8">
+        <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-5">
           <StatCard icon={<Building2 className="w-5 h-5 text-[#0A4FE8]" />} label="Total Clients" value={stats.totalClients} subtitle={`${stats.activeClients} active`} bg="bg-blue-50" />
           <StatCard icon={<ShoppingBag className="w-5 h-5 text-emerald-600" />} label="Total Orders" value={stats.totalOrders} bg="bg-emerald-50" />
           <StatCard icon={<Quote className="w-5 h-5 text-amber-600" />} label="Testimonials" value={stats.totalTestimonials} bg="bg-amber-50" />
@@ -80,7 +80,7 @@ export default function ClientsOverview() {
       )}
 
       {/* Section Cards */}
-      <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Quick Access</h2>
+      <h2 className="text-sm font-semibold text-gray-400 mb-4">Quick access</h2>
       <div className="grid gap-5 mb-8 md:grid-cols-2 xl:grid-cols-4">
         {SECTIONS.map((s) => (
           <Link key={s.href} href={s.href} className="group">
@@ -119,7 +119,7 @@ export default function ClientsOverview() {
                     </p>
                   )}
                 </div>
-                <span className="text-[11px] text-gray-300">{new Date(c.created_at).toLocaleDateString()}</span>
+                <span className="shrink-0 whitespace-nowrap text-[11px] text-gray-300">{new Date(c.created_at).toLocaleDateString()}</span>
               </Link>
             ))}
           </div>

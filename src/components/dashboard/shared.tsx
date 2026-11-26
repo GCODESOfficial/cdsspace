@@ -23,8 +23,8 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex items-end justify-between gap-4 mb-6">
-      <div>
+    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0 flex-1">
         {back && (
           <Link
             href={back.href}
@@ -33,12 +33,12 @@ export function PageHeader({
             <ArrowLeft className="w-3.5 h-3.5" /> {back.label}
           </Link>
         )}
-        <h1 className="text-[28px] xl:text-[32px] leading-tight font-bold text-gray-900 tracking-tight">
+        <h1 className="text-[22px] sm:text-[28px] xl:text-[32px] leading-tight font-bold text-gray-900 tracking-tight">
           {title}
         </h1>
         {subtitle && <p className="text-gray-500 mt-1 text-sm">{subtitle}</p>}
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

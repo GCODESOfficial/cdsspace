@@ -157,7 +157,7 @@ export default function WhatsAppIntegrationPage() {
 
   if (loading) {
     return (
-      <div className="p-8 flex items-center justify-center text-gray-400">
+      <div className="p-4 sm:p-8 flex items-center justify-center text-gray-400">
         <Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…
       </div>
     );
@@ -176,10 +176,10 @@ export default function WhatsAppIntegrationPage() {
   const isSecure = integrations.some((i) => i.id === 'env');
 
   return (
-    <div className="p-8 max-w-[1000px]">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-[1000px]">
       <div className="mb-6">
         <p className="text-[#0A4FE8] text-sm font-semibold">Integrations</p>
-        <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">WhatsApp</h1>
+        <h1 className="text-[24px] sm:text-[28px] font-bold text-[#0D1B39] tracking-tight">WhatsApp</h1>
         <p className="text-sm text-gray-500 mt-1">
           Choose how inbound WhatsApp messages reach your unified inbox. Only one mode can be active at a time.
         </p>
@@ -187,9 +187,9 @@ export default function WhatsAppIntegrationPage() {
 
       {(integrations.some(i => i.id === 'env')) && (
         <div className="mb-8 p-4 bg-emerald-50 border border-emerald-100 rounded-2xl text-emerald-800 text-[13px] flex items-start gap-3">
-          <CheckCircle2 className="w-5 h-5 mt-0.5" />
-          <div>
-            <p className="font-bold">Secure Environment Mode Active</p>
+          <CheckCircle2 className="w-5 h-5 mt-0.5 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-bold">Secure environment mode active</p>
             <p className="mt-0.5 opacity-90">
               The WhatsApp integration is currently configured via environment variables in the <code>.env</code> file.
               Manual editing is disabled to ensure your secrets remain secure.
@@ -222,7 +222,7 @@ export default function WhatsAppIntegrationPage() {
         <button
           onClick={deactivate}
           disabled={saving}
-          className="mb-6 text-[12px] text-gray-400 hover:text-gray-600 underline"
+          className="mb-6 min-h-10 text-[12px] text-gray-400 hover:text-gray-600 underline sm:min-h-0"
         >
           Disable WhatsApp integration
         </button>
@@ -230,7 +230,7 @@ export default function WhatsAppIntegrationPage() {
 
       {/* Cloud API panel */}
       {activeMode === "cloud_api" && cloud && (
-        <section className="bg-white border border-gray-100 rounded-2xl p-6 mb-6">
+        <section className="bg-white border border-gray-100 rounded-2xl p-4 sm:p-6 mb-6">
           <h2 className="font-semibold text-[#0D1B39] mb-1">Cloud API configuration</h2>
           <p className="text-[12.5px] text-gray-500 mb-4">
             Fill these from Meta Business Suite → WhatsApp → API Setup.
@@ -240,7 +240,7 @@ export default function WhatsAppIntegrationPage() {
             <div className="flex items-center gap-2 mb-1 font-semibold">
               <Link2 className="w-3.5 h-3.5" /> Webhook URL
             </div>
-            <code className="text-[11.5px] break-all">{webhookUrl}</code>
+            <code className="block min-w-0 text-[11.5px] break-all">{webhookUrl}</code>
             <p className="text-[11px] text-gray-500 mt-1">
               Paste this into the WhatsApp webhook configuration, subscribe to <b>messages</b>,
               and set the Verify Token below to the same value.
@@ -265,7 +265,7 @@ export default function WhatsAppIntegrationPage() {
           <button
             onClick={saveCloudConfig}
             disabled={saving}
-            className="mt-5 px-4 py-2 bg-[#0A4FE8] text-white rounded-lg text-[13px] font-semibold hover:bg-[#083bb3] disabled:opacity-50"
+            className="mt-5 min-h-10 px-4 py-2 bg-[#0A4FE8] text-white rounded-lg text-[13px] font-semibold hover:bg-[#083bb3] disabled:opacity-50 sm:min-h-0"
           >
             {saving ? "Saving…" : "Save configuration"}
           </button>
@@ -274,9 +274,9 @@ export default function WhatsAppIntegrationPage() {
 
       {/* QR panel */}
       {activeMode === "web_qr" && qrInteg && (
-        <section className="bg-white border border-gray-100 rounded-2xl p-6 mb-6">
-          <div className="flex items-start justify-between mb-4">
-            <div>
+        <section className="bg-white border border-gray-100 rounded-2xl p-4 sm:p-6 mb-6">
+          <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
               <h2 className="font-semibold text-[#0D1B39] mb-1">WhatsApp Web session</h2>
               <p className="text-[12.5px] text-gray-500">
                 Start the bridge process (<code>npm start</code> inside <code>whatsapp-bridge/</code>), then scan the QR with your business WhatsApp.
@@ -285,7 +285,7 @@ export default function WhatsAppIntegrationPage() {
             <button
               onClick={resetQrSession}
               disabled={saving}
-              className="text-[12px] text-gray-500 hover:text-[#0A4FE8] flex items-center gap-1"
+              className="flex min-h-10 shrink-0 items-center gap-1 self-start text-[12px] text-gray-500 hover:text-[#0A4FE8] sm:min-h-0"
               title="Force a fresh QR - clears any linked device"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Reset session
@@ -310,10 +310,10 @@ function ModeCard({ title, blurb, icon, active, onActivate, disabled }: {
   return (
     <div className={`border rounded-2xl p-5 transition-all ${active ? "border-[#0A4FE8] bg-blue-50/40 shadow-sm" : "border-gray-100 bg-white hover:border-gray-200"}`}>
       <div className="flex items-start gap-3 mb-3">
-        <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${active ? "bg-[#0A4FE8] text-white" : "bg-gray-100 text-gray-500"}`}>
+        <div className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center ${active ? "bg-[#0A4FE8] text-white" : "bg-gray-100 text-gray-500"}`}>
           {icon}
         </div>
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <h3 className="font-semibold text-[#0D1B39] text-[14px]">{title}</h3>
           <p className="text-[12px] text-gray-500 mt-0.5 leading-relaxed">{blurb}</p>
         </div>
@@ -326,7 +326,7 @@ function ModeCard({ title, blurb, icon, active, onActivate, disabled }: {
         <button
           onClick={onActivate}
           disabled={disabled}
-          className="text-[12px] px-3 py-1.5 rounded-lg border border-gray-200 text-gray-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-50"
+          className="min-h-10 text-[12px] px-3 py-1.5 rounded-lg border border-gray-200 text-gray-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-50 sm:min-h-0"
         >
           Activate
         </button>
@@ -350,7 +350,7 @@ function Field({ label, value, onChange, placeholder, masked }: {
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full px-3 py-2 rounded-lg border border-gray-200 text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#0A4FE8]"
+        className="w-full min-h-10 px-3 py-2 rounded-lg border border-gray-200 text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#0A4FE8] sm:min-h-0"
       />
     </label>
   );
@@ -362,9 +362,9 @@ function QrDisplay({ qr, onStart, starting }: { qr: QrState | null; onStart: () 
   if (qr.qr_status === "connected") {
     return (
       <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-[13px] text-emerald-800 flex items-start gap-2">
-        <CheckCircle2 className="w-4 h-4 mt-0.5" />
-        <div>
-          <p className="font-semibold">Linked as {qr.qr_linked_phone || "-"}</p>
+        <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
+        <div className="min-w-0">
+          <p className="font-semibold break-words">Linked as {qr.qr_linked_phone || "-"}</p>
           <p className="text-[11.5px] mt-1">
             Last heartbeat: {qr.qr_last_seen_at ? new Date(qr.qr_last_seen_at).toLocaleTimeString() : "-"}
           </p>
@@ -376,8 +376,8 @@ function QrDisplay({ qr, onStart, starting }: { qr: QrState | null; onStart: () 
   if (qr.qr_status === "error") {
     return (
       <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-[12.5px] text-rose-700 flex items-start gap-2">
-        <AlertCircle className="w-4 h-4 mt-0.5" />
-        <div>
+        <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+        <div className="min-w-0">
           <p className="font-semibold">Bridge reported an error</p>
           <p className="mt-1 break-words">{qr.qr_error || "Unknown"}</p>
         </div>
@@ -389,7 +389,7 @@ function QrDisplay({ qr, onStart, starting }: { qr: QrState | null; onStart: () 
     return (
       <div className="flex flex-col items-center">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={qr.qr_code} alt="WhatsApp linking QR" className="w-72 h-72 rounded-xl border border-gray-100" />
+        <img src={qr.qr_code} alt="WhatsApp linking QR" className="w-full max-w-[18rem] aspect-square h-auto rounded-xl border border-gray-100" />
         <p className="mt-3 text-[12px] text-gray-500">
           WhatsApp → Settings → Linked devices → Link a device → scan.
         </p>
@@ -403,7 +403,7 @@ function QrDisplay({ qr, onStart, starting }: { qr: QrState | null; onStart: () 
       <button
         onClick={onStart}
         disabled={starting}
-        className="px-5 py-2.5 rounded-full bg-emerald-500 text-white text-[13px] font-semibold hover:bg-emerald-600 disabled:opacity-50 flex items-center gap-2"
+        className="min-h-10 px-5 py-2.5 rounded-full bg-emerald-500 text-white text-[13px] font-semibold hover:bg-emerald-600 disabled:opacity-50 flex items-center gap-2"
       >
         {starting ? (
           <>

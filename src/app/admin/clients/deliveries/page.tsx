@@ -795,7 +795,7 @@ export default function ClientDeliveriesPage() {
           {delivery.file_names?.length > 0 && <p className="mt-2 line-clamp-1 text-[11px] text-gray-400">{delivery.file_names.join(" · ")}</p>}
         </div>
         {delivery.status === "published" || delivery.status === "awaiting_account" || (delivery.status === "revision_requested" && (delivery.published_version || 0) > 0) ? (
-          <div className="flex max-w-xl flex-wrap items-center justify-end gap-2">
+          <div className="flex max-w-xl flex-wrap items-center gap-2 lg:justify-end">
             {delivery.status !== "awaiting_account" && (
               <button type="button" onClick={() => setThreadFor(delivery)} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#0A4FE8] px-3 py-2 text-xs font-bold text-white">
                 <MessageSquare className="h-4 w-4" /> Thread and new version
@@ -869,12 +869,12 @@ export default function ClientDeliveriesPage() {
 
       {(data?.capabilities.create || data?.capabilities.send) && (
         <section ref={formSectionRef} className="mb-7 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
-          <div className={`flex items-center justify-between gap-3 ${formOpen ? "mb-5" : ""}`}>
+          <div className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${formOpen ? "mb-5" : ""}`}>
             <button
               type="button"
               onClick={() => setFormOpen((open) => !open)}
               aria-expanded={formOpen}
-              className="flex min-w-0 flex-1 items-center gap-3 text-left"
+              className="flex w-full min-w-0 items-center gap-3 text-left sm:flex-1"
             >
               <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0A4FE8]"><Send className="h-5 w-5" /></div>
               <div className="min-w-0">

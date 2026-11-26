@@ -70,16 +70,16 @@ export function describeUserAgent(userAgent: string) {
   return { bot, device_type, os_name, browser_name };
 }
 
-function clientIp(headers: Headers) {
+export function clientIp(headers: Headers) {
   return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip")?.trim() || "";
 }
 
-function isPrivateIp(ip: string) {
+export function isPrivateIp(ip: string) {
   return !ip || /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|::1$|fc|fd|fe80)/i.test(ip);
 }
 
 /** Signed in to CDS Space: our own look at our own proposal. */
-async function isInternalVisitor(cookieValue: (name: string) => string | undefined) {
+export async function isInternalVisitor(cookieValue: (name: string) => string | undefined) {
   if (verifyAdminCookie(cookieValue("admin_session"))) return true;
   const teamToken = cookieValue(TEAM_SESSION_COOKIE);
   if (!teamToken) return false;
@@ -153,8 +153,14 @@ async function lookupLocation(ip: string): Promise<VisitLocation | null> {
   ));
 }
 
-/** Fills in where a visit came from. Run after the response is sent. */
-export async function locateProposalVisit(visitId: string, ip: string) {
+/**
+ * Fills in where a visit came from. Run after the response is sent.
+ *
+ * The table is named by the caller rather than passed through as a parameter,
+ * because a table name cannot be bound: only the two literals below reach it,
+ * so there is nothing a visitor can steer.
+ */
+export async function locateVisit(table: "deal_proposal_views" | "invoice_views", visitId: string, ip: string) {
   if (!visitId || isPrivateIp(ip)) return;
   const cached = locationCache.get(ip);
   const value = cached && Date.now() - cached.at < 6 * 60 * 60_000 ? cached.value : await lookupLocation(ip);
@@ -162,11 +168,16 @@ export async function locateProposalVisit(visitId: string, ip: string) {
   if (locationCache.size > 2000) locationCache.clear();
   if (!value) return;
   await glashQuery(
-    `update public.deal_proposal_views
+    `update public.${table === "invoice_views" ? "invoice_views" : "deal_proposal_views"}
         set city = $2, region = $3, country = $4, country_code = $5, network = $6, timezone = coalesce(timezone, $7)
       where id = $1::uuid`,
     [visitId, value.city, value.region, value.country, value.country_code, value.network?.slice(0, 120) || null, value.timezone],
   ).catch(() => undefined);
+}
+
+/** The proposal spelling of {@link locateVisit}, kept for its existing callers. */
+export async function locateProposalVisit(visitId: string, ip: string) {
+  return locateVisit("deal_proposal_views", visitId, ip);
 }
 
 /** What the reader's browser reports while they read: time, depth, zone, screen. */

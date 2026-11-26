@@ -57,14 +57,15 @@ export const RequestDetailView = ({ request, onBack, onGiveFeedback }: RequestDe
             <div className="mt-6 lg:mt-8 bg-white border border-brand-stroke rounded-[16px] p-5 lg:px-8 lg:py-6 flex flex-row items-start lg:items-center justify-between gap-5 lg:gap-6 sticky top-5 z-50 shadow-sm">
                 <div className="flex items-start lg:items-center gap-4 lg:gap-6 flex-1">
                     <button
+                        aria-label="Go back"
                         onClick={onBack}
                         className="w-10 h-10 lg:w-12 lg:h-12 flex items-center justify-center hover:bg-brand-bg rounded-full transition-all cursor-pointer group shrink-0"
                     >
                         <ArrowLeft size={24} className="text-brand-navy group-hover:-translate-x-1 transition-transform" />
                     </button>
-                    <div className="flex flex-col flex-1 gap-4 lg:gap-0">
+                    <div className="flex min-w-0 flex-col flex-1 gap-4 lg:gap-0">
                         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 flex-1 w-full">
-                            <div className="flex flex-col">
+                            <div className="flex min-w-0 flex-col">
                                 <h1 className="text-brand-navy text-[18px] lg:text-[24px] font-bold leading-tight">{request.title}</h1>
                                 <p className="text-brand-mute text-[12px] lg:text-[14px] font-medium uppercase tracking-wider mt-1">{request.id}</p>
                             </div>
@@ -180,8 +181,8 @@ export const RequestDetailView = ({ request, onBack, onGiveFeedback }: RequestDe
                         <div className="flex flex-col gap-4">
                             {request.versions.map((v) => (
                                 <div key={v.id} className="bg-brand-bg/50 hover:bg-brand-bg rounded-[16px] p-4 flex items-center justify-between group transition-colors border border-transparent hover:border-brand-stroke/30">
-                                    <div className="flex items-center gap-4 lg:gap-6">
-                                        <div className="relative w-16 h-12 lg:w-20 lg:h-[60px] rounded-[8px] overflow-hidden border border-brand-stroke/40">
+                                    <div className="flex min-w-0 flex-1 items-center gap-4 lg:gap-6">
+                                        <div className="relative w-16 h-12 lg:w-20 lg:h-[60px] shrink-0 rounded-[8px] overflow-hidden border border-brand-stroke/40">
                                             <Image
                                                 src={v.thumbnail}
                                                 alt={v.id}
@@ -189,12 +190,12 @@ export const RequestDetailView = ({ request, onBack, onGiveFeedback }: RequestDe
                                                 className="object-cover"
                                             />
                                         </div>
-                                        <div className="flex flex-col">
-                                            <span className="text-brand-navy font-bold text-[16px] lg:text-[18px]">{v.id}</span>
+                                        <div className="flex min-w-0 flex-col">
+                                            <span className="truncate text-brand-navy font-bold text-[16px] lg:text-[18px]">{v.id}</span>
                                             <span className="text-brand-mute text-[12px] lg:text-[14px] font-medium">{v.date}</span>
                                         </div>
                                     </div>
-                                    <button className="bg-white border border-brand-blue/20 hover:border-brand-blue text-brand-blue px-4 lg:px-6 py-2 rounded-full text-[12px] lg:text-[14px] font-bold transition-all shadow-sm active:scale-95">
+                                    <button className="shrink-0 bg-white border border-brand-blue/20 hover:border-brand-blue text-brand-blue px-4 lg:px-6 py-2 rounded-full text-[12px] lg:text-[14px] font-bold transition-all shadow-sm active:scale-95">
                                         View
                                     </button>
                                 </div>

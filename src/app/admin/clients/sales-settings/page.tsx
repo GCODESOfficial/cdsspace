@@ -54,7 +54,7 @@ function ActiveToggle({ active, onChange }: { active: boolean; onChange: (active
 }
 
 function SectionTitle({ icon: Icon, title, description, action }: { icon: React.ElementType; title: string; description: string; action?: React.ReactNode }) {
-  return <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between lg:p-6"><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-blue-50 text-[#0A4FE8]"><Icon className="h-5 w-5" /></span><div><h2 className="text-[16px] font-bold text-[#0D1B39]">{title}</h2><p className="mt-1 max-w-3xl text-[12px] leading-5 text-slate-500">{description}</p></div></div>{action}</div>;
+  return <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between lg:p-6"><div className="flex min-w-0 flex-1 items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-blue-50 text-[#0A4FE8]"><Icon className="h-5 w-5" /></span><div className="min-w-0"><h2 className="text-[16px] font-bold text-[#0D1B39]">{title}</h2><p className="mt-1 max-w-3xl text-[12px] leading-5 text-slate-500">{description}</p></div></div>{action}</div>;
 }
 
 export default function SalesSettingsPage() {
@@ -117,7 +117,7 @@ export default function SalesSettingsPage() {
     <div className="mx-auto max-w-[1500px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <header className="rounded-[24px] border border-blue-100 bg-white p-6 shadow-[0_18px_50px_rgba(15,40,90,0.08)] lg:p-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-4"><span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-blue-50 text-[#0A4FE8]"><Settings2 className="h-6 w-6" /></span><div><p className="text-[12px] font-semibold text-[#0A4FE8]">Sales Hub</p><h1 className="mt-1 text-[28px] font-bold tracking-tight text-[#0D1B39] lg:text-[36px]">Sales settings</h1><p className="mt-2 max-w-3xl text-[13px] leading-6 text-slate-500">Control Special Offer Codes, service countries, pickup points, and delivery pricing once for banners, merch, and every client order workflow.</p></div></div>
+          <div className="flex min-w-0 flex-1 items-start gap-4"><span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-blue-50 text-[#0A4FE8]"><Settings2 className="h-6 w-6" /></span><div className="min-w-0"><p className="text-[12px] font-semibold text-[#0A4FE8]">Sales Hub</p><h1 className="mt-1 text-[28px] font-bold tracking-tight text-[#0D1B39] lg:text-[36px]">Sales settings</h1><p className="mt-2 max-w-3xl text-[13px] leading-6 text-slate-500">Control Special Offer Codes, service countries, pickup points, and delivery pricing once for banners, merch, and every client order workflow.</p></div></div>
           <button onClick={save} disabled={saving} className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-[#0A4FE8] px-6 text-[13px] font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-[#083FC0] disabled:opacity-60">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Save settings</button>
         </div>
       </header>

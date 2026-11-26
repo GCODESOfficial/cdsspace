@@ -873,9 +873,9 @@ export default function ProspectGenerationPage() {
       </div>}
       <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
       <section className="mb-6 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-600"><Target className="h-4 w-4 text-[#0A4FE8]" /> Directory progress toward {DIRECTORY_TARGET.toLocaleString()} companies worldwide</div>
+        <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-600"><Target className="h-4 w-4 shrink-0 text-[#0A4FE8]" /> Directory progress toward {DIRECTORY_TARGET.toLocaleString()} companies worldwide</div>
             <p className="mt-1 text-3xl font-bold text-[#07133B]">{(totals?.total || 0).toLocaleString()} <span className="text-base font-semibold text-slate-400">/ {DIRECTORY_TARGET.toLocaleString()}</span></p>
             <p className="mt-1 text-xs text-slate-500">{(totals?.enriched || 0).toLocaleString()} fully researched across {(totals?.countries_covered || 0).toLocaleString()} countries</p>
             {totals && (
@@ -929,12 +929,15 @@ export default function ProspectGenerationPage() {
         <form onSubmit={submitImport} className="rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
           <h2 className="font-bold text-[#07133B]">Add companies</h2>
           <p className="mt-1 text-sm text-slate-500">A directory, registry, or listing page, its sitemap.xml, or any pasted rows of company names, websites, and notes. Duplicates are merged into the company that already exists.</p>
-          <div className="mt-4 inline-flex rounded-xl border border-slate-200 p-1">
-            <button type="button" onClick={() => setMode("url")} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${mode === "url" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Link2 className="h-4 w-4" /> Link to a list</button>
-            <button type="button" onClick={() => setMode("text")} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${mode === "text" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Building2 className="h-4 w-4" /> Paste company data</button>
-            <button type="button" onClick={() => setMode("website")} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${mode === "website" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Globe className="h-4 w-4" /> Company websites</button>
-            <button type="button" onClick={() => setMode("email")} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${mode === "email" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><AtSign className="h-4 w-4" /> From email addresses</button>
-            <button type="button" onClick={() => setMode("registry")} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${mode === "registry" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Library className="h-4 w-4" /> Official registers</button>
+          {/* Five labelled tabs are wider than a phone, so on a phone this is a
+              strip that scrolls sideways. From the small breakpoint up it is the
+              same inline switcher as before. */}
+          <div className="mt-4 flex overflow-x-auto rounded-xl border border-slate-200 p-1 sm:inline-flex sm:overflow-visible">
+            <button type="button" onClick={() => setMode("url")} className={`inline-flex min-h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-semibold ${mode === "url" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Link2 className="h-4 w-4" /> Link to a list</button>
+            <button type="button" onClick={() => setMode("text")} className={`inline-flex min-h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-semibold ${mode === "text" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Building2 className="h-4 w-4" /> Paste company data</button>
+            <button type="button" onClick={() => setMode("website")} className={`inline-flex min-h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-semibold ${mode === "website" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Globe className="h-4 w-4" /> Company websites</button>
+            <button type="button" onClick={() => setMode("email")} className={`inline-flex min-h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-semibold ${mode === "email" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><AtSign className="h-4 w-4" /> From email addresses</button>
+            <button type="button" onClick={() => setMode("registry")} className={`inline-flex min-h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-semibold ${mode === "registry" ? "bg-[#0A4FE8] text-white" : "text-slate-600"}`}><Library className="h-4 w-4" /> Official registers</button>
           </div>
           {mode === "registry" ? <div className="mt-4">
             {/* One control for the whole panel. Everything below it is a
@@ -1063,18 +1066,21 @@ export default function ProspectGenerationPage() {
       )}
 
       <section id="prospect-directory" className="rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        {/* The search box, both selects and the filter button are wider than a
+            phone on their own, so the toolbar stacks and each control takes the
+            full width until there is room for a row. */}
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <h2 className="font-bold text-[#07133B]">Directory <span className="text-sm font-semibold text-slate-400">({estimated ? "about " : ""}{total.toLocaleString()})</span>
             {listLoading && companies.length > 0 && <span className="ms-2 inline-flex items-center gap-1.5 align-middle text-xs font-semibold text-[#0A4FE8]"><Loader2 className="h-3 w-3 animate-spin" /> Updating</span>}
           </h2>
-          <div className="flex flex-wrap gap-2">
-            <div className="relative">
-              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, domain, industry" className="h-10 w-56 rounded-xl border border-slate-200 pl-3 pr-9 text-sm outline-none focus:border-[#0A4FE8]" />
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <div className="relative w-full sm:w-auto">
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, domain, industry" className="h-10 w-full rounded-xl border border-slate-200 pl-3 pr-9 text-sm outline-none focus:border-[#0A4FE8] sm:w-56" />
               {listLoading && search ? <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-slate-400" /> : null}
             </div>
             <Select value={sort} onChange={setSort} options={[["score", "Deal score, highest first"], ["score_asc", "Deal score, lowest first"], ["name_asc", "Name A to Z"], ["name_desc", "Name Z to A"], ["founded_new", "Newest founded"], ["founded_old", "Oldest founded"], ["staff_desc", "Most staff"], ["staff_asc", "Fewest staff"], ["countries", "Most countries"], ["newest", "Recently added"]]} />
             <Select value={String(pageSize)} onChange={(value) => { setPage(0); setPageSize(Number(value)); }} options={PAGE_SIZES.map((size) => [String(size), `${size} per page`] as [string, string])} />
-            <button onClick={() => setShowFilters((current) => !current)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8]"><SlidersHorizontal className="h-4 w-4" /> Filters{activeFilterCount ? ` (${activeFilterCount})` : ""}</button>
+            <button onClick={() => setShowFilters((current) => !current)} className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8] sm:w-auto sm:justify-start"><SlidersHorizontal className="h-4 w-4" /> Filters{activeFilterCount ? ` (${activeFilterCount})` : ""}</button>
           </div>
         </div>
 
@@ -1160,7 +1166,7 @@ export default function ProspectGenerationPage() {
         {/* The issues we sell against. Holding two down narrows to companies
             that have both, which is how a person reads two pressed buttons. */}
         <div className="mb-4">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Issues to fix</p>
+          <p className="mb-2 text-xs font-semibold text-slate-500">Issues to fix</p>
           <div className="flex flex-wrap items-center gap-2">
             {PROSPECT_ISSUES.map((issue) => {
               const active = activeIssues.includes(issue.key);
@@ -1263,7 +1269,9 @@ export default function ProspectGenerationPage() {
                   {/* On desktop the actions keep one clean row on the right and
                       the tags wrap into tight lines beside the name, rather
                       than the buttons breaking onto a second row. */}
-                  <div className="flex flex-wrap items-start justify-between gap-3 lg:flex-nowrap">
+                  {/* On a phone the actions take a row of their own instead of
+                      squeezing the company name into the width left over. */}
+                  <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between lg:flex-nowrap">
                     <div className="min-w-0 lg:flex-1">
                       <div className="flex flex-wrap items-center gap-2 lg:gap-x-1.5 lg:gap-y-1.5">
                         <h3 className="font-bold text-[#07133B]">{company.company_name}</h3>
@@ -1390,9 +1398,11 @@ export default function ProspectGenerationPage() {
               ))}
             </ul>}
 
-        {total > pageSize && <div className="mt-5 flex items-center justify-between gap-3 text-sm">
+        {/* Previous and Next keep one row on a phone and the page count drops
+            below them, rather than the three together overflowing the card. */}
+        {total > pageSize && <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm">
           <button onClick={() => setPage((current) => Math.max(0, current - 1))} disabled={page === 0} className="min-h-10 rounded-xl border border-slate-200 px-4 font-semibold text-slate-700 disabled:opacity-50">Previous</button>
-          <span className="text-slate-500">Page {(page + 1).toLocaleString()} of {Math.ceil(total / pageSize).toLocaleString()}{estimated ? " (estimated)" : ""}</span>
+          <span className="order-last w-full text-center text-slate-500 sm:order-none sm:w-auto sm:text-start">Page {(page + 1).toLocaleString()} of {Math.ceil(total / pageSize).toLocaleString()}{estimated ? " (estimated)" : ""}</span>
           <button onClick={() => setPage((current) => current + 1)} disabled={(page + 1) * pageSize >= total} className="min-h-10 rounded-xl border border-slate-200 px-4 font-semibold text-slate-700 disabled:opacity-50">Next</button>
         </div>}
       </section>
@@ -1457,7 +1467,9 @@ function Labelled({ label, children }: { label: string; children: React.ReactNod
 }
 
 function Select({ value, onChange, options, full }: { value: string; onChange: (value: string) => void; options: Array<[string, string]>; full?: boolean }) {
-  return <select value={value} onChange={(event) => onChange(event.target.value)} className={`h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#0A4FE8] ${full ? "w-full" : ""}`}>
+  // Full width on a phone, its natural width from the small breakpoint up: a
+  // select sized by its longest option is wider than the screen on its own.
+  return <select value={value} onChange={(event) => onChange(event.target.value)} className={`h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#0A4FE8] ${full ? "" : "sm:w-auto"}`}>
     {options.map(([optionValue, optionLabel]) => <option key={optionValue} value={optionValue}>{optionLabel}</option>)}
   </select>;
 }

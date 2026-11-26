@@ -583,8 +583,8 @@ export default function BiodataForm() {
 
       {/* The save state and the submit sit together at the bottom, because
           that is where somebody looks when they think they have finished. */}
-      <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
-        <p className="text-xs text-slate-500">
+      <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t border-slate-200 bg-white/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:rounded-2xl sm:border sm:pb-3">
+        <p className="min-w-0 text-xs text-slate-500">
           {saveState === "saving" ? "Saving" : saveState === "saved" ? "Saved" : saveState === "error" ? "Could not save. Check your connection." : "Changes save as you make them."}
         </p>
         {!submitted && (
@@ -592,7 +592,7 @@ export default function BiodataForm() {
             type="button"
             onClick={submit}
             disabled={submitting}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white hover:bg-[#0846cf] disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white hover:bg-[#0846cf] disabled:opacity-50 sm:shrink-0"
           >
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarDays className="h-4 w-4" />}
             Submit my biodata

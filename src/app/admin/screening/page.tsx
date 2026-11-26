@@ -169,7 +169,7 @@ function CandidatesTab() {
           {groups.map((g) => (
             <div key={g.title}>
               <div className="mb-2 flex items-center gap-2 px-1">
-                <h3 className="text-xs font-bold uppercase tracking-wide text-gray-400">{g.title}</h3>
+                <h3 className="text-xs font-bold text-gray-400">{g.title}</h3>
                 <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-500">{g.items.length}</span>
               </div>
               {g.roleId && (
@@ -215,7 +215,7 @@ function CandidateRow({ c, onOpen }: { c: Candidate; onOpen: () => void }) {
         <div className="flex items-center gap-2">
           <p className="truncate font-semibold text-gray-900">{c.full_name}</p>
           {c.application_status !== "shortlisted" && (
-            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase text-rose-600">{c.application_status}</span>
+            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600">{c.application_status}</span>
           )}
         </div>
         <p className="truncate text-xs text-gray-400">{c.email} · {c.role_title || "No role"} · {c.tracking_code}</p>

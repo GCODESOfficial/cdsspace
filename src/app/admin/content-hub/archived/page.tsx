@@ -45,12 +45,12 @@ export default function ArchivedContentPage() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item) => (
             <div key={item.id} className="flex flex-col rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-              <Link href={`/admin/content-hub/library?id=${item.id}`} className="text-[14px] font-bold text-[#0D1B39] hover:text-[#0A4FE8]">{item.title}</Link>
+              <Link href={`/admin/content-hub/library?id=${item.id}`} className="block break-words text-[14px] font-bold text-[#0D1B39] hover:text-[#0A4FE8]">{item.title}</Link>
               <p className="mt-1 line-clamp-2 text-[12px] text-gray-500">{item.body || "No caption"}</p>
               <div className="mt-2"><PlatformPills platforms={item.platforms} /></div>
               <div className="mt-3 flex gap-2">
-                <button onClick={() => restore(item.id)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-[12px] font-semibold text-[#0D1B39] hover:bg-blue-50 hover:border-blue-200"><RotateCcw className="h-3.5 w-3.5" /> Restore</button>
-                <button onClick={() => remove(item.id)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 px-3 py-2 text-[12px] font-semibold text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
+                <button onClick={() => restore(item.id)} className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 sm:min-h-0 text-[12px] font-semibold text-[#0D1B39] hover:bg-blue-50 hover:border-blue-200"><RotateCcw className="h-3.5 w-3.5" /> Restore</button>
+                <button onClick={() => remove(item.id)} className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl border border-red-200 px-3 py-2 sm:min-h-0 sm:min-w-0 text-[12px] font-semibold text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
               </div>
             </div>
           ))}

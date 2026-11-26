@@ -61,11 +61,11 @@ export const HelpingBrands = () => {
                     className="mb-24 lg:mb-32"
                 />
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-12 gap-y-20 max-w-[1000px] mx-auto px-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-12 gap-y-20 max-w-[1000px] mx-auto px-0 sm:px-6">
                     {services.map((service, idx) => (
                         <div key={service.title} className="flex flex-col items-center animate-reveal opacity-0" style={{ animationDelay: `${idx * 0.1}s` }}>
                             {/* The Floating Asset Container */}
-                            <div className="w-[312px] h-[160px] bg-gradient-to-t from-white to-[#f4f6fb] rounded-[24px] relative group cursor-pointer border border-brand-stroke/50 shadow-sm transition-all duration-500 hover:shadow-xl hover:border-brand-blue/20 flex items-end justify-center pb-5">
+                            <div className="w-full max-w-[312px] h-[160px] bg-gradient-to-t from-white to-[#f4f6fb] rounded-[24px] relative group cursor-pointer border border-brand-stroke/50 shadow-sm transition-all duration-500 hover:shadow-xl hover:border-brand-blue/20 flex items-end justify-center pb-5">
                                 {service.assets.map((asset, aIdx) => (
                                     <motion.div
                                         key={aIdx}

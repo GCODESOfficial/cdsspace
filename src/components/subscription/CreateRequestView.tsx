@@ -350,19 +350,20 @@ export const CreateRequestView = ({
             {/* Header Area Container */}
             <div className="max-w-[800px] mx-auto w-full px-1">
                 <div className="mt-3 lg:mt-5 xl:mt-[24px] bg-white border border-brand-stroke rounded-[10px] lg:rounded-[16px] xl:rounded-[20px] p-2.5 lg:p-4 xl:p-[16px] 2xl:p-[20px] flex flex-row items-center justify-between gap-3 lg:gap-4 sticky top-4 z-50 shadow-sm border-b-2">
-                    <div className="flex items-center gap-2 lg:gap-3 xl:gap-[16px] 2xl:gap-[24px]">
+                    <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-3 xl:gap-[16px] 2xl:gap-[24px]">
                         <button
+                            aria-label="Go back"
                             onClick={onBack}
                             className="w-6 h-6 lg:w-8 lg:h-8 xl:w-[36px] xl:h-[36px] 2xl:w-[42px] 2xl:h-[42px] flex items-center justify-center hover:bg-brand-bg rounded-full transition-all cursor-pointer group shrink-0"
                         >
                             <ArrowLeft size={16} className="text-brand-navy group-hover:-translate-x-1 transition-transform lg:w-4 lg:h-4 xl:w-[20px] xl:h-[20px] 2xl:w-[24px] 2xl:h-[24px]" />
                         </button>
-                        <div className="flex flex-col">
+                        <div className="flex min-w-0 flex-col">
                             <h1 className="text-brand-navy text-[15px] lg:text-[18px] xl:text-[22px] 2xl:text-[24px] font-bold leading-tight">New design request</h1>
                             <p className="text-brand-mute text-[9px] lg:text-[11px] xl:text-[13px] 2xl:text-[14px] font-medium tracking-tight mt-0.5 lg:mt-1">Build the brief, refine it with AI, then send it to the design team</p>
                         </div>
                     </div>
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-brand-mute">
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-right text-[10px] font-medium text-brand-mute">
                         {draftState === "saving" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
                         {draftState === "loading" ? "Restoring draft" : draftState === "saving" ? "Saving" : draftState === "error" ? "Draft save needs attention" : "Draft saved"}
                     </span>

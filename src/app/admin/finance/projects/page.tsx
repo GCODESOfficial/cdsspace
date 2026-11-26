@@ -97,43 +97,43 @@ export default function ProjectsPage() {
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
             <Button className="h-11 px-5 rounded-xl bg-[#0A4FE8] hover:bg-[#083FC2] shadow-lg shadow-blue-600/30">
-              <Plus className="w-4 h-4 mr-1.5" /> New Project
+              <Plus className="w-4 h-4 mr-1.5" /> New project
             </Button>
           </DialogTrigger>
           <DialogContent className="bg-white max-w-xl rounded-2xl border-0 shadow-2xl p-7">
-            <ModalHeader icon={Briefcase} title="Create Project" subtitle="Set up a new client engagement" />
+            <ModalHeader icon={Briefcase} title="Create project" subtitle="Set up a new client engagement" />
             <div className="space-y-4 mt-2">
               <div>
-                <Label className="text-xs uppercase tracking-wide text-gray-500">Project Name</Label>
+                <Label className="text-xs text-gray-500">Project name</Label>
                 <Input className="h-11 rounded-xl mt-1.5" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Website Redesign" />
               </div>
               <div>
-                <Label className="text-xs uppercase tracking-wide text-gray-500">Client</Label>
+                <Label className="text-xs text-gray-500">Client</Label>
                 <Input className="h-11 rounded-xl mt-1.5" value={form.client} onChange={(e) => setForm({ ...form, client: e.target.value })} placeholder="Client name" />
               </div>
               <div>
-                <Label className="text-xs uppercase tracking-wide text-gray-500">Client account email</Label>
+                <Label className="text-xs text-gray-500">Client account email</Label>
                 <Input type="email" className="h-11 rounded-xl mt-1.5" value={form.client_email} onChange={(e) => setForm({ ...form, client_email: e.target.value })} placeholder="client@example.com" />
               </div>
               <div>
-                <Label className="text-xs uppercase tracking-wide text-gray-500">Currency</Label>
+                <Label className="text-xs text-gray-500">Currency</Label>
                 <Select value={form.currency} onValueChange={(v) => setForm({ ...form, currency: v as Currency })}>
                   <SelectTrigger className="h-11 rounded-xl mt-1.5"><SelectValue /></SelectTrigger>
                   <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <Label className="text-xs uppercase tracking-wide text-gray-500">Start</Label>
+                  <Label className="text-xs text-gray-500">Start</Label>
                   <Input type="date" className="h-11 rounded-xl mt-1.5" value={form.duration_start} onChange={(e) => setForm({ ...form, duration_start: e.target.value })} />
                 </div>
                 <div>
-                  <Label className="text-xs uppercase tracking-wide text-gray-500">End</Label>
+                  <Label className="text-xs text-gray-500">End</Label>
                   <Input type="date" className="h-11 rounded-xl mt-1.5" value={form.duration_end} onChange={(e) => setForm({ ...form, duration_end: e.target.value })} />
                 </div>
               </div>
               <div>
-                <Label className="text-xs uppercase tracking-wide text-gray-500">Notes</Label>
+                <Label className="text-xs text-gray-500">Notes</Label>
                 <Textarea className="rounded-xl mt-1.5 min-h-[80px]" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
               </div>
               <p className="text-xs text-gray-500 bg-blue-50/60 border border-blue-100 rounded-xl p-3">
@@ -143,7 +143,7 @@ export default function ProjectsPage() {
             <DialogFooter className="mt-5">
               <Button variant="outline" className="h-11 px-5 rounded-xl" onClick={() => setOpen(false)}>Cancel</Button>
               <Button onClick={create} disabled={saving} className="h-11 px-5 rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30">
-                {saving ? "Creating…" : "Create Project"}
+                {saving ? "Creating…" : "Create project"}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -152,9 +152,9 @@ export default function ProjectsPage() {
     >
       {/* summary stat row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
-        <StatCard icon={Briefcase} label="Total Projects" value={String(projects.length)} accent="bg-[#0A4FE8]" />
-        <StatCard icon={Wallet} label={`Combined Budget · ${displayCurrency}`} value={formatMoney(totals.budget, displayCurrency)} accent="from-emerald-500 to-teal-500" />
-        <StatCard icon={Banknote} label={`Combined Paid · ${displayCurrency}`} value={formatMoney(totals.paid, displayCurrency)} accent="from-fuchsia-500 to-pink-500" />
+        <StatCard icon={Briefcase} label="Total projects" value={String(projects.length)} accent="bg-[#0A4FE8]" />
+        <StatCard icon={Wallet} label={`Combined budget · ${displayCurrency}`} value={formatMoney(totals.budget, displayCurrency)} accent="from-emerald-500 to-teal-500" />
+        <StatCard icon={Banknote} label={`Combined paid · ${displayCurrency}`} value={formatMoney(totals.paid, displayCurrency)} accent="from-fuchsia-500 to-pink-500" />
       </div>
 
       {loading ? (
@@ -174,27 +174,27 @@ export default function ProjectsPage() {
             return (
               <Link key={p.id} href={`/admin/finance/projects/${p.id}`} className="group">
                 <div className={`${glassCard} p-6 h-full transition hover:-translate-y-0.5 hover:shadow-[0_20px_50px_rgba(15,40,90,0.10)]`}>
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-11 h-11 rounded-xl bg-[#0A4FE8] grid place-items-center text-white font-semibold shadow-lg shadow-blue-600/20">
+                  <div className="flex items-start justify-between gap-2 mb-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="w-11 h-11 shrink-0 rounded-xl bg-[#0A4FE8] grid place-items-center text-white font-semibold shadow-lg shadow-blue-600/20">
                         {p.name.charAt(0).toUpperCase()}
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <h3 className="font-semibold text-gray-900 leading-tight">{p.name}</h3>
-                        <p className="text-xs text-gray-500">{p.client}</p>
+                        <p className="truncate text-xs text-gray-500">{p.client}</p>
                       </div>
                     </div>
-                    <span className={`text-[10px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-full ${STATUS_STYLES[p.status] ?? STATUS_STYLES.new}`}>{p.status.replace(/_/g, " ")}</span>
+                    <span className={`shrink-0 text-[10px] capitalize font-semibold px-2.5 py-1 rounded-full ${STATUS_STYLES[p.status] ?? STATUS_STYLES.new}`}>{p.status.replace(/_/g, " ")}</span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 mb-4">
                     <div className="rounded-xl bg-gray-50/80 px-3 py-2.5">
-                      <div className="text-[10px] uppercase tracking-wider text-gray-500">Budget</div>
+                      <div className="text-[10px] text-gray-500">Budget</div>
                       <div className="font-semibold text-gray-900">{formatMoney(convertFinanceAmount(p.total_budget, p.currency, displayCurrency, rates), displayCurrency)}</div>
                       {p.currency !== displayCurrency && <div className="truncate text-[9px] text-gray-400">Original: {formatMoney(p.total_budget, p.currency)}</div>}
                     </div>
                     <div className="rounded-xl bg-emerald-50/80 px-3 py-2.5">
-                      <div className="text-[10px] uppercase tracking-wider text-emerald-700">Paid</div>
+                      <div className="text-[10px] text-emerald-700">Paid</div>
                       <div className="font-semibold text-emerald-800">{formatMoney(convertFinanceAmount(p.total_paid, p.currency, displayCurrency, rates), displayCurrency)}</div>
                       {p.currency !== displayCurrency && <div className="truncate text-[9px] text-emerald-600/70">Original: {formatMoney(p.total_paid, p.currency)}</div>}
                     </div>

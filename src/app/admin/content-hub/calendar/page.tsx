@@ -60,9 +60,9 @@ export default function ContentCalendarPage() {
       subtitle="Every scheduled post on one calendar. Click a day to see what's going out and who's posting."
       action={
         <div className="flex items-center gap-2">
-          <button onClick={() => setCursor((c) => ({ y: c.m === 0 ? c.y - 1 : c.y, m: c.m === 0 ? 11 : c.m - 1 }))} className="rounded-xl border border-gray-200 p-2 text-gray-500 hover:bg-gray-50"><ChevronLeft className="h-4 w-4" /></button>
-          <span className="min-w-[150px] text-center text-[14px] font-bold text-[#0D1B39]">{monthLabel}</span>
-          <button onClick={() => setCursor((c) => ({ y: c.m === 11 ? c.y + 1 : c.y, m: c.m === 11 ? 0 : c.m + 1 }))} className="rounded-xl border border-gray-200 p-2 text-gray-500 hover:bg-gray-50"><ChevronRight className="h-4 w-4" /></button>
+          <button onClick={() => setCursor((c) => ({ y: c.m === 0 ? c.y - 1 : c.y, m: c.m === 0 ? 11 : c.m - 1 }))} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-gray-200 p-2 text-gray-500 hover:bg-gray-50 sm:min-h-0 sm:min-w-0"><ChevronLeft className="h-4 w-4" /></button>
+          <span className="min-w-[132px] text-center sm:min-w-[150px] text-[14px] font-bold text-[#0D1B39]">{monthLabel}</span>
+          <button onClick={() => setCursor((c) => ({ y: c.m === 11 ? c.y + 1 : c.y, m: c.m === 11 ? 0 : c.m + 1 }))} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-gray-200 p-2 text-gray-500 hover:bg-gray-50 sm:min-h-0 sm:min-w-0"><ChevronRight className="h-4 w-4" /></button>
         </div>
       }
     >
@@ -70,7 +70,7 @@ export default function ContentCalendarPage() {
         <section className="rounded-2xl border border-gray-100 bg-white p-3 shadow-sm sm:p-4">
           {loading && <div className="mb-2 flex justify-center"><Loader2 className="h-4 w-4 animate-spin text-[#0A4FE8]" /></div>}
           <div className="grid grid-cols-7 gap-1">
-            {DOW.map((d) => <div key={d} className="pb-2 text-center text-[10.5px] font-bold uppercase tracking-wider text-gray-400">{d}</div>)}
+            {DOW.map((d) => <div key={d} className="pb-2 text-center text-[10.5px] font-bold text-gray-400">{d}</div>)}
             {cells.map((key, i) => {
               if (!key) return <div key={`b${i}`} />;
               const list = byDay.get(key) || [];
@@ -78,7 +78,7 @@ export default function ContentCalendarPage() {
               const isToday = key === todayKey;
               return (
                 <button key={key} type="button" onClick={() => setSelectedDay(key)}
-                  className={`min-h-[84px] rounded-xl border p-1.5 text-left transition ${selectedDay === key ? "border-[#0A4FE8] ring-2 ring-blue-100" : "border-gray-100 hover:border-blue-200"}`}>
+                  className={`min-h-[72px] rounded-xl border p-1 text-left transition sm:min-h-[84px] sm:p-1.5 ${selectedDay === key ? "border-[#0A4FE8] ring-2 ring-blue-100" : "border-gray-100 hover:border-blue-200"}`}>
                   <span className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${isToday ? "bg-[#0A4FE8] text-white" : "text-gray-500"}`}>{day}</span>
                   <div className="mt-1 space-y-0.5">
                     {list.slice(0, 3).map((it) => (

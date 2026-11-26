@@ -163,6 +163,7 @@ export function AdminChatFab() {
         onKeyDown={onLauncherKeyDown}
         aria-label="Client and team chat (drag, or use arrow keys, to move)"
         title="Client and team chat"
+        data-floating-widget="admin-chat"
         className={`fixed z-[132] grid h-12 w-12 touch-none place-items-center rounded-full bg-[#0A4FE8] text-white shadow-xl shadow-blue-900/30 hover:bg-[#083EC0] focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-400/40 ${
           dragging ? "cursor-grabbing transition-none" : "cursor-grab transition"
         }`}

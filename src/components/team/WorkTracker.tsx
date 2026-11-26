@@ -397,7 +397,8 @@ export function WorkTracker() {
           setHidden(false);
           window.localStorage.setItem("cds.work-focus.hidden", "false");
         }}
-        className="fixed right-0 top-24 z-[70] grid h-10 w-9 place-items-center rounded-l-xl border border-r-0 border-slate-200 bg-white text-[#0A4FE8] shadow-md transition hover:w-11 hover:bg-blue-50"
+        data-floating-widget="work-focus"
+        className="layer-chrome fixed right-0 top-24 grid h-10 w-9 place-items-center rounded-l-xl border border-r-0 border-slate-200 bg-white text-[#0A4FE8] shadow-md transition hover:w-11 hover:bg-blue-50"
         aria-label="Show work focus"
         title="Show work focus"
       >
@@ -409,7 +410,8 @@ export function WorkTracker() {
   return (
     <div
       ref={widgetRef}
-      className="fixed right-4 top-24 z-[70] flex max-w-[calc(100vw-1rem)] flex-col sm:right-6"
+      data-floating-widget="work-focus"
+      className="layer-chrome fixed right-4 top-24 flex max-w-[calc(100vw-1rem)] flex-col sm:right-6"
       style={position ? { left: position.x, top: position.y, right: "auto" } : undefined}
     >
       {expanded && (

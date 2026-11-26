@@ -96,10 +96,10 @@ export default function PayrollRunPage({ params }: { params: Promise<{ id: strin
           <Button variant="outline" className="h-11 px-4 rounded-xl text-red-600 border-red-200 hover:bg-red-50" onClick={removeRun}>Delete</Button>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-              <Button className="h-11 px-5 rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30"><Plus className="w-4 h-4 mr-1.5" /> Add Item</Button>
+              <Button className="h-11 px-5 rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30"><Plus className="w-4 h-4 mr-1.5" /> Add item</Button>
             </DialogTrigger>
             <DialogContent className="bg-white max-w-md rounded-2xl border-0 shadow-2xl p-7">
-              <ModalHeader icon={UserPlus} title="Add Payroll Item" subtitle="Pull from employee or enter manually" accent="bg-[#0A4FE8]" />
+              <ModalHeader icon={UserPlus} title="Add payroll item" subtitle="Pull from employee or enter manually" accent="bg-[#0A4FE8]" />
               <div className="space-y-4 mt-2">
                 <Field label="Employee (optional)">
                   <Select value={form.employee_id || "_manual"} onValueChange={pickEmployee}>
@@ -110,7 +110,7 @@ export default function PayrollRunPage({ params }: { params: Promise<{ id: strin
                     </SelectContent>
                   </Select>
                 </Field>
-                <Field label="Account Number"><Input className="h-11 rounded-xl" value={form.account_number} onChange={(e) => setForm({ ...form, account_number: e.target.value })} /></Field>
+                <Field label="Account number"><Input className="h-11 rounded-xl" value={form.account_number} onChange={(e) => setForm({ ...form, account_number: e.target.value })} /></Field>
                 <Field label="Amount"><Input type="number" className="h-11 rounded-xl" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
                 <Field label="Bank">
                   <BankPicker value={form.bank_code} onChange={(code, name) => setForm({ ...form, bank_code: code, bank_name: name })} />
@@ -127,7 +127,7 @@ export default function PayrollRunPage({ params }: { params: Promise<{ id: strin
       }
     >
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8">
-        <StatCard icon={Banknote} label="Total Amount" value={formatMoney(convertFinanceAmount(run.total, run.currency, displayCurrency, rates), displayCurrency)} sub={run.currency !== displayCurrency ? `Original: ${formatMoney(run.total, run.currency)}` : undefined} accent="bg-[#0A4FE8]" />
+        <StatCard icon={Banknote} label="Total amount" value={formatMoney(convertFinanceAmount(run.total, run.currency, displayCurrency, rates), displayCurrency)} sub={run.currency !== displayCurrency ? `Original: ${formatMoney(run.total, run.currency)}` : undefined} accent="bg-[#0A4FE8]" />
         <StatCard icon={ListOrdered} label="Items" value={String(items.length)} accent="bg-[#0A4FE8]" />
       </div>
 
@@ -135,10 +135,13 @@ export default function PayrollRunPage({ params }: { params: Promise<{ id: strin
         <div className={`${glassCard} p-12 text-center text-gray-500`}>No items yet - add an item to get started.</div>
       ) : (
         <div className={`${glassCard} overflow-hidden`}>
-          <table className="w-full text-sm">
+          {/* The row is wider than a phone, so it scrolls inside its own card
+              instead of widening the page. */}
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-sm">
             <thead className="bg-white/50">
-              <tr className="text-left text-[11px] uppercase tracking-wider text-gray-500">
-                <th className="px-5 py-4">Account Number</th>
+              <tr className="text-left text-[11px] font-semibold text-gray-500">
+                <th className="px-5 py-4">Account number</th>
                 <th className="px-5 py-4">Amount</th>
                 <th className="px-5 py-4">Bank</th>
                 <th className="px-5 py-4">Narration</th>
@@ -162,6 +165,7 @@ export default function PayrollRunPage({ params }: { params: Promise<{ id: strin
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </FinanceShell>
@@ -169,5 +173,5 @@ export default function PayrollRunPage({ params }: { params: Promise<{ id: strin
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div><Label className="text-xs uppercase tracking-wide text-gray-500">{label}</Label><div className="mt-1.5">{children}</div></div>;
+  return <div><Label className="text-xs text-gray-500">{label}</Label><div className="mt-1.5">{children}</div></div>;
 }

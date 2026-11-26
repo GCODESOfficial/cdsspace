@@ -74,11 +74,11 @@ export default function AdminCdocsPage() {
   const totalComments = docs.reduce((s, d) => s + d.open_comments, 0);
 
   return (
-    <div className="p-8 max-w-[1200px]">
-      <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-        <div>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-[1200px]">
+      <div className="flex flex-col gap-3 mb-6 sm:flex-row sm:items-center sm:justify-between sm:flex-wrap">
+        <div className="min-w-0">
           <p className="text-[#0A4FE8] text-sm font-semibold">Workspace</p>
-          <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">cDocs</h1>
+          <h1 className="text-2xl sm:text-[28px] font-bold text-[#0D1B39] tracking-tight">cDocs</h1>
           <p className="text-gray-400 text-[13px] mt-1">
             Internal docs, knowledge base, and playbooks - versioned and commentable.
           </p>
@@ -86,7 +86,7 @@ export default function AdminCdocsPage() {
         <button
           onClick={createDoc}
           disabled={creating}
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition disabled:opacity-50"
+          className="inline-flex h-10 items-center justify-center gap-2 px-5 bg-[#0A4FE8] sm:h-auto sm:py-2.5 text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition disabled:opacity-50"
         >
           {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
           New doc
@@ -94,7 +94,7 @@ export default function AdminCdocsPage() {
       </div>
 
       {/* Rollup cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         <RollupCard icon={FileText} label="Docs" value={docs.length} />
         <RollupCard icon={Eye} label="Views" value={totalViews} />
         <RollupCard icon={MessageSquare} label="Open comments" value={totalComments} />
@@ -111,12 +111,12 @@ export default function AdminCdocsPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search title or department…"
-          className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-gray-200 text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-100"
+          className="w-full h-10 pl-9 pr-3 rounded-xl bg-white sm:h-auto sm:py-2.5 border border-gray-200 text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-100"
         />
       </div>
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100">
+        <div className="px-4 sm:px-6 py-4 border-b border-gray-100">
           <h2 className="text-[15px] font-semibold text-[#0D1B39]">
             All docs <span className="text-gray-400 font-normal">({filtered.length})</span>
           </h2>
@@ -133,33 +133,33 @@ export default function AdminCdocsPage() {
               <Link
                 key={d.doc_id}
                 href={`/team/cdocs/${d.slug}`}
-                className="px-6 py-4 flex items-start gap-4 hover:bg-gray-50/50 transition group"
+                className="px-4 sm:px-6 py-4 flex items-start gap-3 sm:gap-4 hover:bg-gray-50/50 transition group"
               >
                 <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#0A4FE8] flex items-center justify-center shrink-0">
                   <FileText className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <p className="text-[14px] font-semibold text-[#0D1B39] group-hover:text-[#0A4FE8]">
+                    <p className="text-[14px] font-semibold text-[#0D1B39] break-words min-w-0 group-hover:text-[#0A4FE8]">
                       {d.title}
                     </p>
                     {d.is_archived && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
                         Archived
                       </span>
                     )}
                     {d.is_pinned && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#0A4FE8] text-white">
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#0A4FE8] text-white">
                         Pinned
                       </span>
                     )}
                     {d.department && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-50 text-[#0A4FE8]">
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-[#0A4FE8]">
                         {d.department}
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-4 text-[11px] text-gray-500 mt-1 flex-wrap">
+                  <div className="flex items-center gap-x-4 gap-y-1 text-[11px] text-gray-500 mt-1 flex-wrap">
                     <span className="inline-flex items-center gap-1">
                       <Eye className="w-3 h-3" />
                       {d.views}
@@ -195,11 +195,11 @@ function RollupCard({
 }) {
   return (
     <div className="bg-white rounded-2xl border border-gray-100 p-4 flex items-center gap-3">
-      <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#0A4FE8] flex items-center justify-center">
+      <div className="w-10 h-10 shrink-0 rounded-xl bg-blue-50 text-[#0A4FE8] flex items-center justify-center">
         <Icon className="w-4 h-4" />
       </div>
-      <div>
-        <p className="text-[10px] uppercase tracking-wider font-bold text-gray-400">{label}</p>
+      <div className="min-w-0">
+        <p className="text-[10px] font-bold text-gray-400">{label}</p>
         <p className="text-[22px] font-bold text-[#0D1B39]">{value}</p>
       </div>
     </div>

@@ -161,7 +161,10 @@ export function NotificationBell() {
       {open && (
         <>
           <div className="fixed inset-0 z-40 bg-[#040B37]/10 backdrop-blur-[1px]" onClick={() => setOpen(false)} />
-          <div className="fixed left-3 right-3 top-[4.75rem] z-50 flex max-h-[min(72dvh,calc(100dvh-6rem))] flex-col overflow-hidden rounded-[24px] border border-brand-stroke/40 bg-white shadow-xl md:absolute md:left-auto md:right-0 md:top-auto md:mt-2 md:w-[380px] md:max-h-[480px] md:rounded-2xl">
+          {/* On a phone the team header is two rows tall, so a panel pinned
+              just below the top edge lands on the search field. Dock it to the
+              bottom edge instead and keep the desktop anchor untouched. */}
+          <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-3 z-50 flex max-h-[min(72dvh,calc(100dvh-7rem))] flex-col md:bottom-auto overflow-hidden rounded-[24px] border border-brand-stroke/40 bg-white shadow-xl md:absolute md:left-auto md:right-0 md:top-auto md:mt-2 md:w-[380px] md:max-h-[480px] md:rounded-2xl">
             <div className="flex flex-col gap-2 px-4 py-3 border-b border-brand-stroke/30 sm:flex-row sm:items-center sm:justify-between">
               <p className="font-bold text-brand-navy text-[18px] leading-tight">Notifications</p>
               {unread.length > 0 && (

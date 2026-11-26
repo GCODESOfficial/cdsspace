@@ -302,7 +302,7 @@ export function StaffSignInForm({ initialTab = "admin" }: { initialTab?: Tab }) 
               required
               disabled={isLoading}
               autoComplete={isAdmin ? "email" : "username"}
-              className="w-full bg-transparent outline-none text-brand-navy text-[13px] lg:text-[14px] 2xl:text-[15px] font-medium placeholder:text-brand-mute disabled:opacity-50"
+              className="w-full bg-transparent outline-none text-brand-navy text-[16px] lg:text-[14px] 2xl:text-[15px] font-medium placeholder:text-brand-mute disabled:opacity-50"
             />
           </div>
         </div>
@@ -320,7 +320,7 @@ export function StaffSignInForm({ initialTab = "admin" }: { initialTab?: Tab }) 
               required
               disabled={isLoading}
               autoComplete="current-password"
-              className="w-full bg-transparent outline-none text-brand-navy text-[13px] lg:text-[14px] 2xl:text-[15px] font-medium placeholder:text-brand-mute disabled:opacity-50"
+              className="w-full bg-transparent outline-none text-brand-navy text-[16px] lg:text-[14px] 2xl:text-[15px] font-medium placeholder:text-brand-mute disabled:opacity-50"
             />
             <button
               type="button"

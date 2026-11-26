@@ -46,7 +46,7 @@ export default function DealsOverviewPage() {
               <ArrowRight className="h-5 w-5 text-slate-300 transition group-hover:translate-x-1 group-hover:text-[#0A4FE8]" />
             </div>
             <div className="mt-7 flex items-end justify-between gap-4">
-              <div><h2 className="text-xl font-bold text-[#07133B]">{tool.title}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">{tool.description}</p></div>
+              <div className="min-w-0"><h2 className="text-xl font-bold text-[#07133B]">{tool.title}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">{tool.description}</p></div>
               <div className="shrink-0 text-right"><span className="block text-2xl font-bold text-[#07133B]">{loading ? <Loader2 className="h-5 w-5 animate-spin" /> : metrics[tool.metric] || 0}</span><span className="text-xs text-slate-400">records</span></div>
             </div>
           </Link>

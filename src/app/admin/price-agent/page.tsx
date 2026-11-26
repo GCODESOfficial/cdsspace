@@ -226,7 +226,7 @@ export default function PriceAgentPage() {
     // screen, so the height follows that rather than guessing at a variable.
     <main className="flex h-[calc(100dvh-64px)] min-h-0 flex-col bg-[#F5F8FF] lg:h-[100dvh]">
       <header className="shrink-0 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0A4FE8]">Sales</p>
+        <p className="text-[11px] font-semibold text-[#0A4FE8]">Sales</p>
         <h1 className="mt-0.5 text-xl font-bold text-[#07133B]">Price Agent</h1>
         <p className="mt-0.5 text-[12.5px] text-slate-500">
           Ask what we charge for anything. Answers come from the Price List, the published pricelists, Merch and Banner Commerce, plan pricing and the rate cards, and every answer names where it came from.

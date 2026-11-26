@@ -116,21 +116,21 @@ export default function ContentSettingsPage() {
           <h2 className="text-[15px] font-bold text-[#0D1B39]">Reminder defaults</h2>
           <p className="text-[12px] text-gray-500">Pre-selected when scheduling content in the wizard.</p>
 
-          <p className="mt-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">When to remind</p>
+          <p className="mt-3 mb-2 text-[11px] font-bold text-gray-400">When to remind</p>
           <div className="flex flex-wrap gap-2">
             {REMINDER_OFFSETS.map((o) => (
-              <button key={o.value} onClick={() => setOffsets(toggle(offsets, o.value))} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${offsets.includes(o.value) ? "bg-[#0A4FE8] text-white" : "bg-gray-100 text-gray-600 hover:bg-blue-50"}`}>{o.label}</button>
+              <button key={o.value} onClick={() => setOffsets(toggle(offsets, o.value))} className={`min-h-10 rounded-full px-3 py-1.5 text-[12px] font-semibold transition sm:min-h-0 ${offsets.includes(o.value) ? "bg-[#0A4FE8] text-white" : "bg-gray-100 text-gray-600 hover:bg-blue-50"}`}>{o.label}</button>
             ))}
           </div>
 
-          <p className="mt-4 mb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">Channels</p>
+          <p className="mt-4 mb-2 text-[11px] font-bold text-gray-400">Channels</p>
           <div className="flex flex-wrap gap-2">
             {REMINDER_CHANNELS.map((c) => (
-              <button key={c.value} onClick={() => setChannels(toggle(channels, c.value))} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${channels.includes(c.value) ? "bg-[#0A4FE8] text-white" : "bg-gray-100 text-gray-600 hover:bg-blue-50"}`}>{c.label}</button>
+              <button key={c.value} onClick={() => setChannels(toggle(channels, c.value))} className={`min-h-10 rounded-full px-3 py-1.5 text-[12px] font-semibold transition sm:min-h-0 ${channels.includes(c.value) ? "bg-[#0A4FE8] text-white" : "bg-gray-100 text-gray-600 hover:bg-blue-50"}`}>{c.label}</button>
             ))}
           </div>
 
-          <p className="mt-4 mb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">Default publisher</p>
+          <p className="mt-4 mb-2 text-[11px] font-bold text-gray-400">Default publisher</p>
           <select value={defaultPublisher} onChange={(e) => setDefaultPublisher(e.target.value)} className="h-11 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-[13px] font-medium">
             <option value="">None</option>
             {publishers.map((p) => <option key={p.id} value={p.id}>{p.full_name}{p.role_title ? ` · ${p.role_title}` : ""}</option>)}
@@ -142,7 +142,7 @@ export default function ContentSettingsPage() {
         <h2 className="text-[15px] font-bold text-[#0D1B39]">AI writing</h2>
         <p className="text-[12px] text-gray-500">Defaults the AI Assistant uses when generating captions, hashtags and repurposed posts.</p>
 
-        <div className="mt-4 flex flex-wrap items-end gap-6">
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end sm:gap-6">
           <label className="block">
             <span className="mb-1 flex items-center gap-1.5 text-[12px] font-semibold text-[#0D1B39]"><Hash className="h-3.5 w-3.5 text-[#0A4FE8]" /> Default number of hashtags</span>
             <input
@@ -154,11 +154,11 @@ export default function ContentSettingsPage() {
               className="h-10 w-28 rounded-xl border border-gray-200 bg-gray-50 px-3 text-[13px] font-medium outline-none focus:border-blue-300 focus:bg-white focus:ring-2 focus:ring-blue-100"
             />
           </label>
-          <p className="pb-2 text-[11px] text-gray-400">The AI generates this many hashtags by default (default 3).</p>
+          <p className="text-[11px] text-gray-400 sm:pb-2">The AI generates this many hashtags by default (default 3).</p>
         </div>
 
         <div className="mt-5 border-t border-gray-100 pt-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Best-performing content</p>
+          <p className="text-[11px] font-bold text-gray-400">Best-performing content</p>
           <p className="mt-0.5 text-[12px] text-gray-500">Paste your top posts. The AI studies their hooks, structure, rhythm and voice so it writes more content like them.</p>
 
           <div className="mt-3 grid gap-2">
@@ -192,8 +192,8 @@ export default function ContentSettingsPage() {
               bestExamples.map((ex, i) => (
                 <div key={i} className="rounded-xl border border-gray-100 bg-gray-50 p-3">
                   <div className="flex items-start justify-between gap-2">
-                    <p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-[#0D1B39]">{ex.text}</p>
-                    <button onClick={() => removeExample(i)} className="shrink-0 rounded-full p-1 text-gray-400 transition hover:bg-gray-200 hover:text-rose-500" aria-label="Remove example">
+                    <p className="min-w-0 whitespace-pre-wrap break-words text-[12.5px] leading-relaxed text-[#0D1B39]">{ex.text}</p>
+                    <button onClick={() => removeExample(i)} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-400 transition hover:bg-gray-200 hover:text-rose-500 sm:h-6 sm:w-6" aria-label="Remove example">
                       <X className="h-4 w-4" />
                     </button>
                   </div>

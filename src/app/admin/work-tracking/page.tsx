@@ -255,7 +255,7 @@ export default function AdminWorkActivityPage() {
       <div className="mx-auto max-w-[1600px] space-y-5">
         <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#0A4FE8]">HRM · Activity</p>
+            <p className="text-[11px] font-bold text-[#0A4FE8]">HRM · Activity</p>
             <h1 className="mt-1 text-[30px] font-bold tracking-tight text-[#0D1B39]">Work activity</h1>
             <p className="mt-1 max-w-3xl text-[13px] leading-5 text-slate-500">
               Attendance-linked focus, real Taskboard context and member-declared evidence. Quiet reading or study is never automatically labelled idle.
@@ -263,7 +263,7 @@ export default function AdminWorkActivityPage() {
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <label>
-              <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Date</span>
+              <span className="mb-1 block text-[10px] font-bold text-slate-400">Date</span>
               <input type="date" value={date} onChange={(event) => {
                 setDate(event.target.value);
                 setSelectedMemberId("");
@@ -271,7 +271,7 @@ export default function AdminWorkActivityPage() {
               }} className="h-10 rounded-xl border border-white bg-white px-3 text-[12px] text-[#0D1B39] shadow-sm outline-none" />
             </label>
             <label>
-              <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Department</span>
+              <span className="mb-1 block text-[10px] font-bold text-slate-400">Department</span>
               <select value={department} onChange={(event) => setDepartment(event.target.value)}
                 className="h-10 rounded-xl border border-white bg-white px-3 text-[12px] text-[#0D1B39] shadow-sm outline-none">
                 <option value="">All departments</option>
@@ -379,14 +379,14 @@ export default function AdminWorkActivityPage() {
                           {member.role_title || "Team member"}{member.department ? ` · ${member.department}` : ""}
                         </span>
                       </span>
-                      <span className={`rounded-full px-2 py-1 text-[9.5px] font-bold uppercase ${
+                      <span className={`rounded-full px-2 py-1 text-[9.5px] font-bold ${
                         isLive ? "bg-emerald-50 text-emerald-700" : checkedIn ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500"
                       }`}>
                         {isLive ? "Live" : checkedIn ? "No recent update" : "Not checked in"}
                       </span>
                     </div>
                     <div className="mt-3 rounded-xl bg-slate-50 p-3">
-                      <p className="text-[9.5px] font-bold uppercase tracking-wide text-slate-400">{label(session?.metadata?.focus_category)}</p>
+                      <p className="text-[9.5px] font-bold text-slate-400">{label(session?.metadata?.focus_category)}</p>
                       <p className={`mt-1 line-clamp-2 min-h-9 text-[12px] leading-4.5 ${focus ? "font-semibold text-slate-650" : "text-slate-400"}`}>
                         {focus || "No focus context submitted yet."}
                       </p>
@@ -441,7 +441,7 @@ function Metric({ icon: Icon, label: metricLabel, value, tone = "slate" }: {
   return (
     <div className="rounded-2xl border border-white/80 bg-white p-4 shadow-sm">
       <span className={`grid h-9 w-9 place-items-center rounded-xl ${tones[tone]}`}><Icon className="h-4 w-4" /></span>
-      <p className="mt-3 text-[10px] font-bold uppercase tracking-wide text-slate-400">{metricLabel}</p>
+      <p className="mt-3 text-[10px] font-bold text-slate-400">{metricLabel}</p>
       <p className="mt-0.5 text-[22px] font-bold text-[#0D1B39]">{value}</p>
     </div>
   );
@@ -471,7 +471,7 @@ function MemberActivityDrawer({ data, memberId, loading, working, onClose, onAct
       <aside className="ml-auto flex h-full w-full max-w-[760px] flex-col bg-[#F4F7FD] shadow-2xl">
         <header className="flex items-start justify-between gap-4 border-b border-white bg-white px-5 py-4">
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#0A4FE8]">Member activity</p>
+            <p className="text-[10px] font-bold text-[#0A4FE8]">Member activity</p>
             <h2 className="mt-1 truncate text-[21px] font-bold text-[#0D1B39]">{member?.full_name || "Loading…"}</h2>
             <p className="mt-0.5 text-[11.5px] text-slate-400">{member?.role_title || "Team member"}{member?.department ? ` · ${member.department}` : ""}</p>
           </div>
@@ -497,7 +497,7 @@ function MemberActivityDrawer({ data, memberId, loading, working, onClose, onAct
                   {session?.metadata?.focus_category === "learning" ? <BookOpen className="h-5 w-5" /> : <Activity className="h-5 w-5" />}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-white/45">Current focus · {label(session?.metadata?.focus_category)}</p>
+                  <p className="text-[10px] font-bold text-white/45">Current focus · {label(session?.metadata?.focus_category)}</p>
                   <p className="mt-1 text-[15px] font-semibold leading-6">{session?.metadata?.focus_detail || session?.metadata?.task_title || "No focus submitted."}</p>
                   {session?.metadata?.task_title && (
                     <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[10.5px] text-white/70">
@@ -534,10 +534,10 @@ function MemberActivityDrawer({ data, memberId, loading, working, onClose, onAct
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[11px] font-bold text-[#0D1B39]">{time(snapshot.captured_at)}</span>
                           {(snapshot.ai_categories || []).map((category: string) => (
-                            <span key={category} className="rounded-full bg-blue-50 px-2 py-0.5 text-[9px] font-bold uppercase text-[#0A4FE8]">{label(category)}</span>
+                            <span key={category} className="rounded-full bg-blue-50 px-2 py-0.5 text-[9px] font-bold text-[#0A4FE8]">{label(category)}</span>
                           ))}
                           {snapshot.metadata?.evidence_type && (
-                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold uppercase text-emerald-700">Member confirmed</span>
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold text-emerald-700">Member confirmed</span>
                           )}
                         </div>
                         <p className="mt-1 text-[12.5px] font-semibold leading-5 text-slate-650">{snapshot.ai_summary || (snapshot.capture_kind === "screen" ? "Screen capture" : "Work focus update")}</p>
@@ -606,11 +606,11 @@ function MemberActivityDrawer({ data, memberId, loading, working, onClose, onAct
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Weekly rollup</p>
+                  <p className="text-[10px] font-bold text-slate-400">Weekly rollup</p>
                   <p className="mt-2 text-[11.5px] leading-5 text-slate-600">{weekly?.summary || "Not generated yet."}</p>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Report comparison</p>
+                  <p className="text-[10px] font-bold text-slate-400">Report comparison</p>
                   <p className="mt-2 text-[11.5px] leading-5 text-slate-600">{comparison?.ai_summary || "Not compared yet."}</p>
                 </div>
               </div>
@@ -620,7 +620,7 @@ function MemberActivityDrawer({ data, memberId, loading, working, onClose, onAct
               <h3 className="text-[15px] font-bold text-[#0D1B39]">Past seven days</h3>
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full min-w-[580px] text-left text-[11px]">
-                  <thead className="text-[9.5px] font-bold uppercase tracking-wide text-slate-400">
+                  <thead className="text-[9.5px] font-bold text-slate-400">
                     <tr>
                       <th className="px-2 py-2">Date</th>
                       <th className="px-2 py-2">Attendance</th>
@@ -653,7 +653,7 @@ function MemberActivityDrawer({ data, memberId, loading, working, onClose, onAct
 function SmallMetric({ label: metricLabel, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-white/80 bg-white p-3 shadow-sm">
-      <p className="text-[9px] font-bold uppercase tracking-wide text-slate-400">{metricLabel}</p>
+      <p className="text-[9px] font-bold text-slate-400">{metricLabel}</p>
       <p className="mt-1 truncate text-[13px] font-bold text-[#0D1B39]">{value}</p>
     </div>
   );

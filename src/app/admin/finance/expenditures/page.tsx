@@ -117,11 +117,11 @@ export default function ExpendituresPage() {
         >
           <DialogTrigger asChild>
             <Button onClick={openNew} className="h-11 px-5 rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30">
-              <Plus className="w-4 h-4 mr-1.5" /> New Expenditure
+              <Plus className="w-4 h-4 mr-1.5" /> New expenditure
             </Button>
           </DialogTrigger>
           <DialogContent className="bg-white max-w-xl rounded-2xl border-0 shadow-2xl p-7">
-            <ModalHeader icon={Receipt} title={editing ? "Edit Expenditure" : "New Expenditure"} subtitle="Track outgoing spend, one-time or recurring" accent="from-rose-500 to-red-500" />
+            <ModalHeader icon={Receipt} title={editing ? "Edit expenditure" : "New expenditure"} subtitle="Track outgoing spend, one-time or recurring" accent="from-rose-500 to-red-500" />
             <div className="space-y-4 mt-2">
               <Field label="Title">
                 <SuggestionInput
@@ -162,7 +162,7 @@ export default function ExpendituresPage() {
                       <Field label="Cycle">
                         <Select value={form.recurrence_cycle} onValueChange={(v) => setForm({ ...form, recurrence_cycle: v as Cycle })}>
                           <SelectTrigger className="h-11 rounded-xl bg-white"><SelectValue /></SelectTrigger>
-                          <SelectContent position="popper" sideOffset={4} className="z-[100] bg-white">
+                          <SelectContent position="popper" sideOffset={4} className="layer-popover bg-white">
                             <SelectItem value="daily">Daily</SelectItem>
                             <SelectItem value="weekly">Weekly</SelectItem>
                             <SelectItem value="monthly">Monthly</SelectItem>
@@ -172,7 +172,7 @@ export default function ExpendituresPage() {
                           </SelectContent>
                         </Select>
                       </Field>
-                      <Field label="Next Due"><Input type="date" className="h-11 rounded-xl bg-white" value={form.next_due_date} onChange={(e) => setForm({ ...form, next_due_date: e.target.value })} /></Field>
+                      <Field label="Next due"><Input type="date" className="h-11 rounded-xl bg-white" value={form.next_due_date} onChange={(e) => setForm({ ...form, next_due_date: e.target.value })} /></Field>
                     </div>
                     {form.recurrence_cycle === "custom" && (
                       <Field label="Repeat every (days)">
@@ -200,9 +200,9 @@ export default function ExpendituresPage() {
       }
     >
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
-        <StatCard icon={Receipt} label="Total Spend" value={formatMoney(total, displayCurrency)} accent="from-rose-500 to-red-500" />
+        <StatCard icon={Receipt} label="Total spend" value={formatMoney(total, displayCurrency)} accent="from-rose-500 to-red-500" />
         <StatCard icon={Repeat} label="Recurring" value={formatMoney(recurring, displayCurrency)} accent="from-amber-500 to-orange-500" />
-        <StatCard icon={Zap} label="One-Off" value={formatMoney(oneOff, displayCurrency)} accent="bg-[#0A4FE8]" />
+        <StatCard icon={Zap} label="One-off" value={formatMoney(oneOff, displayCurrency)} accent="bg-[#0A4FE8]" />
       </div>
 
       {loading ? (
@@ -216,9 +216,10 @@ export default function ExpendituresPage() {
         </div>
       ) : (
         <div className={`${glassCard} overflow-hidden`}>
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[840px] text-sm">
             <thead className="bg-white/50">
-              <tr className="text-left text-[11px] uppercase tracking-wider text-gray-500">
+              <tr className="text-left text-[11px] font-semibold text-gray-500">
                 <th className="px-5 py-4">Title</th>
                 <th className="px-5 py-4">Category</th>
                 <th className="px-5 py-4">Date</th>
@@ -238,7 +239,7 @@ export default function ExpendituresPage() {
                     {e.currency !== displayCurrency && <div className="mt-0.5 text-[11px] font-normal text-gray-400">Original: {formatMoney(e.amount, e.currency)}</div>}
                   </td>
                   <td className="px-5 py-4">
-                    {e.recurring ? <span className="text-[10px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700">{e.recurrence_cycle}</span> : <span className="text-xs text-gray-400">one-off</span>}
+                    {e.recurring ? <span className="text-[10px] capitalize font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700">{e.recurrence_cycle}</span> : <span className="text-xs text-gray-400">one-off</span>}
                   </td>
                   <td className="px-5 py-4 text-right">
                     <div className="flex justify-end gap-1">
@@ -250,6 +251,7 @@ export default function ExpendituresPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
       <ActivityPanel page="finance/expenditures" title="Expenditure activity" />
@@ -258,5 +260,5 @@ export default function ExpendituresPage() {
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div><Label className="text-xs uppercase tracking-wide text-gray-500">{label}</Label><div className="mt-1.5">{children}</div></div>;
+  return <div><Label className="text-xs text-gray-500">{label}</Label><div className="mt-1.5">{children}</div></div>;
 }

@@ -1062,7 +1062,7 @@ function EquipmentModal({
         <div className="grid gap-5 p-5 md:grid-cols-2">
           <section className="space-y-4">
             <SectionTitle title="Equipment details" icon={Laptop} />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input
                 label="Asset tag"
                 required
@@ -1088,7 +1088,7 @@ function EquipmentModal({
                 label: type.name,
               }))}
             />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input
                 label="Serial number"
                 value={form.serialNumber}
@@ -1100,7 +1100,7 @@ function EquipmentModal({
                 onChange={(value) => onUpdate("manufacturer", value)}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input
                 label="Model"
                 value={form.model}
@@ -1113,7 +1113,7 @@ function EquipmentModal({
                 options={CONDITIONS}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <SelectField
                 label="Status"
                 value={form.status}
@@ -1146,7 +1146,7 @@ function EquipmentModal({
               ]}
             />
             {form.assignedTeamMemberId && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input
                   label="Date assigned"
                   type="datetime-local"
@@ -1161,7 +1161,7 @@ function EquipmentModal({
                 />
               </div>
             )}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input
                 label="Purchase date"
                 type="date"

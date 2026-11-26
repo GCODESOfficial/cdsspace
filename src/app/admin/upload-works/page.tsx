@@ -362,7 +362,7 @@ export default function UploadWorkPage() {
       <aside className="min-w-0">
         <div className="xl:sticky xl:top-6">
           <div className="mb-2 flex items-center justify-between gap-3">
-            <p className="text-xs font-semibold uppercase text-gray-400">Live preview</p>
+            <p className="text-xs font-semibold text-gray-400">Live preview</p>
             <p className="text-[11px] text-gray-400">
               {heroUrl ? "Hero chosen the way the live page chooses it" : "Add an image to set the hero"}
             </p>
@@ -374,7 +374,7 @@ export default function UploadWorkPage() {
                   {title || "Untitled project"}
                 </h2>
                 {category && (
-                  <span className="hidden shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-700 sm:inline-block">
+                  <span className="hidden shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 sm:inline-block">
                     Completed
                   </span>
                 )}

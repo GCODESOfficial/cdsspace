@@ -159,27 +159,27 @@ export default function PortfolioDesignsPage() {
   const categoryCounts = designs.reduce((acc, d) => { acc[d.category] = (acc[d.category] || 0) + 1; return acc; }, {} as Record<string, number>);
 
   return (
-    <div className="p-8 max-w-[1200px]">
+    <div className="max-w-[1200px] p-4 sm:p-6 lg:p-8">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
-        <div>
+      <div className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
           <p className="text-[#0A4FE8] text-sm font-semibold">Content</p>
-          <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">Portfolio Designs</h1>
+          <h1 className="text-[24px] font-bold tracking-tight text-[#0D1B39] sm:text-[28px]">Portfolio designs</h1>
           <p className="text-gray-400 text-[13px] mt-1">Upload social media designs (1080×1080px, max 2MB each, up to 10 at once)</p>
         </div>
         <button onClick={() => setShowForm(!showForm)}
-          className="flex items-center gap-2 px-5 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition">
-          {showForm ? "Cancel" : <><ImagePlus className="w-4 h-4" /> Upload Designs</>}
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[#083EC0]">
+          {showForm ? "Cancel" : <><ImagePlus className="w-4 h-4" /> Upload designs</>}
         </button>
       </div>
 
       {/* Upload Form */}
       {showForm && (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-8">
+        <div className="mb-8 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
           <form onSubmit={handleUpload} className="space-y-5">
             {/* Category */}
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1.5">Industry Category</label>
+              <label className="block text-xs font-medium text-gray-500 mb-1.5">Industry category</label>
               <select value={category} onChange={(e) => setCategory(e.target.value)}
                 className="w-full max-w-sm px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-100 cursor-pointer">
                 <option value="">Select category</option>
@@ -190,7 +190,7 @@ export default function PortfolioDesignsPage() {
             {/* Drop Zone */}
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1.5">
-                Design Images <span className="text-gray-300">({queuedFiles.length}/{MAX_FILES})</span>
+                Design images <span className="text-gray-300">({queuedFiles.length}/{MAX_FILES})</span>
               </label>
               <label className={`flex flex-col items-center justify-center w-full h-32 rounded-xl border-2 border-dashed transition cursor-pointer ${
                 queuedFiles.length >= MAX_FILES ? "border-gray-200 bg-gray-50 cursor-not-allowed" : "border-gray-300 bg-gray-50 hover:border-[#0A4FE8] hover:bg-blue-50/30"
@@ -213,7 +213,7 @@ export default function PortfolioDesignsPage() {
 
             {/* Queued Files Preview */}
             {queuedFiles.length > 0 && (
-              <div className="grid grid-cols-5 gap-3">
+              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
                 {queuedFiles.map((q, i) => (
                   <div key={i} className={`relative rounded-xl overflow-hidden border ${q.error ? "border-red-300 bg-red-50" : "border-gray-200"}`}>
                     <img src={q.preview} alt="" className="w-full aspect-square object-cover" />
@@ -254,7 +254,7 @@ export default function PortfolioDesignsPage() {
             <button type="submit" disabled={isUploading || queuedFiles.filter(f => !f.error).length === 0}
               className="flex items-center gap-2 px-6 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition disabled:opacity-50">
               {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-              {isUploading ? "Uploading..." : `Upload ${queuedFiles.filter(f => !f.error).length} Design${queuedFiles.filter(f => !f.error).length !== 1 ? "s" : ""}`}
+              {isUploading ? "Uploading..." : `Upload ${queuedFiles.filter(f => !f.error).length} design${queuedFiles.filter(f => !f.error).length !== 1 ? "s" : ""}`}
             </button>
           </form>
         </div>
@@ -267,15 +267,15 @@ export default function PortfolioDesignsPage() {
       )}
 
       {/* Filters */}
-      <div className="flex items-center gap-2 mb-6 flex-wrap">
+      <div className="mb-6 flex flex-wrap items-center gap-2">
         <Filter className="w-4 h-4 text-gray-400" />
         <button onClick={() => setFilterCategory("all")}
-          className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition ${filterCategory === "all" ? "bg-[#0A4FE8] text-white" : "bg-gray-50 text-gray-500 border border-gray-200 hover:border-blue-200"}`}>
+          className={`inline-flex min-h-10 items-center rounded-lg px-3 py-1.5 text-[12px] font-medium transition sm:min-h-0 ${filterCategory === "all" ? "bg-[#0A4FE8] text-white" : "bg-gray-50 text-gray-500 border border-gray-200 hover:border-blue-200"}`}>
           All ({designs.length})
         </button>
         {INDUSTRY_CATEGORIES.map(c => (
           <button key={c} onClick={() => setFilterCategory(c)}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition ${filterCategory === c ? "bg-[#0A4FE8] text-white" : "bg-gray-50 text-gray-500 border border-gray-200 hover:border-blue-200"}`}>
+            className={`inline-flex min-h-10 items-center rounded-lg px-3 py-1.5 text-[12px] font-medium transition sm:min-h-0 ${filterCategory === c ? "bg-[#0A4FE8] text-white" : "bg-gray-50 text-gray-500 border border-gray-200 hover:border-blue-200"}`}>
             {c} {categoryCounts[c] ? `(${categoryCounts[c]})` : ""}
           </button>
         ))}
@@ -298,7 +298,7 @@ export default function PortfolioDesignsPage() {
                   className="w-4 h-4 rounded border-white/50 text-[#0A4FE8] cursor-pointer shadow" />
               </div>
               <button onClick={() => handleDelete(d)}
-                className="absolute top-3 right-3 z-10 p-1.5 rounded-lg bg-black/40 text-white/80 hover:bg-red-500 hover:text-white opacity-0 group-hover:opacity-100 transition">
+                className="absolute right-3 top-3 z-10 inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg bg-black/40 p-1.5 text-white/80 transition hover:bg-red-500 hover:text-white sm:min-h-0 sm:min-w-0 sm:opacity-0 sm:group-hover:opacity-100">
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
               <div className="aspect-square relative">

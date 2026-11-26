@@ -180,7 +180,11 @@ export default function DealBrandAuditsPage() {
           ) : audits.length === 0 ? (
             <p className="p-4 text-sm text-slate-400">No brand audits yet.</p>
           ) : (
-            <div className="max-h-[70vh] space-y-1.5 overflow-y-auto">
+            // On a phone this list sits above the audit rather than beside it,
+            // so a 70vh scroller would be most of the screen to get past. It
+            // keeps the tall panel from the large breakpoint up, where it is a
+            // column of its own.
+            <div className="max-h-72 space-y-1.5 overflow-y-auto xl:max-h-[70vh]">
               {audits.map((audit) => (
                 <button key={audit.id} onClick={() => setSelectedId(audit.id)} className={`w-full rounded-2xl p-3 text-left ${audit.id === selectedId ? "bg-[#0A4FE8] text-white" : "hover:bg-slate-50"}`}>
                   <span className="flex items-center justify-between gap-3">
@@ -338,8 +342,12 @@ export default function DealBrandAuditsPage() {
                     <h3 className="flex items-center gap-2 text-sm font-bold text-[#07133B]"><Link2 className="h-4 w-4" /> Evidence sources</h3>
                     <div className="mt-3 space-y-2">
                       {selected.sources.map((source, index) => (
-                        <a key={`${source.url}-${index}`} href={source.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 truncate text-xs font-medium text-[#0A4FE8] hover:underline">
-                          <ExternalLink className="h-3.5 w-3.5 shrink-0" />{source.title || source.url}
+                        // The ellipsis has to sit on a span that can shrink.
+                        // On the row itself it never fires, because the text
+                        // is a flex item of its own, and a long source URL
+                        // then widens the card.
+                        <a key={`${source.url}-${index}`} href={source.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-xs font-medium text-[#0A4FE8] hover:underline">
+                          <ExternalLink className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 truncate">{source.title || source.url}</span>
                         </a>
                       ))}
                     </div>

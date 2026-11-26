@@ -65,29 +65,29 @@ export default function ContractorsPage() {
       actions={
         <>
           <Button variant="outline" className="h-11 px-4 rounded-xl" onClick={generateInvite}>
-            <Link2 className="w-4 h-4 mr-1.5" /> Generate Invite Link
+            <Link2 className="w-4 h-4 mr-1.5" /> Generate invite link
           </Button>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
               <Button className="h-11 px-5 rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30">
-                <Plus className="w-4 h-4 mr-1.5" /> New Contractor
+                <Plus className="w-4 h-4 mr-1.5" /> New contractor
               </Button>
             </DialogTrigger>
             <DialogContent className="bg-white max-w-2xl rounded-2xl border-0 shadow-2xl p-7 max-h-[92vh] overflow-y-auto">
-              <ModalHeader icon={UserPlus} title="New Contractor" subtitle="Add a new contractor to your team" accent="from-violet-500 to-purple-500" />
+              <ModalHeader icon={UserPlus} title="New contractor" subtitle="Add a new contractor to your team" accent="from-violet-500 to-purple-500" />
               <div className="grid grid-cols-2 gap-4 mt-2">
-                <Field label="Full Name"><Input className="h-11 rounded-xl" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-                <Field label="Business Niche"><Input className="h-11 rounded-xl" value={form.business_niche} onChange={(e) => setForm({ ...form, business_niche: e.target.value })} /></Field>
+                <Field label="Full name"><Input className="h-11 rounded-xl" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+                <Field label="Business niche"><Input className="h-11 rounded-xl" value={form.business_niche} onChange={(e) => setForm({ ...form, business_niche: e.target.value })} /></Field>
                 <Field label="Phone"><Input className="h-11 rounded-xl" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
                 <Field label="WhatsApp"><Input className="h-11 rounded-xl" value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} /></Field>
                 <Field label="Email"><Input className="h-11 rounded-xl" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-                <Field label="Office Location"><Input className="h-11 rounded-xl" value={form.office_location} onChange={(e) => setForm({ ...form, office_location: e.target.value })} /></Field>
+                <Field label="Office location"><Input className="h-11 rounded-xl" value={form.office_location} onChange={(e) => setForm({ ...form, office_location: e.target.value })} /></Field>
                 <Field label="Bank">
                   <BankPicker value={form.bank_code} onChange={(code, name) => setForm({ ...form, bank_code: code, bank_name: name })} />
                 </Field>
-                <Field label="Account Number"><Input className="h-11 rounded-xl" value={form.account_number} onChange={(e) => setForm({ ...form, account_number: e.target.value })} /></Field>
-                <Field label="Account Name"><Input className="h-11 rounded-xl" value={form.account_name} onChange={(e) => setForm({ ...form, account_name: e.target.value })} /></Field>
-                <Field label="Started On"><Input type="date" className="h-11 rounded-xl" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></Field>
+                <Field label="Account number"><Input className="h-11 rounded-xl" value={form.account_number} onChange={(e) => setForm({ ...form, account_number: e.target.value })} /></Field>
+                <Field label="Account name"><Input className="h-11 rounded-xl" value={form.account_name} onChange={(e) => setForm({ ...form, account_name: e.target.value })} /></Field>
+                <Field label="Started on"><Input type="date" className="h-11 rounded-xl" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></Field>
                 <div className="col-span-2"><Field label="Notes"><Textarea className="rounded-xl" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field></div>
               </div>
               <DialogFooter className="mt-5">
@@ -100,12 +100,12 @@ export default function ContractorsPage() {
       }
     >
       {inviteUrl && (
-        <div className={`${glassCard} p-5 mb-6 flex items-center gap-4`}>
+        <div className={`${glassCard} p-5 mb-6 flex flex-col gap-4 sm:flex-row sm:items-center`}>
           <div className="flex-1 min-w-0">
-            <div className="text-[10px] uppercase tracking-wider text-gray-500 mb-1">One-time invite link (expires in 7 days)</div>
+            <div className="text-[10px] font-semibold text-gray-500 mb-1">One-time invite link (expires in 7 days)</div>
             <div className="text-sm font-mono text-gray-700 truncate">{inviteUrl}</div>
           </div>
-          <Button variant="outline" size="sm" className="rounded-lg" onClick={copyInvite}>
+          <Button variant="outline" size="sm" className="shrink-0 self-start rounded-lg sm:self-auto" onClick={copyInvite}>
             {copied ? <><Check className="w-4 h-4 mr-1" />Copied</> : <><Copy className="w-4 h-4 mr-1" />Copy</>}
           </Button>
         </div>
@@ -135,7 +135,7 @@ export default function ContractorsPage() {
                     {c.business_niche && <p className="text-xs text-gray-500">{c.business_niche}</p>}
                     {c.phone && <p className="text-xs text-gray-500 mt-1">{c.phone}</p>}
                   </div>
-                  {c.source === "public" && <span className="text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">self</span>}
+                  {c.source === "public" && <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">self</span>}
                 </div>
                 {c.bank_code && <div className="text-xs text-gray-500 mt-3">{findBankByCode(c.bank_code)?.name} • {c.account_number}</div>}
               </div>
@@ -148,5 +148,5 @@ export default function ContractorsPage() {
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div><Label className="text-xs uppercase tracking-wide text-gray-500">{label}</Label><div className="mt-1.5">{children}</div></div>;
+  return <div><Label className="text-xs text-gray-500">{label}</Label><div className="mt-1.5">{children}</div></div>;
 }

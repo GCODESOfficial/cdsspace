@@ -487,7 +487,7 @@ function DialCodeSelect({ value, onChange }: { value: string; onChange: (v: stri
                 <div className="absolute z-30 mt-2 w-[280px] rounded-2xl border border-brand-stroke-ii bg-white shadow-xl overflow-hidden">
                     <div className="p-2 border-b border-brand-stroke-ii flex items-center gap-2 px-3">
                         <Search className="w-4 h-4 text-brand-body/40" />
-                        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Country or code…" className="w-full py-2 bg-transparent outline-none text-sm text-brand-navy" />
+                        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Country or code…" className="w-full py-2 bg-transparent outline-none text-[16px] sm:text-sm text-brand-navy" />
                     </div>
                     <div className="max-h-64 overflow-y-auto py-1">
                         {filtered.map((c) => (
@@ -532,7 +532,7 @@ function CountryCombobox({ value, onChange }: { value: string; onChange: (v: str
                 <div className="absolute z-30 mt-2 w-full rounded-2xl border border-brand-stroke-ii bg-white shadow-xl overflow-hidden">
                     <div className="p-2 border-b border-brand-stroke-ii flex items-center gap-2 px-3">
                         <Search className="w-4 h-4 text-brand-body/40" />
-                        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search country…" className="w-full py-2 bg-transparent outline-none text-sm text-brand-navy" />
+                        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search country…" className="w-full py-2 bg-transparent outline-none text-[16px] sm:text-sm text-brand-navy" />
                     </div>
                     <div className="max-h-64 overflow-y-auto py-1">
                         {filtered.map((c) => (

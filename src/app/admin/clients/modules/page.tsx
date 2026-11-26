@@ -195,9 +195,9 @@ export default function ClientDashboardModulesPage() {
     <div className="mx-auto max-w-[1500px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <header className="rounded-[24px] border border-blue-100 bg-white p-6 shadow-[0_18px_50px_rgba(15,40,90,0.08)] lg:p-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-4">
+          <div className="flex min-w-0 flex-1 items-start gap-4">
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-blue-50 text-[#0A4FE8]"><LayoutGrid className="h-6 w-6" /></span>
-            <div>
+            <div className="min-w-0">
               <p className="text-[12px] font-semibold text-[#0A4FE8]">Client dashboard</p>
               <h1 className="mt-1 text-[28px] font-bold tracking-tight text-[#0D1B39] lg:text-[36px]">Dashboard modules</h1>
               <p className="mt-2 max-w-3xl text-[13px] leading-6 text-slate-500">
@@ -240,7 +240,7 @@ export default function ClientDashboardModulesPage() {
         <div className="divide-y divide-slate-100">
           {MODULE_GROUPS.map((group) => (
             <div key={group.name} className="p-5 lg:p-6">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">{group.name}</p>
+              <p className="text-[10px] font-semibold text-slate-400">{group.name}</p>
               <div className="mt-3 grid gap-3 lg:grid-cols-2">
                 {group.modules.map((module) => {
                   const enabled = module.core || defaults[module.key] !== false;
@@ -326,12 +326,12 @@ export default function ClientDashboardModulesPage() {
             const busy = savingClient === client.id;
             return (
               <article key={client.id} className="space-y-4 p-5 lg:p-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
                     <p className="text-[14px] font-bold text-[#0D1B39]">{client.name}</p>
                     <p className="text-[11px] text-slate-500">{client.company || client.email}{client.publicUserId ? ` - ${client.publicUserId}` : ""}</p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {busy && <Loader2 className="h-4 w-4 animate-spin text-[#0A4FE8]" />}
                     <button
                       type="button"

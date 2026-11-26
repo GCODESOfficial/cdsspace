@@ -80,11 +80,11 @@ export default function TeamScreeningPage() {
       ) : (
         <>
           <div className="mb-5 flex items-center gap-2">
-            <label className="text-sm font-medium text-brand-body/70">Role:</label>
+            <label className="shrink-0 text-sm font-medium text-brand-body/70">Role:</label>
             <select
               value={roleId}
               onChange={(e) => setRoleId(e.target.value)}
-              className="rounded-xl border border-brand-stroke bg-white px-3 py-2 text-sm text-brand-navy outline-none focus:border-brand-blue"
+              className="min-w-0 flex-1 rounded-xl border border-brand-stroke bg-white px-3 py-2 text-sm text-brand-navy outline-none focus:border-brand-blue sm:flex-none"
             >
               {grouped.map((g) => (
                 <optgroup key={g.key} label={g.label}>

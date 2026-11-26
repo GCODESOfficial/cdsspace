@@ -230,7 +230,7 @@ export const BrandLab = ({ onBack }: BrandLabProps) => {
                     <div className="relative mb-8 lg:mb-12">
                         <button
                             onClick={step === 1 ? onBack : () => setStep(prev => (prev - 1) as Step)}
-                            className="absolute left-[-10px] lg:left-[-16px] xl:left-[-24px] top-1 p-2 hover:bg-brand-bg rounded-xl transition-all group z-10"
+                            className="mb-3 inline-flex lg:absolute lg:mb-0 lg:left-[-16px] xl:left-[-24px] lg:top-1 p-2 hover:bg-brand-bg rounded-xl transition-all group z-10"
                         >
                             <Image
                                 src="/dashboard/subscription/arrow-left-02.svg"
@@ -429,30 +429,34 @@ export const BrandLab = ({ onBack }: BrandLabProps) => {
                                         {/* Quantities */}
                                         <div className="space-y-4 pt-4 border-t border-brand-stroke">
                                             <label className="text-brand-body text-[14px] lg:text-[18px] font-semibold">Size Quantities</label>
-                                            <div className="bg-brand-bg rounded-[24px] border border-brand-stroke p-5 lg:p-8">
+                                            <div className="bg-brand-bg rounded-[24px] border border-brand-stroke p-5 lg:p-8 overflow-x-auto">
+                                                <div className="min-w-[540px] lg:min-w-0">
                                                 <div className="flex justify-between text-center mb-8 px-2">
                                                     {["S", "M", "L", "XL", "XXL"].map(size => (
                                                         <span key={size} className="text-brand-body font-bold text-[14px] lg:text-[18px] w-full">{size}</span>
                                                     ))}
                                                 </div>
-                                                <div className="grid grid-cols-5 gap-3 lg:gap-6">
+                                                <div className="grid grid-cols-5 gap-2 lg:gap-6">
                                                     {(["S", "M", "L", "XL", "XXL"] as const).map(size => (
-                                                        <div key={size} className="bg-white rounded-xl border border-brand-stroke flex items-center justify-between p-1 lg:p-1.5 h-10 lg:h-12 shadow-sm">
+                                                        <div key={size} className="bg-white rounded-xl border border-brand-stroke flex items-center justify-between p-1 lg:p-1.5 h-12 shadow-sm">
                                                             <button
+                                                                aria-label={`Reduce ${size} quantity`}
                                                                 onClick={() => handleQuantityChange(size, -1)}
-                                                                className="size-6 lg:size-8 bg-brand-bg rounded-full flex items-center justify-center text-brand-body hover:bg-brand-stroke transition-colors shrink-0"
+                                                                className="size-10 lg:size-8 bg-brand-bg rounded-full flex items-center justify-center text-brand-body hover:bg-brand-stroke transition-colors shrink-0"
                                                             >
                                                                 <Minus className="w-3.5 h-3.5" />
                                                             </button>
                                                             <span className="font-bold text-brand-navy text-[14px] lg:text-[18px]">{formData.quantities[size]}</span>
                                                             <button
+                                                                aria-label={`Increase ${size} quantity`}
                                                                 onClick={() => handleQuantityChange(size, 1)}
-                                                                className="size-6 lg:size-8 bg-brand-blue rounded-full flex items-center justify-center text-white hover:brightness-110 transition-all shrink-0"
+                                                                className="size-10 lg:size-8 bg-brand-blue rounded-full flex items-center justify-center text-white hover:brightness-110 transition-all shrink-0"
                                                             >
                                                                 <Plus className="w-3.5 h-3.5" />
                                                             </button>
                                                         </div>
                                                     ))}
+                                                </div>
                                                 </div>
                                             </div>
                                             <div className="mt-4 flex items-center justify-start gap-2 text-brand-body font-medium text-sm">

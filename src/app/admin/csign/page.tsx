@@ -56,16 +56,16 @@ export default function AdminCsignPage() {
     id ? members.find((m) => m.id === id)?.full_name || "-" : "";
 
   return (
-    <div className="p-8 max-w-[1200px]">
-      <div className="flex items-center justify-between mb-8 flex-wrap gap-3">
-        <div>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-[1200px]">
+      <div className="flex flex-col gap-3 mb-6 sm:mb-8 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="min-w-0">
           <p className="text-[#0A4FE8] text-sm font-semibold">Workspace</p>
-          <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">cSign</h1>
+          <h1 className="text-2xl sm:text-[28px] font-bold text-[#0D1B39] tracking-tight">cSign</h1>
           <p className="text-gray-400 text-[13px] mt-1">All signature requests across the company.</p>
         </div>
         <button
           onClick={() => setShowForm(true)}
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition"
+          className="inline-flex h-10 items-center justify-center gap-2 px-5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition sm:h-auto sm:py-2.5"
         >
           <Plus className="w-4 h-4" />
           New request
@@ -85,7 +85,7 @@ export default function AdminCsignPage() {
       )}
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100">
+        <div className="px-4 sm:px-6 py-4 border-b border-gray-100">
           <h2 className="text-[15px] font-semibold text-[#0D1B39]">
             All requests <span className="text-gray-400 font-normal">({requests.length})</span>
           </h2>
@@ -123,20 +123,20 @@ function Row({ r, signerName }: { r: Request; signerName: string }) {
   const m = meta[r.status];
 
   return (
-    <div className="px-6 py-4 flex items-start gap-4">
+    <div className="px-4 sm:px-6 py-4 flex items-start gap-3 sm:gap-4">
       <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#0A4FE8] flex items-center justify-center shrink-0">
         <PenLine className="w-4 h-4" />
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <p className="text-[13px] font-semibold text-[#0D1B39]">
+          <p className="text-[13px] font-semibold text-[#0D1B39] min-w-0 break-words">
             {signerName || r.signer_name || r.signer_email || "-"}
           </p>
-          <span className={`text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border ${m.color}`}>
+          <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${m.color}`}>
             {m.label}
           </span>
           {r.requested_by_admin && (
-            <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">
+            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">
               Admin
             </span>
           )}
@@ -155,7 +155,7 @@ function Row({ r, signerName }: { r: Request; signerName: string }) {
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
           }}
-          className="p-2 rounded-lg text-gray-400 hover:text-[#0A4FE8] hover:bg-blue-50 transition"
+          className="grid h-10 w-10 place-items-center rounded-lg text-gray-400 hover:text-[#0A4FE8] hover:bg-blue-50 transition sm:h-auto sm:w-auto sm:p-2"
           title="Copy signing link"
         >
           {copied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
@@ -163,7 +163,7 @@ function Row({ r, signerName }: { r: Request; signerName: string }) {
         <Link
           href={`/csign/${r.access_token}`}
           target="_blank"
-          className="p-2 rounded-lg text-gray-400 hover:text-[#0A4FE8] hover:bg-blue-50 transition"
+          className="grid h-10 w-10 place-items-center rounded-lg text-gray-400 hover:text-[#0A4FE8] hover:bg-blue-50 transition sm:h-auto sm:w-auto sm:p-2"
         >
           <ExternalLink className="w-4 h-4" />
         </Link>
@@ -211,21 +211,21 @@ function NewRequestForm({
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-6">
+    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-6 mb-6">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-[15px] font-semibold text-[#0D1B39]">New signature request</h2>
-        <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100">
+        <button onClick={onClose} aria-label="Close" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg hover:bg-gray-100 sm:h-auto sm:w-auto sm:p-1.5">
           <X className="w-4 h-4 text-gray-400" />
         </button>
       </div>
 
-      <div className="flex gap-2 mb-4 p-1 bg-gray-50 rounded-xl w-fit border border-gray-100">
+      <div className="flex flex-wrap gap-2 mb-4 p-1 bg-gray-50 rounded-xl w-full sm:w-fit border border-gray-100">
         {(["internal", "external"] as const).map((m) => (
           <button
             key={m}
             type="button"
             onClick={() => setMode(m)}
-            className={`px-4 py-1.5 rounded-xl text-[12px] font-semibold capitalize transition ${
+            className={`px-4 h-10 sm:h-auto sm:py-1.5 rounded-xl text-[12px] font-semibold capitalize transition ${
               mode === m ? "bg-white text-[#0A4FE8] shadow-sm" : "text-gray-500"
             }`}
           >
@@ -242,7 +242,7 @@ function NewRequestForm({
               value={signerId}
               onChange={(e) => setSignerId(e.target.value)}
               required
-              className="w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-[13px]"
+              className="w-full h-10 px-4 rounded-xl bg-gray-50 border border-gray-200 text-[13px] sm:h-auto sm:py-2.5"
             >
               <option value="">Select…</option>
               {members.map((m) => (
@@ -253,7 +253,7 @@ function NewRequestForm({
             </select>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Name" value={signerName} onChange={setSignerName} />
             <Field label="Email *" value={signerEmail} onChange={setSignerEmail} type="email" required />
           </div>
@@ -268,7 +268,7 @@ function NewRequestForm({
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0A4FE8] text-white text-[13px] font-medium rounded-xl hover:bg-[#083EC0] transition disabled:opacity-50"
+            className="inline-flex h-10 items-center justify-center gap-2 px-5 bg-[#0A4FE8] text-white text-[13px] font-medium rounded-xl hover:bg-[#083EC0] transition disabled:opacity-50 sm:h-auto sm:py-2.5"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <PenLine className="w-4 h-4" />}
             Create
@@ -276,7 +276,7 @@ function NewRequestForm({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2.5 text-[13px] text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50 transition"
+            className="h-10 px-4 text-[13px] text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50 transition sm:h-auto sm:py-2.5"
           >
             Cancel
           </button>
@@ -308,7 +308,7 @@ function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         required={required}
-        className="w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-[13px]"
+        className="w-full h-10 px-4 rounded-xl bg-gray-50 border border-gray-200 text-[13px] sm:h-auto sm:py-2.5"
       />
     </div>
   );

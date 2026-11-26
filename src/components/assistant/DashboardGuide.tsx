@@ -2933,6 +2933,7 @@ function DashboardGuideContent({ context }: { context: GuideContext }) {
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={() => { dragRef.current = null; }}
+          data-floating-widget="page-guide"
           className="pointer-events-auto absolute flex h-[52px] w-[52px] touch-none select-none items-center justify-center rounded-2xl border border-white/30 bg-[#0A4FE8] text-white shadow-[0_14px_34px_rgba(10,79,232,0.35)] transition-shadow hover:shadow-[0_18px_42px_rgba(10,79,232,0.44)] focus:outline-none focus:ring-4 focus:ring-blue-200"
           style={{ left: position.x, top: position.y }}
           aria-label={open ? "Move or close page guide" : "Move or open page guide"}

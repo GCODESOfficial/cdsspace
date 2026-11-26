@@ -279,7 +279,7 @@ export default function AdminAiSystemPage() {
 
   if (loading) {
     return (
-      <div className="p-8 flex items-center gap-3 text-[#0D1B39]">
+      <div className="p-4 sm:p-8 flex items-center gap-3 text-[#0D1B39]">
         <Loader2 className="w-5 h-5 animate-spin text-[#0A4FE8]" />
         Loading AI system...
       </div>
@@ -287,18 +287,18 @@ export default function AdminAiSystemPage() {
   }
 
   return (
-    <div className="p-8 max-w-[1440px] space-y-6">
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div>
-          <p className="text-[#0A4FE8] text-sm font-semibold">Admin Workspace</p>
-          <h1 className="text-[30px] font-bold text-[#0D1B39] tracking-tight">AI System</h1>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-[1440px] space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-[#0A4FE8] text-sm font-semibold">Admin workspace</p>
+          <h1 className="text-[24px] sm:text-[30px] font-bold text-[#0D1B39] tracking-tight">AI system</h1>
           <p className="text-[13px] text-gray-500 mt-1 max-w-2xl">
             Train the assistants with internal documents, tune model access, and manage reusable templates for resume, cDocs, project, and role generation.
           </p>
         </div>
         <button
           onClick={load}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-gray-200 text-[13px] font-medium text-[#0D1B39] hover:border-blue-200 hover:bg-blue-50/60"
+          className="inline-flex min-h-10 shrink-0 items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-gray-200 text-[13px] font-medium text-[#0D1B39] hover:border-blue-200 hover:bg-blue-50/60"
         >
           <RefreshCw className="w-4 h-4 text-[#0A4FE8]" />
           Refresh data
@@ -334,13 +334,13 @@ export default function AdminAiSystemPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-[1.05fr_1.35fr] gap-6">
         <Card
-          title="AI Settings"
+          title="AI settings"
           subtitle="Turn features on or off, control access, and pin the default model."
           action={
             <button
               onClick={saveSettings}
               disabled={!settings || savingSettings}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0A4FE8] text-white text-[12px] font-semibold hover:bg-[#083EC0] disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-2 px-4 py-2 rounded-xl bg-[#0A4FE8] text-white text-[12px] font-semibold hover:bg-[#083EC0] disabled:opacity-50 sm:min-h-0"
             >
               {savingSettings ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
               Save settings
@@ -392,14 +392,14 @@ export default function AdminAiSystemPage() {
         </Card>
 
         <Card
-          title="Usage Snapshot"
+          title="Usage snapshot"
           subtitle="Recent calls and the latest daily rollups."
         >
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {(data?.daily_usage || []).slice(0, 4).map((row) => (
                 <div key={`${row.day}-${row.kind}`} className="rounded-2xl border border-gray-100 bg-gray-50 px-4 py-3">
-                  <p className="text-[11px] uppercase tracking-[0.16em] text-gray-400">{row.kind}</p>
+                  <p className="text-[11px] text-gray-400">{row.kind}</p>
                   <p className="mt-1 text-[22px] font-bold text-[#0D1B39]">{row.total_tokens.toLocaleString()}</p>
                   <p className="text-[12px] text-gray-500">
                     {row.calls} calls on {new Date(row.day).toLocaleDateString()}
@@ -408,27 +408,29 @@ export default function AdminAiSystemPage() {
               ))}
             </div>
 
-            <div className="rounded-2xl border border-gray-100 overflow-hidden">
-              <div className="grid grid-cols-[1.1fr_0.7fr_0.8fr_0.8fr_0.8fr] bg-gray-50 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.15em] text-gray-400">
-                <span>Kind</span>
-                <span>Status</span>
-                <span>Actor</span>
-                <span>Tokens</span>
-                <span>Time</span>
+            <div className="rounded-2xl border border-gray-100 overflow-x-auto">
+              <div className="min-w-[560px]">
+                <div className="grid grid-cols-[1.1fr_0.7fr_0.8fr_0.8fr_0.8fr] bg-gray-50 px-4 py-3 text-[11px] font-semibold text-gray-500">
+                  <span>Kind</span>
+                  <span>Status</span>
+                  <span>Actor</span>
+                  <span>Tokens</span>
+                  <span>Time</span>
+                </div>
+                {(data?.recent_usage || []).length ? (
+                  (data?.recent_usage || []).map((row) => (
+                    <div key={row.id} className="grid grid-cols-[1.1fr_0.7fr_0.8fr_0.8fr_0.8fr] items-center px-4 py-3 text-[12px] text-[#0D1B39] border-t border-gray-100">
+                      <span className="truncate">{row.kind}</span>
+                      <span className={row.status === "ok" ? "text-emerald-600" : "text-rose-600"}>{row.status}</span>
+                      <span className="truncate text-gray-500">{row.actor_kind}</span>
+                      <span>{(Number(row.prompt_tokens || 0) + Number(row.completion_tokens || 0)).toLocaleString()}</span>
+                      <span className="text-gray-500">{new Date(row.created_at).toLocaleString()}</span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="px-4 py-8 text-[13px] text-gray-500">No usage yet.</div>
+                )}
               </div>
-              {(data?.recent_usage || []).length ? (
-                (data?.recent_usage || []).map((row) => (
-                  <div key={row.id} className="grid grid-cols-[1.1fr_0.7fr_0.8fr_0.8fr_0.8fr] items-center px-4 py-3 text-[12px] text-[#0D1B39] border-t border-gray-100">
-                    <span className="truncate">{row.kind}</span>
-                    <span className={row.status === "ok" ? "text-emerald-600" : "text-rose-600"}>{row.status}</span>
-                    <span className="text-gray-500">{row.actor_kind}</span>
-                    <span>{(Number(row.prompt_tokens || 0) + Number(row.completion_tokens || 0)).toLocaleString()}</span>
-                    <span className="text-gray-500">{new Date(row.created_at).toLocaleString()}</span>
-                  </div>
-                ))
-              ) : (
-                <div className="px-4 py-8 text-[13px] text-gray-500">No usage yet.</div>
-              )}
             </div>
           </div>
         </Card>
@@ -436,7 +438,7 @@ export default function AdminAiSystemPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-[0.95fr_1.05fr] gap-6">
         <Card
-          title="Knowledge Documents"
+          title="Knowledge documents"
           subtitle="Upload docs, playbooks, and notes that should steer AI output."
         >
           <form onSubmit={uploadKnowledgeDocument} className="space-y-4">
@@ -477,11 +479,11 @@ export default function AdminAiSystemPage() {
 
             <label className="block rounded-2xl border border-dashed border-blue-200 bg-blue-50/70 px-4 py-4 cursor-pointer hover:bg-blue-50">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-white border border-blue-100 flex items-center justify-center">
+                <div className="w-10 h-10 shrink-0 rounded-2xl bg-white border border-blue-100 flex items-center justify-center">
                   <Upload className="w-4 h-4 text-[#0A4FE8]" />
                 </div>
-                <div>
-                  <p className="text-[13px] font-semibold text-[#0D1B39]">
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold text-[#0D1B39] break-words">
                     {docFile ? docFile.name : "Upload a training document"}
                   </p>
                   <p className="text-[12px] text-gray-500">Best text extraction: `.txt`, `.md`, `.docx`, `.json`, `.csv`.</p>
@@ -498,7 +500,7 @@ export default function AdminAiSystemPage() {
             <button
               type="submit"
               disabled={uploadingDoc}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A4FE8] text-white text-[12px] font-semibold hover:bg-[#083EC0] disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A4FE8] text-white text-[12px] font-semibold hover:bg-[#083EC0] disabled:opacity-50"
             >
               {uploadingDoc ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
               Add to knowledge base
@@ -507,46 +509,46 @@ export default function AdminAiSystemPage() {
         </Card>
 
         <Card
-          title="Knowledge Library"
+          title="Knowledge library"
           subtitle="Everything the AI can reference during generation."
         >
           <div className="space-y-3">
             {(data?.documents || []).length ? (
               data!.documents.map((doc) => (
                 <div key={doc.id} className="rounded-2xl border border-gray-100 p-4 bg-white">
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#0A4FE8]">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold text-[#0A4FE8]">
                           {doc.category}
                         </span>
                         {!doc.is_active && (
-                          <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-500">
+                          <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-1 text-[10px] font-semibold text-gray-500">
                             inactive
                           </span>
                         )}
                       </div>
-                      <h3 className="mt-2 text-[15px] font-semibold text-[#0D1B39]">{doc.title}</h3>
-                      {doc.description && <p className="mt-1 text-[12px] text-gray-500">{doc.description}</p>}
+                      <h3 className="mt-2 text-[15px] font-semibold text-[#0D1B39] break-words">{doc.title}</h3>
+                      {doc.description && <p className="mt-1 text-[12px] text-gray-500 break-words">{doc.description}</p>}
                     </div>
                     <button
                       onClick={() => deleteDocument(doc.id)}
-                      className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-rose-200 text-rose-600 text-[11px] font-semibold hover:bg-rose-50"
+                      className="inline-flex min-h-10 shrink-0 self-start items-center gap-1 px-3 py-2 rounded-xl border border-rose-200 text-rose-600 text-[11px] font-semibold hover:bg-rose-50 sm:min-h-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       Delete
                     </button>
                   </div>
                   {doc.content_excerpt && (
-                    <p className="mt-3 rounded-xl bg-gray-50 px-3 py-2 text-[12px] leading-5 text-gray-600">
+                    <p className="mt-3 rounded-xl bg-gray-50 px-3 py-2 text-[12px] leading-5 text-gray-600 break-words">
                       {doc.content_excerpt}
                     </p>
                   )}
-                  <div className="mt-3 flex items-center gap-2 flex-wrap text-[11px] text-gray-400">
+                  <div className="mt-3 flex min-w-0 items-center gap-2 flex-wrap text-[11px] text-gray-400">
                     {doc.file_name && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-gray-50 px-2 py-1">
-                        <FileText className="w-3 h-3" />
-                        {doc.file_name}
+                      <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full bg-gray-50 px-2 py-1">
+                        <FileText className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{doc.file_name}</span>
                       </span>
                     )}
                     {(doc.tags || []).map((tag) => (
@@ -569,7 +571,7 @@ export default function AdminAiSystemPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-[0.95fr_1.05fr] gap-6">
         <Card
-          title="Template Builder"
+          title="Template builder"
           subtitle="Create or edit reusable prompt-backed scaffolds."
         >
           <form onSubmit={saveTemplate} className="space-y-4">
@@ -626,7 +628,7 @@ export default function AdminAiSystemPage() {
               <button
                 type="submit"
                 disabled={savingTemplate}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A4FE8] text-white text-[12px] font-semibold hover:bg-[#083EC0] disabled:opacity-50"
+                className="inline-flex min-h-10 items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A4FE8] text-white text-[12px] font-semibold hover:bg-[#083EC0] disabled:opacity-50"
               >
                 {savingTemplate ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                 {templateForm.id ? "Update template" : "Create template"}
@@ -635,7 +637,7 @@ export default function AdminAiSystemPage() {
                 <button
                   type="button"
                   onClick={() => setTemplateForm(emptyTemplateForm)}
-                  className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-[12px] font-semibold text-gray-600 hover:bg-gray-50"
+                  className="min-h-10 px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-[12px] font-semibold text-gray-600 hover:bg-gray-50"
                 >
                   Cancel edit
                 </button>
@@ -646,22 +648,22 @@ export default function AdminAiSystemPage() {
         </Card>
 
         <Card
-          title="Template Library"
+          title="Template library"
           subtitle="Built-ins plus your custom prompt scaffolds."
         >
           <div className="space-y-3">
             {(data?.templates || []).map((tpl) => (
               <div key={tpl.id} className="rounded-2xl border border-gray-100 p-4 bg-white">
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-lg">{tpl.emoji || "📝"}</span>
-                      <h3 className="text-[15px] font-semibold text-[#0D1B39]">{tpl.title}</h3>
-                      <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#0A4FE8]">
+                      <h3 className="text-[15px] font-semibold text-[#0D1B39] break-words">{tpl.title}</h3>
+                      <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold text-[#0A4FE8]">
                         {tpl.category}
                       </span>
                       {tpl.is_builtin && (
-                        <span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-700">
+                        <span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">
                           built-in
                         </span>
                       )}
@@ -669,7 +671,7 @@ export default function AdminAiSystemPage() {
                     {tpl.description && <p className="mt-1 text-[12px] text-gray-500">{tpl.description}</p>}
                     <p className="mt-2 text-[11px] text-gray-400">Used {tpl.times_used || 0} times</p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <button
                       onClick={() =>
                         setTemplateForm({
@@ -683,14 +685,14 @@ export default function AdminAiSystemPage() {
                           variables: JSON.stringify(tpl.variables || [], null, 2),
                         })
                       }
-                      className="px-3 py-2 rounded-xl border border-gray-200 bg-white text-[11px] font-semibold text-gray-600 hover:bg-gray-50"
+                      className="min-h-10 px-3 py-2 rounded-xl border border-gray-200 bg-white text-[11px] font-semibold text-gray-600 hover:bg-gray-50 sm:min-h-0"
                     >
                       Edit
                     </button>
                     {!tpl.is_builtin && (
                       <button
                         onClick={() => deleteTemplate(tpl.id)}
-                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-rose-200 text-rose-600 text-[11px] font-semibold hover:bg-rose-50"
+                        className="inline-flex min-h-10 items-center gap-1 px-3 py-2 rounded-xl border border-rose-200 text-rose-600 text-[11px] font-semibold hover:bg-rose-50 sm:min-h-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         Delete
@@ -698,7 +700,7 @@ export default function AdminAiSystemPage() {
                     )}
                   </div>
                 </div>
-                <pre className="mt-3 rounded-xl bg-gray-50 px-3 py-3 text-[11px] leading-5 text-gray-600 whitespace-pre-wrap overflow-x-auto">
+                <pre className="mt-3 rounded-xl bg-gray-50 px-3 py-3 text-[11px] leading-5 text-gray-600 whitespace-pre-wrap break-words overflow-x-auto">
                   {tpl.body_template}
                 </pre>
               </div>
@@ -722,13 +724,13 @@ function Card({
   action?: React.ReactNode;
 }) {
   return (
-    <section className="rounded-[28px] border border-gray-100 bg-white shadow-sm p-6">
-      <div className="flex items-start justify-between gap-3 mb-5">
-        <div>
+    <section className="rounded-[28px] border border-gray-100 bg-white shadow-sm p-4 sm:p-6">
+      <div className="flex flex-col gap-3 mb-5 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
           <h2 className="text-[18px] font-bold text-[#0D1B39]">{title}</h2>
           {subtitle && <p className="mt-1 text-[12.5px] text-gray-500 max-w-2xl">{subtitle}</p>}
         </div>
-        {action}
+        {action && <div className="shrink-0">{action}</div>}
       </div>
       {children}
     </section>
@@ -759,7 +761,7 @@ function Field({
 }) {
   return (
     <div>
-      <label className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-400 mb-2">{label}</label>
+      <label className="block text-[11px] font-semibold text-gray-500 mb-2">{label}</label>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -783,7 +785,7 @@ function SelectField({
 }) {
   return (
     <div>
-      <label className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-400 mb-2">{label}</label>
+      <label className="block text-[11px] font-semibold text-gray-500 mb-2">{label}</label>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -814,7 +816,7 @@ function Textarea({
 }) {
   return (
     <div>
-      <label className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-400 mb-2">{label}</label>
+      <label className="block text-[11px] font-semibold text-gray-500 mb-2">{label}</label>
       <textarea
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -839,14 +841,14 @@ function ToggleRow({
 }) {
   return (
     <div className="flex items-start justify-between gap-4 rounded-2xl border border-gray-100 bg-gray-50 px-4 py-4">
-      <div>
+      <div className="min-w-0">
         <p className="text-[13px] font-semibold text-[#0D1B39]">{label}</p>
         <p className="mt-1 text-[12px] text-gray-500 max-w-xl">{description}</p>
       </div>
       <button
         type="button"
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-7 w-12 rounded-full transition ${
+        className={`relative inline-flex h-7 w-12 shrink-0 rounded-full transition ${
           checked ? "bg-[#0A4FE8]" : "bg-gray-300"
         }`}
       >

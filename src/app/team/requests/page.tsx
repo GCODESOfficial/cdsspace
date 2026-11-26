@@ -219,7 +219,9 @@ export default function TeamRequestsPage() {
   const drafts = useMemo(() => rows.filter((row) => row.status === "draft"), [rows]);
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
+    // The portal shell already supplies the phone gutter, so this page adds
+    // horizontal padding only from sm: up.
+    <main className="mx-auto w-full max-w-4xl py-6 sm:px-6">
       <header className="mb-6">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0A4FE8]">Team</p>
         <h1 className="mt-1 text-2xl font-bold text-[#07133B]">Requests</h1>
@@ -239,13 +241,13 @@ export default function TeamRequestsPage() {
           <ArrowLeft className="h-3.5 w-3.5" /> All requests
         </button>
         <section className="mb-6 rounded-2xl border border-blue-100 bg-white p-5 shadow-sm">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
               <h2 className="text-base font-semibold text-[#07133B]">{spec.label}</h2>
               <p className="mt-0.5 text-xs text-slate-500">{spec.blurb}</p>
             </div>
             <button type="button" onClick={() => { setKind(""); router.replace("/team/requests"); }}
-              className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-50" aria-label="Close">
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-50" aria-label="Close">
               <X className="h-4 w-4" />
             </button>
           </div>
@@ -301,12 +303,12 @@ export default function TeamRequestsPage() {
             />
           </label>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-slate-400">
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <span className="min-w-0 text-xs text-slate-400">
               {saveState === "saving" ? "Saving" : saveState === "saved" ? "Saved as a draft" : saveState === "error" ? "Could not save the draft" : "Not sent yet"}
             </span>
             <button type="button" onClick={() => void send()} disabled={sending}
-              className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white disabled:opacity-60">
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white disabled:opacity-60 sm:shrink-0">
               {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send request
             </button>
           </div>
@@ -435,21 +437,23 @@ function RequestList({
                   )}
 
                   {isOpenRequest(row.status) && (
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
                       <input
                         value={reply}
                         onChange={(event) => setReply(event.target.value)}
                         placeholder={row.status === "needs_info" ? "Answer their question" : "Add something to this request"}
                         className="h-10 min-w-0 flex-1 rounded-xl border border-slate-200 px-3 text-xs outline-none focus:border-[#0A4FE8]"
                       />
-                      <button type="button" onClick={() => onReply(row)} disabled={!reply.trim()}
-                        className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0A4FE8] px-3 text-xs font-semibold text-white disabled:opacity-50">
-                        <MessageSquare className="h-3.5 w-3.5" /> Send
-                      </button>
-                      <button type="button" onClick={() => onWithdraw(row)}
-                        className="inline-flex h-10 items-center rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600">
-                        Withdraw
-                      </button>
+                      <div className="flex gap-2 sm:shrink-0">
+                        <button type="button" onClick={() => onReply(row)} disabled={!reply.trim()}
+                          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0A4FE8] px-3 text-xs font-semibold text-white disabled:opacity-50 sm:flex-none">
+                          <MessageSquare className="h-3.5 w-3.5" /> Send
+                        </button>
+                        <button type="button" onClick={() => onWithdraw(row)}
+                          className="inline-flex h-10 flex-1 items-center justify-center rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 sm:flex-none">
+                          Withdraw
+                        </button>
+                      </div>
                     </div>
                   )}
 

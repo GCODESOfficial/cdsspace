@@ -500,7 +500,11 @@ export default function DealProspectsPage() {
               )}
             </div>
 
+            {/* Six columns of contact details need room. Give the table a
+                floor width inside the scrolling frame so a phone scrolls the
+                preview sideways instead of squeezing every column to nothing. */}
             <div className="max-h-[380px] overflow-auto">
+              <div className="min-w-[680px]">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 bg-slate-50 text-slate-500">
                   <tr>
@@ -532,6 +536,7 @@ export default function DealProspectsPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
 
             {reading.skipped.length > 0 && (
@@ -630,7 +635,10 @@ export default function DealProspectsPage() {
       const editedCount = Object.keys(prospect.research_overrides || {}).length;
       const ticked = selected.includes(prospect.id);
       return <li key={prospect.id} className={`rounded-2xl border bg-white p-4 shadow-sm ${ticked ? "border-[#0A4FE8]" : "border-slate-200"}`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        {/* Stacked on a phone, one row from the small breakpoint up. Wrapping
+            alone is not enough here: the five row buttons keep their full
+            intrinsic width and the company name is left with whatever is over. */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <input

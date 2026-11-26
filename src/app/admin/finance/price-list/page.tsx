@@ -123,11 +123,11 @@ export default function PriceListPage() {
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
               <Button onClick={openNew} className="h-11 px-5 rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30">
-                <Plus className="w-4 h-4 mr-1.5" /> New Item
+                <Plus className="w-4 h-4 mr-1.5" /> New item
               </Button>
             </DialogTrigger>
             <DialogContent className="bg-white max-w-xl rounded-2xl border-0 shadow-2xl p-7">
-              <ModalHeader icon={Tag} title={editing ? "Edit Price Item" : "Add Price Item"} subtitle="Reusable products & services for invoices" accent="from-fuchsia-500 to-pink-500" />
+              <ModalHeader icon={Tag} title={editing ? "Edit price item" : "Add price item"} subtitle="Reusable products & services for invoices" accent="from-fuchsia-500 to-pink-500" />
               <div className="space-y-4 mt-2">
                 <div className="flex items-center gap-4">
                   <div className="w-20 h-20 rounded-xl bg-gray-50 border border-dashed border-gray-200 grid place-items-center overflow-hidden flex-shrink-0">
@@ -136,7 +136,7 @@ export default function PriceListPage() {
                   <div className="flex-1">
                     <input ref={fileRef} type="file" accept="image/*" hidden onChange={uploadImage} />
                     <Button type="button" variant="outline" className="rounded-xl" onClick={() => fileRef.current?.click()} disabled={uploading}>
-                      {uploading ? "Uploading…" : form.image_url ? "Replace Image" : "Add Image (optional)"}
+                      {uploading ? "Uploading…" : form.image_url ? "Replace image" : "Add image (optional)"}
                     </Button>
                   </div>
                 </div>
@@ -156,7 +156,7 @@ export default function PriceListPage() {
                   <Textarea className="rounded-xl min-h-[70px]" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
                 </Field>
                 <div className="grid grid-cols-2 gap-4">
-                  <Field label="Unit Price"><Input type="number" className="h-11 rounded-xl" value={form.unit_price} onChange={(e) => setForm({ ...form, unit_price: e.target.value })} /></Field>
+                  <Field label="Unit price"><Input type="number" className="h-11 rounded-xl" value={form.unit_price} onChange={(e) => setForm({ ...form, unit_price: e.target.value })} /></Field>
                   <Field label="Currency">
                     <Select value={form.currency} onValueChange={(v) => setForm({ ...form, currency: v as Currency })}>
                       <SelectTrigger className="h-11 rounded-xl"><SelectValue /></SelectTrigger>
@@ -200,13 +200,13 @@ export default function PriceListPage() {
       ) : (
         <div className={`${glassCard} overflow-hidden`}>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[720px] text-sm">
               <thead className="bg-white/50">
-                <tr className="text-left text-[11px] uppercase tracking-wider text-gray-500">
+                <tr className="text-left text-[11px] font-semibold text-gray-500">
                   <th className="pl-5 pr-2 py-3.5 w-14"></th>
                   <th className="px-4 py-3.5">Item</th>
                   <th className="px-4 py-3.5">Category</th>
-                  <th className="px-4 py-3.5 text-right">Unit Price</th>
+                  <th className="px-4 py-3.5 text-right">Unit price</th>
                   <th className="px-4 py-3.5 w-24"></th>
                 </tr>
               </thead>
@@ -244,7 +244,7 @@ export default function PriceListPage() {
 function Field({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
     <div>
-      <Label className="text-xs uppercase tracking-wide text-gray-500">{label}</Label>
+      <Label className="text-xs text-gray-500">{label}</Label>
       <div className="mt-1.5">{children}</div>
     </div>
   );

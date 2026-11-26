@@ -246,7 +246,7 @@ export default function PricelistsPage() {
                 <div className="mt-4 flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
                     <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
                         <div>
-                            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-gray-400">Template</span>
+                            <span className="mb-1.5 block text-[11px] font-semibold text-gray-500">Template</span>
                             <div className="inline-flex rounded-full border border-gray-200 bg-white p-1">
                                 {([["packages", "Packages"], ["matrix", "Table"]] as const).map(([k, label]) => (
                                     <button key={k} type="button" onClick={() => setNewKind(k)} aria-pressed={newKind === k}
@@ -257,7 +257,7 @@ export default function PricelistsPage() {
                             </div>
                         </div>
                         <div>
-                            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-gray-400">Currencies</span>
+                            <span className="mb-1.5 block text-[11px] font-semibold text-gray-500">Currencies</span>
                             <div className="inline-flex rounded-full border border-gray-200 bg-white p-1">
                                 {CURRENCY_ORDER.map((c) => {
                                     const active = newCurrencies.includes(c);
@@ -365,7 +365,7 @@ export default function PricelistsPage() {
                                 </div>
                             ) : (
                                 <div className="mt-3 flex items-start gap-1.5">
-                                    <h3 className="text-[16px] font-semibold leading-tight text-gray-900">{list.title}</h3>
+                                    <h3 className="min-w-0 text-[16px] font-semibold leading-tight text-gray-900">{list.title}</h3>
                                     <button
                                         type="button"
                                         title="Rename"

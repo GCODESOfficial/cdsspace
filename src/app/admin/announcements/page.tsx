@@ -231,19 +231,19 @@ export default function AdminAnnouncementsPage() {
       {/* Header */}
       <header className="flex flex-col gap-5 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
-          <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-[12px] font-bold uppercase tracking-[0.14em] text-[#0A4FE8] ring-1 ring-blue-100">
+          <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-[12px] font-semibold text-[#0A4FE8] ring-1 ring-blue-100">
             <Megaphone className="h-3.5 w-3.5" />
-            Announcement Center
+            Announcement center
           </div>
-          <h1 className="mt-3 text-[28px] font-bold tracking-tight text-[#0D1B39] sm:text-[32px]">
-            Push Notifications
+          <h1 className="mt-3 text-[24px] font-bold tracking-tight text-[#0D1B39] sm:text-[32px]">
+            Push notifications
           </h1>
           <p className="mt-1 max-w-2xl text-[14px] leading-6 text-gray-500">
             Send one announcement to clients, all team members, selected departments, or everyone assigned to a project.
             Every announcement also lands in the recipient&apos;s Messages as a note from CDS&nbsp;Space.
           </p>
         </div>
-        <div className="grid grid-cols-3 gap-3 sm:min-w-[380px]">
+        <div className="grid grid-cols-3 gap-2 sm:min-w-[380px] sm:gap-3">
           <StatTile icon={BellRing} color="blue" label="Clients" value={clients.length} />
           <StatTile icon={Users} color="purple" label="Team" value={teamMembers.length} />
           <StatTile icon={BriefcaseBusiness} color="emerald" label="Projects" value={projects.length} />
@@ -265,14 +265,14 @@ export default function AdminAnnouncementsPage() {
             <AudienceButton
               active={audience === "team"}
               icon={Users}
-              label="Team Members"
+              label="Team members"
               description="Team portal notifications"
               onClick={() => setAudience("team")}
             />
             <AudienceButton
               active={audience === "project"}
               icon={BriefcaseBusiness}
-              label="Project Team"
+              label="Project team"
               description="Assigned project members"
               onClick={() => setAudience("project")}
             />
@@ -378,7 +378,7 @@ export default function AdminAnnouncementsPage() {
                 <>
                   <div>
                     <SectionLabel>Channels</SectionLabel>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <ChannelToggle
                         icon={MessageSquare}
                         label="In-app chat"
@@ -569,7 +569,7 @@ function StatTile({
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">{children}</p>
+    <p className="mb-2 text-[11px] font-semibold text-gray-400">{children}</p>
   );
 }
 
@@ -628,14 +628,14 @@ function AudienceButton({
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-2xl border p-4 text-left transition ${
+      className={`min-w-0 rounded-2xl border p-4 text-left transition ${
         active
           ? "border-[#0A4FE8] bg-blue-50 text-[#0D1B39] ring-2 ring-blue-100"
           : "border-gray-200 bg-white text-gray-500 hover:border-blue-200 hover:bg-blue-50/40"
       }`}
     >
       <Icon className={`h-5 w-5 ${active ? "text-[#0A4FE8]" : "text-gray-400"}`} />
-      <p className="mt-3 text-[14px] font-bold">{label}</p>
+      <p className="mt-3 break-words text-[14px] font-bold">{label}</p>
       <p className="mt-1 text-[12px] leading-5">{description}</p>
     </button>
   );
@@ -724,8 +724,8 @@ function Picker({
               }`}
             >
               <CheckBox selected={item.selected} />
-              <span className="min-w-0">
-                <span className="block truncate text-[13px] font-bold text-[#0D1B39]">{item.label}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-semibold text-[#0D1B39]">{item.label}</span>
                 <span className="block truncate text-[11px] text-gray-500">{item.subtitle}</span>
               </span>
             </button>

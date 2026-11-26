@@ -64,7 +64,7 @@ function Stat({ icon: Icon, label, value }: { icon: any; label: string; value: s
         <Icon className="h-4.5 w-4.5 h-[18px] w-[18px] text-[#0A4FE8]" />
       </div>
       <p className="mt-4 text-3xl font-bold text-[#0D1B39]">{value}</p>
-      <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-gray-400">{label}</p>
+      <p className="mt-1 text-[11px] font-bold text-gray-400">{label}</p>
     </div>
   );
 }
@@ -124,7 +124,7 @@ export default function TeamReportsPage() {
         <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
             <p className="text-sm font-semibold text-[#0A4FE8]">HRM Intelligence</p>
-            <h1 className="mt-1 text-4xl font-bold tracking-tight text-[#0D1B39]">Team Reports</h1>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#0D1B39] sm:text-4xl">Team Reports</h1>
             <p className="mt-2 text-sm text-gray-500">
               What each member reported compared with attendance-linked task and focus evidence.
             </p>
@@ -136,7 +136,7 @@ export default function TeamReportsPage() {
           </div>
           <div className="flex flex-wrap items-end gap-3">
             <label>
-              <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Date</span>
+              <span className="mb-1 block text-[11px] font-bold text-gray-400">Date</span>
               <input
                 type="date"
                 value={date}
@@ -166,12 +166,12 @@ export default function TeamReportsPage() {
             </div>
 
             <div className="overflow-hidden rounded-2xl bg-white">
-              <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
-                <div>
+              <div className="flex flex-col gap-2 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                <div className="min-w-0">
                   <p className="text-sm font-bold text-[#0D1B39]">Reports &amp; activity evidence</p>
                   <p className="text-xs text-gray-400">Members who submitted a report or recorded work focus. Click a row for the full daily and weekly comparison.</p>
                 </div>
-                <span className="rounded-full bg-[#EAF1FF] px-3 py-1 text-xs font-bold text-[#0A4FE8]">
+                <span className="w-fit shrink-0 rounded-full bg-[#EAF1FF] px-3 py-1 text-xs font-bold text-[#0A4FE8]">
                   {visibleRows.length} of {rows.length}
                 </span>
               </div>
@@ -187,7 +187,7 @@ export default function TeamReportsPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[980px] text-left text-sm">
                     <thead>
-                      <tr className="border-b border-gray-100 text-[11px] font-bold uppercase tracking-wide text-gray-400">
+                      <tr className="border-b border-gray-100 text-[11px] font-bold text-gray-400">
                         <th className="px-5 py-4">Member</th>
                         <th className="px-4 py-4">Attendance</th>
                         <th className="px-4 py-4">Activity</th>
@@ -244,7 +244,7 @@ function FragmentRow({ row, open, onToggle, acting, runAction }: {
         </td>
         <td className="px-4 py-4">
           {att?.clock_in_at ? (
-            <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ${att.attendance_status === "late" ? "bg-amber-50 text-amber-600" : "bg-emerald-50 text-emerald-600"}`}>
+            <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${att.attendance_status === "late" ? "bg-amber-50 text-amber-600" : "bg-emerald-50 text-emerald-600"}`}>
               {String(att.attendance_status || "in").replace(/_/g, " ")}
             </span>
           ) : (
@@ -297,7 +297,7 @@ function FragmentRow({ row, open, onToggle, acting, runAction }: {
             <div className="grid gap-4 lg:grid-cols-3">
               {/* Manual */}
               <div className="rounded-xl bg-white p-4 ring-1 ring-gray-100">
-                <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-400"><FileText className="h-3.5 w-3.5" /> Member&apos;s own report</p>
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-gray-400"><FileText className="h-3.5 w-3.5" /> Member&apos;s own report</p>
                 {row.self_report ? (
                   <div className="mt-2 space-y-2 text-[13px] text-gray-600">
                     {row.self_report.tasks_completed && <p><b className="text-[#0D1B39]">Completed:</b> {row.self_report.tasks_completed}</p>}
@@ -329,7 +329,7 @@ function FragmentRow({ row, open, onToggle, acting, runAction }: {
 
               {/* System */}
               <div className="rounded-xl bg-white p-4 ring-1 ring-gray-100">
-                <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-400"><Bot className="h-3.5 w-3.5" /> System activity summary</p>
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-gray-400"><Bot className="h-3.5 w-3.5" /> System activity summary</p>
                 {row.auto_daily ? (
                   <div className="mt-2 space-y-2 text-[13px] text-gray-600">
                     <p><b className="text-[#0D1B39]">Productivity:</b> {score(row.auto_daily.productivity_score)} · <b className="text-[#0D1B39]">Focus:</b> {score(row.auto_daily.focus_score)}</p>
@@ -348,7 +348,7 @@ function FragmentRow({ row, open, onToggle, acting, runAction }: {
 
               {/* Comparison */}
               <div className="rounded-xl bg-white p-4 ring-1 ring-gray-100">
-                <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-400"><GitCompareArrows className="h-3.5 w-3.5" /> Report vs recorded evidence</p>
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-gray-400"><GitCompareArrows className="h-3.5 w-3.5" /> Report vs recorded evidence</p>
                 {comparison ? (
                   <div className="mt-2 space-y-2 text-[13px] text-gray-600">
                     {comparison.ai_summary && <p className="leading-relaxed">{comparison.ai_summary}</p>}

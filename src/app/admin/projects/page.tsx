@@ -80,7 +80,7 @@ export default function ProjectsOverview() {
         </div>
       )}
 
-      <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Quick Access</h2>
+      <h2 className="text-sm font-semibold text-gray-500 mb-4">Quick access</h2>
       <div className="grid grid-cols-1 gap-5 mb-8 sm:grid-cols-2 lg:grid-cols-3">
         {SECTIONS.map((s) => (
           <Link key={s.href} href={s.href} className="group">
@@ -114,7 +114,7 @@ export default function ProjectsOverview() {
                   <p className="text-[13px] font-medium text-[#0D1B39] truncate">{p.name}</p>
                   <p className="text-[11px] text-gray-400">{p.client}</p>
                 </div>
-                <span className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${
+                <span className={`shrink-0 px-2 py-0.5 rounded-md text-[10px] font-medium ${
                   p.status === "active" ? "bg-emerald-50 text-emerald-600" :
                   p.status === "completed" ? "bg-gray-100 text-gray-500" :
                   p.status === "paused" ? "bg-amber-50 text-amber-600" : "bg-gray-100 text-gray-500"

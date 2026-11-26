@@ -224,20 +224,20 @@ export default function ConsultationsPage() {
   };
 
   return (
-    <div className="p-8 min-h-screen bg-[#F5F8FF]">
+    <div className="min-h-screen bg-[#F5F8FF] p-4 sm:p-6 lg:p-8">
       <div className="max-w-[1500px] mx-auto">
         <div className="mb-8">
-          <h1 className="text-[34px] leading-tight font-bold text-gray-900 tracking-tight">Consultation Requests</h1>
+          <h1 className="text-[26px] font-bold leading-tight tracking-tight text-gray-900 sm:text-[34px]">Consultation requests</h1>
           <p className="text-gray-500 mt-1">Sessions and consultations booked from the landing page.</p>
         </div>
 
         {/* filter pills */}
-        <div className="rounded-2xl bg-white/70 backdrop-blur-xl border border-white/70 shadow-[0_10px_40px_rgba(15,40,90,0.06)] p-1.5 inline-flex items-center gap-1 mb-5 overflow-x-auto">
+        <div className="mb-5 flex w-full items-center gap-1 overflow-x-auto rounded-2xl border border-white/70 bg-white/70 p-1.5 shadow-[0_10px_40px_rgba(15,40,90,0.06)] backdrop-blur-xl sm:inline-flex sm:w-auto">
           {(["all", "new", "reviewing", "scheduled", "completed"] as const).map((s) => (
             <button
               key={s}
               onClick={() => setFilter(s)}
-              className={`px-4 py-2 rounded-xl text-sm font-medium capitalize whitespace-nowrap transition ${filter === s ? "bg-[#0A4FE8] text-white shadow-lg shadow-blue-600/30" : "text-gray-600 hover:bg-white/70"}`}
+              className={`inline-flex min-h-10 items-center whitespace-nowrap rounded-xl px-4 py-2 text-sm font-medium capitalize transition sm:min-h-0 ${filter === s ? "bg-[#0A4FE8] text-white shadow-lg shadow-blue-600/30" : "text-gray-600 hover:bg-white/70"}`}
             >
               {s} <span className="ml-1 text-[11px] opacity-70">({counts[s]})</span>
             </button>
@@ -245,10 +245,10 @@ export default function ConsultationsPage() {
         </div>
 
         {/* search */}
-        <div className="rounded-2xl bg-white/70 backdrop-blur-xl border border-white/70 shadow-[0_10px_40px_rgba(15,40,90,0.06)] p-4 mb-6 flex items-center gap-3">
-          <Search className="w-5 h-5 text-gray-400 ml-2" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name, email, or company…" className="flex-1 bg-transparent outline-none text-sm" />
-          <span className="text-xs text-gray-500">{filtered.length} request{filtered.length === 1 ? "" : "s"}</span>
+        <div className="mb-6 flex items-center gap-3 rounded-2xl border border-white/70 bg-white/70 p-4 shadow-[0_10px_40px_rgba(15,40,90,0.06)] backdrop-blur-xl">
+          <Search className="ml-2 h-5 w-5 shrink-0 text-gray-400" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name, email, or company…" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+          <span className="shrink-0 text-xs text-gray-500">{filtered.length} request{filtered.length === 1 ? "" : "s"}</span>
         </div>
 
         {loading ? (
@@ -263,9 +263,10 @@ export default function ConsultationsPage() {
           </div>
         ) : (
           <div className="rounded-2xl bg-white/70 backdrop-blur-xl border border-white/70 shadow-[0_10px_40px_rgba(15,40,90,0.06)] overflow-hidden">
-            <table className="w-full text-sm">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-sm">
               <thead className="bg-white/50">
-                <tr className="text-left text-[11px] uppercase tracking-wider text-gray-500">
+                <tr className="text-left text-[11px] font-semibold text-gray-500">
                   <th className="px-5 py-4">Name</th>
                   <th className="px-5 py-4">Email</th>
                   <th className="px-5 py-4">Company</th>
@@ -280,14 +281,14 @@ export default function ConsultationsPage() {
                     <td className="px-5 py-4 font-semibold text-gray-900">
                       {c.full_name}
                       {c.proposal_id && (
-                        <span className="ml-2 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-700 ring-1 ring-blue-100">Kickoff</span>
+                        <span className="ml-2 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 ring-1 ring-blue-100">Kickoff</span>
                       )}
                     </td>
                     <td className="px-5 py-4 text-gray-600">{c.email}</td>
                     <td className="px-5 py-4 text-gray-500">{c.company ?? "-"}</td>
                     <td className="px-5 py-4 text-gray-500">{new Date(c.created_at).toLocaleDateString()}</td>
                     <td className="px-5 py-4">
-                      <span className={`text-[10px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-full ${STATUS_STYLES[c.status]}`}>{c.status}</span>
+                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold capitalize ${STATUS_STYLES[c.status]}`}>{c.status}</span>
                     </td>
                     <td className="px-5 py-4 text-right">
                       <span className="text-blue-600 text-xs font-medium">View →</span>
@@ -296,25 +297,26 @@ export default function ConsultationsPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         )}
       </div>
 
       {/* Detail dialog */}
       <Dialog open={!!active} onOpenChange={(o) => { if (!o) setActive(null); }}>
-        <DialogContent className="bg-white max-w-2xl rounded-2xl border-0 shadow-2xl p-0 max-h-[92vh] overflow-y-auto">
+        <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto border-0 bg-white p-0 shadow-2xl sm:rounded-2xl">
           {active && (
             <>
-              <DialogHeader className="px-7 pt-7 pb-3">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <DialogTitle className="text-2xl text-gray-900">{active.full_name}</DialogTitle>
+              <DialogHeader className="px-4 pb-3 pt-5 sm:px-7 sm:pt-7">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0">
+                    <DialogTitle className="break-words text-xl text-gray-900 sm:text-2xl">{active.full_name}</DialogTitle>
                     <p className="text-sm text-gray-500 mt-1">Submitted {new Date(active.created_at).toLocaleString()}</p>
                   </div>
-                  <span className={`text-[10px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-full ${STATUS_STYLES[active.status]}`}>{active.status}</span>
+                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold capitalize ${STATUS_STYLES[active.status]}`}>{active.status}</span>
                 </div>
               </DialogHeader>
-              <div className="px-7 pb-7 space-y-5">
+              <div className="space-y-5 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-7 sm:pb-7">
                 {active.proposal && (
                   <Link
                     href={`/admin/deals/proposals?proposal=${active.proposal.id}`}
@@ -328,7 +330,7 @@ export default function ConsultationsPage() {
                   </Link>
                 )}
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Info icon={Mail} label="Email">{active.email}</Info>
                   {active.whatsapp && <Info icon={MessageCircle} label="WhatsApp">{active.whatsapp}</Info>}
                   {active.location && <Info icon={MapPin} label="Location">{active.location}</Info>}
@@ -339,7 +341,7 @@ export default function ConsultationsPage() {
 
                 {active.topics && active.topics.length > 0 && (
                   <div>
-                    <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-gray-500 font-semibold mb-2">
+                    <div className="flex items-center gap-2 text-[10px] font-semibold text-gray-500 mb-2">
                       <MessageSquare className="w-3.5 h-3.5" /> Topics
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -352,7 +354,7 @@ export default function ConsultationsPage() {
 
                 {((active.preferred_days && active.preferred_days.length > 0) || (active.preferred_times && active.preferred_times.length > 0)) && (
                   <div className="rounded-xl bg-gray-50 border border-gray-100 p-4">
-                    <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-gray-500 font-semibold mb-2">
+                    <div className="flex items-center gap-2 text-[10px] font-semibold text-gray-500 mb-2">
                       <Clock className="w-3.5 h-3.5" /> Preferred meeting window
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -365,7 +367,7 @@ export default function ConsultationsPage() {
 
                 {active.message && (
                   <div className="rounded-xl bg-blue-50 border border-blue-100 p-4">
-                    <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-blue-700 font-semibold mb-2">
+                    <div className="flex items-center gap-2 text-[10px] font-semibold text-blue-700 mb-2">
                       <MessageSquare className="w-3.5 h-3.5" /> What they want to discuss
                     </div>
                     <p className="text-sm text-gray-800 whitespace-pre-line">{active.message}</p>
@@ -374,12 +376,12 @@ export default function ConsultationsPage() {
 
                 {active.file_urls && active.file_urls.length > 0 && (
                   <div>
-                    <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-gray-500 font-semibold mb-2">
+                    <div className="flex items-center gap-2 text-[10px] font-semibold text-gray-500 mb-2">
                       <Paperclip className="w-3.5 h-3.5" /> Attachments ({active.file_urls.length})
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {active.file_urls.map((url, i) => (
-                        <a key={i} href={url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50 border border-gray-100 hover:border-blue-300 hover:bg-blue-50 transition text-sm text-gray-700 truncate">
+                        <a key={i} href={url} target="_blank" rel="noopener noreferrer" className="flex min-h-10 items-center gap-2 truncate rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm text-gray-700 transition hover:border-blue-300 hover:bg-blue-50">
                           <Paperclip className="w-4 h-4 text-gray-400 flex-shrink-0" />
                           <span className="truncate">{decodeURIComponent(url.split("/").pop() ?? `file-${i + 1}`)}</span>
                         </a>
@@ -410,7 +412,7 @@ export default function ConsultationsPage() {
                           key={suggestion}
                           type="button"
                           onClick={() => setMeet({ ...meet, meeting_topic: suggestion })}
-                          className={`rounded-full border px-2.5 py-1 text-[10.5px] transition ${
+                          className={`inline-flex min-h-9 items-center rounded-full border px-2.5 py-1 text-[10.5px] transition sm:min-h-0 ${
                             meet.meeting_topic === suggestion
                               ? "border-[#0A4FE8] bg-[#0A4FE8]/10 text-[#0A4FE8]"
                               : "border-gray-200 bg-white text-gray-500 hover:border-[#0A4FE8]/40 hover:text-[#0A4FE8]"
@@ -475,22 +477,22 @@ export default function ConsultationsPage() {
 
                   {/* Current saved link */}
                   {active.meeting_link && (
-                    <div className="flex items-center gap-2 rounded-lg bg-white border border-blue-100 px-3 py-2">
-                      <Video className="w-4 h-4 text-[#0A4FE8] shrink-0" />
-                      <span className="flex-1 truncate text-[13px] text-gray-700">{fullMeetingUrl(active.meeting_link)}</span>
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-blue-100 bg-white px-3 py-2">
+                      <Video className="h-4 w-4 shrink-0 text-[#0A4FE8]" />
+                      <span className="w-full min-w-0 flex-1 truncate text-[13px] text-gray-700 sm:w-auto">{fullMeetingUrl(active.meeting_link)}</span>
                       <UniversalShareButton
                         title={meet.meeting_topic || `Consultation with ${active.full_name}`}
                         text={`Join the scheduled consultation with ${active.full_name}.`}
                         url={active.meeting_link}
                         label="Share"
-                        className="h-8 min-h-8 rounded-lg px-2.5 text-[10.5px] shadow-none"
+                        className="h-10 min-h-10 rounded-lg px-2.5 text-[10.5px] shadow-none sm:h-8 sm:min-h-8"
                       />
                       {active.meeting_type === "cmeet" ? (
-                        <Link href={active.meeting_link} target="_blank" className="p-1.5 rounded-md hover:bg-gray-100" title="Open">
+                        <Link href={active.meeting_link} target="_blank" className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md p-1.5 hover:bg-gray-100 sm:min-h-0 sm:min-w-0" title="Open">
                           <ExternalLink className="w-4 h-4 text-gray-500" />
                         </Link>
                       ) : (
-                        <a href={fullMeetingUrl(active.meeting_link)} target="_blank" rel="noopener noreferrer" className="p-1.5 rounded-md hover:bg-gray-100" title="Open">
+                        <a href={fullMeetingUrl(active.meeting_link)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md p-1.5 hover:bg-gray-100 sm:min-h-0 sm:min-w-0" title="Open">
                           <ExternalLink className="w-4 h-4 text-gray-500" />
                         </a>
                       )}
@@ -501,7 +503,7 @@ export default function ConsultationsPage() {
                     type="button"
                     onClick={saveMeeting}
                     disabled={savingMeet}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#083FC2] disabled:opacity-60"
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#083FC2] disabled:opacity-60 sm:w-auto sm:justify-start"
                   >
                     {savingMeet ? <Loader2 className="w-4 h-4 animate-spin" /> : <CalendarClock className="w-4 h-4" />}
                     {meet.meeting_type === "cmeet"
@@ -512,7 +514,7 @@ export default function ConsultationsPage() {
 
                 <div className="grid grid-cols-1 gap-3">
                   <div>
-                    <label className="text-xs uppercase tracking-wide text-gray-500">Status</label>
+                    <label className="text-xs text-gray-500">Status</label>
                     <Select value={active.status} onValueChange={(v) => updateStatus(active.id, v)}>
                       <SelectTrigger className="h-11 rounded-xl mt-1.5"><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -525,7 +527,7 @@ export default function ConsultationsPage() {
                     </Select>
                   </div>
                   <div>
-                    <label className="text-xs uppercase tracking-wide text-gray-500">Internal notes</label>
+                    <label className="text-xs text-gray-500">Internal notes</label>
                     <Textarea
                       defaultValue={active.notes ?? ""}
                       onBlur={(e) => updateNotes(active.id, e.target.value)}
@@ -538,11 +540,11 @@ export default function ConsultationsPage() {
                 {/* Email: review before send */}
                 {emailOpen && (
                   <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 space-y-3">
-                    <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-blue-700 font-semibold">
+                    <div className="flex items-center gap-2 text-[10px] font-semibold text-blue-700">
                       <Mail className="w-3.5 h-3.5" /> Review email to {active.email}
                     </div>
                     <div>
-                      <label className="text-[11px] uppercase tracking-wide text-gray-500">Subject</label>
+                      <label className="text-[11px] text-gray-500">Subject</label>
                       <input
                         value={emailSubject}
                         onChange={(e) => setEmailSubject(e.target.value)}
@@ -550,7 +552,7 @@ export default function ConsultationsPage() {
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] uppercase tracking-wide text-gray-500">Message</label>
+                      <label className="text-[11px] text-gray-500">Message</label>
                       <Textarea
                         value={emailBody}
                         onChange={(e) => setEmailBody(e.target.value)}
@@ -580,7 +582,7 @@ export default function ConsultationsPage() {
 
                 {/* Wraps instead of compressing: at narrow widths the labels used
                     to break mid-word and the buttons lost their fixed height. */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
+                <div className="flex flex-col gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   <button
                     type="button"
                     onClick={() => remove(active.id)}
@@ -590,7 +592,7 @@ export default function ConsultationsPage() {
                     Delete
                   </button>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2">
+                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                     {active.email_sent_at && (
                       <span className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-3 text-[11px] font-medium text-emerald-700">
                         <Check className="h-3 w-3 shrink-0" />
@@ -634,7 +636,7 @@ function defaultEmailBody(c: Consultation) {
 function Info({ icon: Icon, label, children }: { icon: React.ComponentType<{ className?: string }>; label: string; children: React.ReactNode }) {
   return (
     <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
-      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-gray-500 font-semibold mb-1">
+      <div className="flex items-center gap-1.5 text-[10px] font-semibold text-gray-500 mb-1">
         <Icon className="w-3.5 h-3.5" /> {label}
       </div>
       <div className="text-sm text-gray-900 font-medium break-all">{children}</div>

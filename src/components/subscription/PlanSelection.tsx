@@ -150,6 +150,7 @@ export const PlanSelection = ({
             {/* Header */}
             <div className="relative flex items-center justify-center min-h-[80px] lg:min-h-[100px]">
                 <button
+                    aria-label="Go back"
                     onClick={onBack}
                     className="absolute left-0 top-0 lg:top-1 w-[32px] h-[32px] flex items-center justify-center hover:bg-brand-bg rounded-lg transition-colors cursor-pointer shrink-0 mt-1"
                 >
@@ -220,12 +221,12 @@ export const PlanSelection = ({
 
                     {/* Plan Cards */}
                     <div className="flex flex-col gap-[16px]">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <label className="text-brand-body text-[18px] font-semibold tracking-tight">Choose Your Plan</label>
 
                             {/* Currency Switcher */}
                             {selectedIndustry && (
-                                <div className="flex items-center bg-brand-bg rounded-lg p-0.5 border border-brand-stroke/50">
+                                <div className="flex w-fit items-center bg-brand-bg rounded-lg p-0.5 border border-brand-stroke/50">
                                     {(["usd", "ngn", "rwf"] as const).map(c => (
                                         <button key={c} onClick={() => setCurrency(c)}
                                             className={cn(

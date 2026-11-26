@@ -274,7 +274,7 @@ export default function CreateContentPage() {
               <button
                 type="button"
                 onClick={() => i <= step && setStep(i)}
-                className={`flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-[12px] font-bold transition ${
+                className={`flex min-h-10 shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-[12px] font-bold transition sm:min-h-0 ${
                   i === step ? "bg-[#0A4FE8] text-white" : i < step ? "bg-blue-50 text-[#0A4FE8]" : "bg-gray-100 text-gray-400"
                 }`}
               >
@@ -336,7 +336,7 @@ export default function CreateContentPage() {
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={sourceMedia.url} alt="" className="h-14 w-14 rounded-lg object-cover" />
                       ) : <Video className="h-10 w-10 text-gray-400" />}
-                      <span className="truncate text-[12.5px] text-gray-600">{sourceMedia.file_name}</span>
+                      <span className="min-w-0 truncate text-[12.5px] text-gray-600">{sourceMedia.file_name}</span>
                     </div>
                   )}
                   <Input label="Context (optional)" value={sourceNote} onChange={setSourceNote} placeholder="What is this about?" full />
@@ -560,10 +560,10 @@ function Step({ title, children }: { title: string; children: React.ReactNode })
   return (<div><h2 className="mb-4 text-[16px] font-bold text-[#0D1B39]">{title}</h2>{children}</div>);
 }
 function Label({ children }: { children: React.ReactNode }) {
-  return <p className="mb-2 mt-4 text-[11px] font-bold uppercase tracking-wider text-gray-400">{children}</p>;
+  return <p className="mb-2 mt-4 text-[11px] font-bold text-gray-400">{children}</p>;
 }
 function Row({ label, value }: { label: string; value: string }) {
-  return (<div className="flex justify-between gap-3"><span className="text-gray-500">{label}</span><span className="font-semibold text-[#0D1B39] text-right">{value}</span></div>);
+  return (<div className="flex justify-between gap-3"><span className="shrink-0 text-gray-500">{label}</span><span className="min-w-0 break-words text-right font-semibold text-[#0D1B39]">{value}</span></div>);
 }
 function Input({ label, value, onChange, placeholder, type = "text", full }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string; full?: boolean }) {
   return (
@@ -597,7 +597,7 @@ function Select({ label, value, onChange, options }: { label: string; value: str
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick}
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${active ? "bg-[#0A4FE8] text-white" : "bg-gray-100 text-gray-600 hover:bg-blue-50 hover:text-[#0A4FE8]"}`}>
+      className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition sm:min-h-0 ${active ? "bg-[#0A4FE8] text-white" : "bg-gray-100 text-gray-600 hover:bg-blue-50 hover:text-[#0A4FE8]"}`}>
       {active && <Check className="h-3 w-3" />}{children}
     </button>
   );
@@ -605,7 +605,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 function AiChip({ busy, onClick, children }: { busy?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" disabled={busy} onClick={onClick}
-      className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50/60 px-3 py-1.5 text-[12px] font-semibold text-[#0A4FE8] transition hover:bg-blue-100 disabled:opacity-50">
+      className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50/60 px-3 py-1.5 text-[12px] font-semibold text-[#0A4FE8] transition hover:bg-blue-100 disabled:opacity-50 sm:min-h-0">
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}{children}
     </button>
   );
@@ -635,19 +635,19 @@ function VisualLibraryPicker({
 }) {
   return (
     <div className="rounded-2xl border border-gray-100 bg-white p-3">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-[#0A4FE8]"><Images className="h-4 w-4" /></span>
-          <div>
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#0A4FE8]"><Images className="h-4 w-4" /></span>
+          <div className="min-w-0">
             <p className="text-[13px] font-bold text-[#0D1B39]">Choose from Visual Library</p>
             <p className="text-[11.5px] text-gray-500">{kind === "image" ? "Available photos and designs" : "Available videos and footage"}</p>
           </div>
         </div>
-        <div className="flex gap-2">
-          <button type="button" title="Refresh library" aria-label="Refresh library" onClick={onRefresh} className="inline-flex h-9 items-center justify-center rounded-lg border border-gray-200 px-3 text-[12px] font-bold text-gray-600 transition hover:bg-gray-50">
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <button type="button" title="Refresh library" aria-label="Refresh library" onClick={onRefresh} className="inline-flex h-10 items-center justify-center rounded-lg border border-gray-200 px-3 text-[12px] font-bold text-gray-600 transition hover:bg-gray-50 sm:h-9">
             <RefreshCw className="h-3.5 w-3.5" />
           </button>
-          <Link href="/admin/content-hub/visual-library" className="inline-flex h-9 items-center justify-center rounded-lg bg-[#0A4FE8] px-3 text-[12px] font-bold text-white transition hover:bg-[#083EC0]">
+          <Link href="/admin/content-hub/visual-library" className="inline-flex h-10 items-center justify-center rounded-lg bg-[#0A4FE8] px-3 text-[12px] font-bold text-white transition hover:bg-[#083EC0] sm:h-9">
             Visual Library
           </Link>
         </div>

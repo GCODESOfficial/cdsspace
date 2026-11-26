@@ -75,7 +75,7 @@ export const BrandLabSuccessModal = ({ isOpen, onClose }: BrandLabSuccessModalPr
                             animate={{ scale: 1, opacity: 1, y: 0 }}
                             exit={{ scale: 0.9, opacity: 0, y: 20 }}
                             transition={{ type: "spring", damping: 25, stiffness: 300 }}
-                            className="bg-white border-4 border-[#e3e8f4] rounded-[24px] max-w-[520px] w-full p-[40px] relative overflow-hidden pointer-events-auto shadow-[0_32px_64px_-16px_rgba(0,0,0,0.1)] flex flex-col items-center"
+                            className="bg-white border-4 border-[#e3e8f4] rounded-[24px] max-w-[520px] w-full p-6 sm:p-[40px] relative overflow-hidden pointer-events-auto shadow-[0_32px_64px_-16px_rgba(0,0,0,0.1)] flex flex-col items-center"
                         >
                             {/* Celebrate Ornament */}
                             <div className="absolute top-[24px] left-[50%] -translate-x-1/2 w-[441px] h-[124px] opacity-60 pointer-events-none">
@@ -87,9 +87,9 @@ export const BrandLabSuccessModal = ({ isOpen, onClose }: BrandLabSuccessModalPr
                                 />
                             </div>
 
-                            <div className="flex flex-col items-center gap-[40px] relative z-10 text-center w-full">
+                            <div className="flex flex-col items-center gap-8 sm:gap-[40px] relative z-10 text-center w-full">
                                 {/* Success Icon Container */}
-                                <div className="flex flex-col items-center gap-[24px]">
+                                <div className="flex flex-col items-center gap-5 sm:gap-[24px]">
                                     <div className="w-[64px] h-[64px] relative shrink-0">
                                         <Image
                                             src="/dashboard/subscription/password-validation.svg"
@@ -101,7 +101,7 @@ export const BrandLabSuccessModal = ({ isOpen, onClose }: BrandLabSuccessModalPr
 
                                     {/* Text Content */}
                                     <div className="flex flex-col gap-[16px] items-center">
-                                        <h2 className="text-[#040B37] text-[24px] font-semibold tracking-[-0.96px] leading-[1.24]">
+                                        <h2 className="text-[#040B37] text-[20px] sm:text-[24px] font-semibold tracking-[-0.96px] leading-[1.24]">
                                             Merch branding request submitted!
                                         </h2>
                                         <p className="text-[#4b5563] text-[16px] font-medium tracking-[-0.16px] leading-relaxed max-w-[340px]">

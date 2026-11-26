@@ -156,7 +156,7 @@ export default function AdminTeamRequestsPage() {
     <main className="min-h-screen bg-[#F5F8FF] px-4 py-6 sm:px-6">
       <div className="mx-auto w-full max-w-6xl">
         <header className="mb-5">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0A4FE8]">HRM</p>
+          <p className="text-[11px] font-semibold text-[#0A4FE8]">HRM</p>
           <h1 className="mt-1 text-2xl font-bold text-[#07133B]">Team requests</h1>
           <p className="mt-1 text-sm text-slate-500">
             {waiting > 0
@@ -260,7 +260,7 @@ export default function AdminTeamRequestsPage() {
 
                 {selected.decision_note && !["submitted", "in_review", "needs_info"].includes(selected.status) && (
                   <div className={`mt-4 rounded-xl p-3 text-sm leading-6 ${selected.status === "approved" ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}`}>
-                    <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">
+                    <p className="text-[11px] font-semibold opacity-70">
                       {selected.status === "approved" ? "Approved" : "Declined"}
                       {selected.decided_by ? ` by ${selected.decided_by}` : ""}
                       {selected.decided_at ? ` · ${when(selected.decided_at)}` : ""}

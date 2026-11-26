@@ -118,12 +118,14 @@ export default function PayrollPage() {
             {runs.map((r) => (
               <Link key={r.id} href={`/admin/finance/payroll/${r.id}`}>
                 <div className={`${glassCard} p-5 hover:-translate-y-0.5 transition`}>
-                  <div className="flex items-start justify-between mb-3">
-                    <div>
-                      <h3 className="font-semibold text-gray-900">{r.title}</h3>
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    {/* A long run title truncates inside the card instead of
+                        squeezing the status chip to nothing on a phone. */}
+                    <div className="min-w-0">
+                      <h3 className="truncate font-semibold text-gray-900">{r.title}</h3>
                       <p className="text-xs text-gray-500">{r.period}</p>
                     </div>
-                    <span className={`text-[10px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-full ${r.status === "paid" ? "bg-emerald-50 text-emerald-700" : r.status === "processed" ? "bg-blue-50 text-blue-700" : "bg-gray-100 text-gray-600"}`}>{r.status}</span>
+                    <span className={`shrink-0 text-[10px] capitalize font-semibold px-2.5 py-1 rounded-full ${r.status === "paid" ? "bg-emerald-50 text-emerald-700" : r.status === "processed" ? "bg-blue-50 text-blue-700" : "bg-gray-100 text-gray-600"}`}>{r.status}</span>
                   </div>
                   <div className="text-2xl font-bold text-gray-900">{formatMoney(convertFinanceAmount(r.total, r.currency, displayCurrency, rates), displayCurrency)}</div>
                   {r.currency !== displayCurrency && <div className="mt-0.5 text-[11px] text-gray-400">Original: {formatMoney(r.total, r.currency)}</div>}
