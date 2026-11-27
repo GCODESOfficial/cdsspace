@@ -1551,13 +1551,17 @@ export default function DealProposalsPage() {
                   <Points label="Desired outcomes" items={editor.deck.big_picture.outcomes} max={4} rewriteBase="big_picture.outcomes" onChange={(outcomes) => patchDeck({ big_picture: { ...editor.deck.big_picture, outcomes } })} />
                 </Panel>
 
-                <Panel title="4 · Rewind">
+                {/* No longer a page of its own. These problems are what the
+                    process table's Problem column is written from, so they are
+                    still worth getting right, and are still this client's own
+                    difficulty rather than a generic list. */}
+                <Panel title="Their problem, as the process table states it">
                   <Field label="Heading" value={editor.deck.rewind.heading} onChange={(value) => patchDeck({ rewind: { ...editor.deck.rewind, heading: value } })} rewritePath="rewind.heading" />
                   <Area label="Intro" value={editor.deck.rewind.intro} onChange={(value) => patchDeck({ rewind: { ...editor.deck.rewind, intro: value } })} rewritePath="rewind.intro" />
                   <Area label="Problems (one per line)" rows={5} value={editor.deck.rewind.problems.join("\n")} onChange={(value) => patchDeck({ rewind: { ...editor.deck.rewind, problems: value.split("\n").map((item) => item.trim()).filter(Boolean) } })} rewritePath="rewind.problems" />
                 </Panel>
 
-                <Panel title="5 · The opportunities">
+                <Panel title="4 · The opportunities">
                   <Field label="Heading" value={editor.deck.opportunities.heading} onChange={(value) => patchDeck({ opportunities: { ...editor.deck.opportunities, heading: value } })} rewritePath="opportunities.heading" />
                   <Area label="Intro" value={editor.deck.opportunities.intro} onChange={(value) => patchDeck({ opportunities: { ...editor.deck.opportunities, intro: value } })} rewritePath="opportunities.intro" />
                   <Points
@@ -1570,26 +1574,26 @@ export default function DealProposalsPage() {
                   />
                 </Panel>
 
-                <Panel title="6 · Our process">
+                <Panel title="5 · Our process">
                   <p className="text-xs text-slate-400">The five stages, the problem column, and the payoff column are fixed CDS Space material and render exactly as approved. Only the framing below is editable.</p>
                   <Field label="Heading" value={editor.deck.process.heading} onChange={(value) => patchDeck({ process: { ...editor.deck.process, heading: value } })} rewritePath="process.heading" />
                   <Field label="Intro" value={editor.deck.process.intro} onChange={(value) => patchDeck({ process: { ...editor.deck.process, intro: value } })} rewritePath="process.intro" />
                   <Area label="Duration note" value={editor.deck.process.duration_note} onChange={(value) => patchDeck({ process: { ...editor.deck.process, duration_note: value } })} rewritePath="process.duration_note" />
                 </Panel>
 
-                <Panel title="7 · The payoff">
+                <Panel title="6 · The payoff">
                   <Field label="Heading" value={editor.deck.payoff.heading} onChange={(value) => patchDeck({ payoff: { ...editor.deck.payoff, heading: value } })} rewritePath="payoff.heading" />
                   <Area label="Intro" value={editor.deck.payoff.intro} onChange={(value) => patchDeck({ payoff: { ...editor.deck.payoff, intro: value } })} rewritePath="payoff.intro" />
                   <Area label="Payoff items (one per line, up to eight)" rows={8} value={editor.deck.payoff.items.join("\n")} onChange={(value) => patchDeck({ payoff: { ...editor.deck.payoff, items: value.split("\n").map((item) => item.trim()).filter(Boolean).slice(0, 8) } })} rewritePath="payoff.items" />
                 </Panel>
 
-                <Panel title="8 · Kickoff">
+                <Panel title="7 · Kickoff">
                   <Field label="Heading" value={editor.deck.kickoff.heading} onChange={(value) => patchDeck({ kickoff: { ...editor.deck.kickoff, heading: value } })} rewritePath="kickoff.heading" />
                   <Area label="Intro" value={editor.deck.kickoff.intro} onChange={(value) => patchDeck({ kickoff: { ...editor.deck.kickoff, intro: value } })} rewritePath="kickoff.intro" />
                   <Points label="Five steps" items={editor.deck.kickoff.steps} max={5} rewriteBase="kickoff.steps" onChange={(steps) => patchDeck({ kickoff: { ...editor.deck.kickoff, steps } })} />
                 </Panel>
 
-                <Panel title="9 · Call to action">
+                <Panel title="8 · Call to action">
                   <Field label="Heading" value={editor.deck.cta.heading} onChange={(value) => patchDeck({ cta: { ...editor.deck.cta, heading: value } })} rewritePath="cta.heading" />
                   <Area label="Body" value={editor.deck.cta.body} onChange={(value) => patchDeck({ cta: { ...editor.deck.cta, body: value } })} rewritePath="cta.body" />
                   <Field label="Button label" value={editor.deck.cta.primary_label} onChange={(value) => patchDeck({ cta: { ...editor.deck.cta, primary_label: value } })} rewritePath="cta.primary_label" />

@@ -248,18 +248,23 @@ export async function buildDealProposalPdf(
   });
   footer(3);
 
-  // 4. Rewind
-  doc.addPage();
-  slide(true);
-  art("opportunities");
-  y = heading(deck.rewind.heading, true) + 16;
-  y = paragraph(deck.rewind.intro, MARGIN, y, WIDTH - MARGIN * 2 - 240, { size: 13, color: [226, 236, 255] }) + 14;
-  bullets(deck.rewind.problems, MARGIN, y, WIDTH - MARGIN * 2 - 240, { size: 11.5, color: [240, 245, 255], dot: [255, 255, 255] });
-  footer(4, true);
+  /*
+   * The Rewind page, which read "Present Position" on a written proposal, used
+   * to sit here as page four.
+   *
+   * It was removed because readers were stopping on it: a dark page of what is
+   * wrong with them, placed before anything on offer. Its problems still feed
+   * the Problem column of the process table, so the argument survives beside
+   * the step that answers it. The attached PDF has to match the live proposal
+   * page for page, so it goes from here too.
+   */
 
-  // 5. The Opportunities
+  // 4. The Opportunities
   doc.addPage();
   slide(false);
+  // The artwork the removed page carried. The opportunities page had none of
+  // its own and is the page that took its place.
+  art("opportunities");
   y = heading(deck.opportunities.heading) + 14;
   y = paragraph(deck.opportunities.intro, MARGIN, y, WIDTH - MARGIN * 2 - 200, { size: 12 }) + 14;
   const cardWidth = (WIDTH - MARGIN * 2 - 12) / 2;
@@ -279,9 +284,9 @@ export async function buildDealProposalPdf(
       doc.text(item.value, cardX + 16, cardY + cardHeight - 14);
     }
   });
-  footer(5);
+  footer(4);
 
-  // 6. Our Process
+  // 5. Our Process
   doc.addPage();
   slide(false);
   setText(BLUE, 22, true);
@@ -355,9 +360,9 @@ export async function buildDealProposalPdf(
     }
   });
 
-  footer(6, false, deck.process.duration_note);
+  footer(5, false, deck.process.duration_note);
 
-  // 7. The Payoff
+  // 6. The Payoff
   doc.addPage();
   slide(true);
   art("payoff");
@@ -367,9 +372,9 @@ export async function buildDealProposalPdf(
   const half = Math.ceil(deck.payoff.items.length / 2);
   bullets(deck.payoff.items.slice(0, half), MARGIN, y, payoffColumnWidth, { size: 11, color: [240, 245, 255], dot: [255, 255, 255] });
   bullets(deck.payoff.items.slice(half), MARGIN + payoffColumnWidth + 24, y, payoffColumnWidth, { size: 11, color: [240, 245, 255], dot: [255, 255, 255] });
-  footer(7, true);
+  footer(6, true);
 
-  // 8. Kickoff
+  // 7. Kickoff
   doc.addPage();
   slide(false);
   y = heading(deck.kickoff.heading) + 14;
@@ -389,9 +394,9 @@ export async function buildDealProposalPdf(
     doc.text(wrap(step.title, stepWidth - 28, 10.5, true).slice(0, 3), x + 14, y + 56);
     paragraph(step.detail, x + 14, y + 92, stepWidth - 28, { size: 8.5, color: index === 0 ? [226, 236, 255] : MUTED, leading: 1.35 });
   });
-  footer(8);
+  footer(7);
 
-  // 9. Call to action
+  // 8. Call to action
   doc.addPage();
   slide(true);
   y = heading(deck.cta.heading, true) + 14;

@@ -1,11 +1,17 @@
 // Shared landscape proposal deck model. Used by the generator, the editor,
 // the public proposal page, and the PDF renderer so every surface renders the
-// same nine slides in the same order.
+// same eight slides in the same order.
+//
+// The deck still carries a `rewind` section, which is no longer a slide. It
+// was page four, and readers were stopping on it. Its problems are kept
+// because they are what the process table's Problem column is written from,
+// so this client's own difficulty is still named, beside the step that
+// answers it rather than three pages ahead of it.
 
 /**
  * Which proposal this is.
  *
- * Both kinds render the same nine slides in the same order, through the same
+ * Both kinds render the same eight slides in the same order, through the same
  * components. A Christmas offer differs in two ways only: the words it starts
  * with, and the artwork beside them. Keeping it to that is deliberate, because
  * the standard deck is the one that has been designed, reviewed and proven in

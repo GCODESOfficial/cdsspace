@@ -3,7 +3,7 @@
 /**
  * Landscape CDS Space proposal deck.
  *
- * Nine 16:9 slides rendered from the shared deck model, used by the public
+ * Eight 16:9 slides rendered from the shared deck model, used by the public
  * proposal link and by the admin live preview. Type sizes are expressed in
  * container query units so a slide reads identically at any width.
  *
@@ -50,7 +50,7 @@ export function useProposalKind() {
 /**
  * Inline editing, off by default.
  *
- * The same nine slides serve the client's public link and the admin's
+ * The same eight slides serve the client's public link and the admin's
  * presentation view, so rather than fork the deck the editable fields are
  * wrapped in <T>. With no provider above them (the public page) they render as
  * plain text; inside a ProposalEditProvider they become editable in place.
@@ -428,33 +428,22 @@ export function BigPictureSlide({ deck }: { deck: Deck }) {
   );
 }
 
-export function RewindSlide({ deck }: { deck: Deck }) {
-  return (
-    <Slide dark page={4}>
-      <Art slot="opportunities" style={{ right: 0, top: 0, width: "34%", height: "78%" }} />
-      <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", width: "57%" }}>
-        <Heading dark><T path="rewind.heading">{deck.rewind.heading}</T></Heading>
-        <p style={{ margin: "1.6cqw 0 0", fontSize: "1.4cqw", lineHeight: 1.55, color: "rgba(255,255,255,0.92)" }}><T path="rewind.intro">{deck.rewind.intro}</T></p>
-        <div style={{ marginTop: "1.8cqw", display: "grid", gap: "0.9cqw" }}>
-          {deck.rewind.problems.map((problem, index) => {
-            const list = { path: "rewind.problems", index, make: newText };
-            return (
-              <Entry key={index} list={list} dark style={{ display: "flex", gap: "1cqw", alignItems: "flex-start", fontSize: "1.25cqw", lineHeight: 1.5, color: "rgba(255,255,255,0.95)" }}>
-                <Bullet dark />
-                <span><T path={`rewind.problems.${index}`} list={list}>{problem}</T></span>
-              </Entry>
-            );
-          })}
-          <AddEntry path="rewind.problems" count={deck.rewind.problems.length} make={newText} dark />
-        </div>
-      </div>
-    </Slide>
-  );
-}
+/*
+ * The Rewind slide, which read "Present Position" on a written proposal, used
+ * to sit here as page four.
+ *
+ * It was removed because readers were stopping on it: a dark page of what is
+ * wrong with them, placed before anything on offer. The argument it carried is
+ * not lost. Its problems still feed the Problem column of the process table,
+ * which is where this client's own difficulty is now named, beside the step
+ * that answers it rather than three pages ahead of it.
+ *
+ * The deck is eight pages from here, and the pages after it moved up one.
+ */
 
 export function OpportunitiesSlide({ deck }: { deck: Deck }) {
   return (
-    <Slide page={5}>
+    <Slide page={4}>
       <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", right: "7.2cqw" }}>
         <Heading><T path="opportunities.heading">{deck.opportunities.heading}</T></Heading>
         <p style={{ margin: "1.2cqw 0 0", width: "62%", fontSize: "1.3cqw", lineHeight: 1.5, color: "#1F2A44" }}><T path="opportunities.intro">{deck.opportunities.intro}</T></p>
@@ -509,7 +498,7 @@ export function ProcessSlide({ deck }: { deck: Deck }) {
   ];
 
   return (
-    <Slide page={6} note={<T path="process.duration_note">{process.duration_note}</T>}>
+    <Slide page={5} note={<T path="process.duration_note">{process.duration_note}</T>}>
       <div style={{ position: "absolute", top: "5.2cqw", left: "4.4cqw", right: "4.4cqw" }}>
         <Heading><T path="process.heading">{process.heading}</T></Heading>
         <p style={{ margin: "0.7cqw 0 0", fontSize: "1.1cqw", color: "#1F2A44" }}><T path="process.intro">{process.intro}</T></p>
@@ -562,7 +551,7 @@ export function ProcessSlide({ deck }: { deck: Deck }) {
 
 export function PayoffSlide({ deck }: { deck: Deck }) {
   return (
-    <Slide dark page={7}>
+    <Slide dark page={6}>
       <Art slot="payoff" style={{ right: 0, top: "8%", width: "32%", height: "76%" }} />
       <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", width: "58%" }}>
         <Heading dark><T path="payoff.heading">{deck.payoff.heading}</T></Heading>
@@ -587,7 +576,7 @@ export function PayoffSlide({ deck }: { deck: Deck }) {
 
 export function KickoffSlide({ deck }: { deck: Deck }) {
   return (
-    <Slide page={8}>
+    <Slide page={7}>
       <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", right: "7.2cqw" }}>
         <Heading><T path="kickoff.heading">{deck.kickoff.heading}</T></Heading>
         <p style={{ margin: "1cqw 0 0", fontSize: "1.3cqw", lineHeight: 1.5, color: "#1F2A44" }}><T path="kickoff.intro">{deck.kickoff.intro}</T></p>
@@ -717,7 +706,6 @@ export const PROPOSAL_SLIDE_LABELS = [
   "Title",
   "Who We Are",
   "The Big Picture",
-  "Rewind",
   "The Opportunities",
   "Our Process",
   "The Payoff",
@@ -731,7 +719,6 @@ export default function ProposalDeckView({ deck, brandName, createdAt, coverUrl,
       <CoverSlide deck={deck} brandName={brandName} createdAt={createdAt} coverUrl={coverUrl} />
       <WhoWeAreSlide deck={deck} />
       <BigPictureSlide deck={deck} />
-      <RewindSlide deck={deck} />
       <OpportunitiesSlide deck={deck} />
       <ProcessSlide deck={deck} />
       <PayoffSlide deck={deck} />
