@@ -814,6 +814,15 @@ export async function POST(req: NextRequest) {
           actor: session.email,
           reason: action === "delete_proposals" ? "Removed from the proposals list, several at once" : "Removed from the proposals list",
           labelColumns: ["brand_name", "title", "recipient_email"],
+          // These three cascade away with the proposal, so they are copied
+          // with it. Without this, deleting a proposal destroys the record of
+          // who opened it and when it was sent, which is the history somebody
+          // comes looking for.
+          related: [
+            { table: "deal_proposal_events", column: "proposal_id" },
+            { table: "deal_proposal_views", column: "proposal_id" },
+            { table: "deal_scheduled_sends", column: "proposal_id" },
+          ],
         });
       } catch {
         // Deleting what we failed to keep a copy of is the one outcome worth

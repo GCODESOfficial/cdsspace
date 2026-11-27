@@ -53,6 +53,13 @@ const ARCHIVABLE = new Set([
   "team_device_sessions",
   "deal_prospects",
   "prospect_companies",
+  "deal_proposals",
+  // The three that cascade away with a proposal: its history, who opened it,
+  // and what was still due to go out. Deleting a proposal used to destroy all
+  // three without a copy.
+  "deal_proposal_events",
+  "deal_proposal_views",
+  "deal_scheduled_sends",
 ]);
 
 /** Columns are not user-supplied either, so they keep the shape check. */
