@@ -784,12 +784,47 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    if (action === "delete_proposal") {
-      const id = uuid(body.id);
-      if (!id) return NextResponse.json({ ok: false, error: "Invalid proposal." }, { status: 400 });
-      await glashQuery(`delete from public.deal_proposals where id=$1`, [id]);
-      await logActivity({ action: "deals.proposal.delete", page: "deals/proposals", resource_type: "deal_proposal", resource_id: id });
-      return NextResponse.json({ ok: true });
+    /**
+     * Removing one proposal, or several that were ticked together.
+     *
+     * Both go through the same archive-then-delete as the prospect checklist,
+     * which the single delete did not do before: a proposal removed by hand
+     * was simply gone, with its brief, its recipients and its send history.
+     */
+    if (action === "delete_proposal" || action === "delete_proposals") {
+      const requested = action === "delete_proposals"
+        ? (Array.isArray(body.ids) ? body.ids : [])
+        : [body.id];
+      const ids = Array.from(new Set(requested.map((value: unknown) => uuid(value)).filter(Boolean))) as string[];
+      if (!ids.length) return NextResponse.json({ ok: false, error: "Invalid proposal." }, { status: 400 });
+      // A bound on one request, so a malformed caller cannot ask to empty the
+      // table in a single call.
+      if (ids.length > 200) {
+        return NextResponse.json({ ok: false, error: "Too many proposals in one request. Remove up to 200 at a time." }, { status: 400 });
+      }
+
+      try {
+        await archiveRecords({
+          table: "deal_proposals",
+          ids,
+          actor: session.email,
+          reason: action === "delete_proposals" ? "Removed from the proposals list, several at once" : "Removed from the proposals list",
+          labelColumns: ["brand_name", "title", "recipient_email"],
+        });
+      } catch {
+        // Deleting what we failed to keep a copy of is the one outcome worth
+        // refusing outright.
+        return NextResponse.json({ ok: false, error: "These could not be archived, so nothing was removed. Try again." }, { status: 500 });
+      }
+
+      const result = await glashQuery<{ id: string }>(
+        `delete from public.deal_proposals where id = any($1::uuid[]) returning id`,
+        [ids],
+      );
+      for (const row of result) {
+        await logActivity({ action: "deals.proposal.delete", page: "deals/proposals", resource_type: "deal_proposal", resource_id: row.id });
+      }
+      return NextResponse.json({ ok: true, removed: result.length, ids: result.map((row) => row.id) });
     }
 
     // A call, WhatsApp exchange, reply or meeting, written onto the prospect's

@@ -11,6 +11,7 @@ import { appConfirm } from "@/lib/app-notify";
 import AuditReport from "@/components/deals/AuditReport";
 import type { DealAuditContent, DealAuditTouchpoint } from "@/lib/deals-ai";
 import { PageNotice } from "@/components/ui/PageNotice";
+import { useBulkSelection, BulkActionBar, BulkRowCheckbox, runBulkAction } from "@/components/ui/BulkSelection";
 
 type Audit = {
   id: string; public_token: string; brand_name: string; target_url: string; social_url: string | null;
@@ -24,6 +25,9 @@ const STATES: Array<DealAuditTouchpoint["state"]> = ["strong", "adequate", "weak
 function when(value: string | null) {
   return value ? new Date(value).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 }
+
+/** Stable across renders, so the selection hook does not resubscribe each time. */
+const auditId = (item: Audit) => item.id;
 
 export default function DealBrandAuditsPage() {
   const [audits, setAudits] = useState<Audit[]>([]);
@@ -63,6 +67,9 @@ export default function DealBrandAuditsPage() {
     setTab("report");
     setCopied(false);
   }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Which saved audits are ticked. */
+  const selection = useBulkSelection(audits, auditId);
 
   const post = async (payload: Record<string, unknown>, label: string) => {
     setBusy(label); setNotice(null);
@@ -139,6 +146,49 @@ export default function DealBrandAuditsPage() {
     }
   };
 
+  /**
+   * Removing several saved audits at once.
+   *
+   * Each still goes through the same single delete the row menu uses, so the
+   * permission check and the archive copy are the ones already in place
+   * rather than a second path into the same table.
+   */
+  const removeSelected = async () => {
+    const targets = selection.selectedItems;
+    if (!targets.length) return;
+    const names = targets.slice(0, 8).map((item) => item.brand_name).join(", ");
+    const rest = targets.length > 8 ? ` and ${targets.length - 8} more` : "";
+    const confirmed = await appConfirm({
+      title: `Delete ${targets.length} ${targets.length === 1 ? "audit" : "audits"}?`,
+      message: `${names}${rest}.`,
+      confirmLabel: `Delete ${targets.length}`,
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setBusy("bulk-delete");
+    const { done, failed } = await runBulkAction(targets, async (audit) => {
+      const response = await fetch("/api/admin/deals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete_audit", id: audit.id }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.ok) throw new Error(json.error || "It could not be deleted.");
+    });
+    const gone = new Set(done.map((item) => item.id));
+    if (gone.size) {
+      setAudits((items) => items.filter((item) => !gone.has(item.id)));
+      if (gone.has(selectedId)) setSelectedId("");
+    }
+    selection.clear();
+    setBusy("");
+    // Both numbers, because "deleted" over a partial run is a lie somebody
+    // finds out about later.
+    setNotice(failed.length
+      ? { tone: "error", text: `${done.length} deleted, ${failed.length} could not be: ${failed[0].error}` }
+      : { tone: "success", text: `${done.length} ${done.length === 1 ? "audit" : "audits"} deleted.` });
+  };
+
   const remove = async () => {
     if (!selected) return;
     if (!(await appConfirm({ title: "Delete audit?", message: `Delete the ${selected.brand_name} brand audit permanently?`, confirmLabel: "Delete" }))) return;
@@ -184,9 +234,30 @@ export default function DealBrandAuditsPage() {
             // so a 70vh scroller would be most of the screen to get past. It
             // keeps the tall panel from the large breakpoint up, where it is a
             // column of its own.
+            <>
+            <BulkActionBar selection={selection} noun="audit" className="mb-2">
+              <button
+                type="button"
+                onClick={removeSelected}
+                disabled={busy === "bulk-delete"}
+                className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+              >
+                {busy === "bulk-delete" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                {busy === "bulk-delete" ? "Deleting..." : `Delete ${selection.selectedCount}`}
+              </button>
+            </BulkActionBar>
             <div className="max-h-72 space-y-1.5 overflow-y-auto xl:max-h-[70vh]">
               {audits.map((audit) => (
-                <button key={audit.id} onClick={() => setSelectedId(audit.id)} className={`w-full rounded-2xl p-3 text-left ${audit.id === selectedId ? "bg-[#0A4FE8] text-white" : "hover:bg-slate-50"}`}>
+                // The tick sits beside the row rather than inside it: the row
+                // itself is a button, and a checkbox inside a button is not
+                // something a browser or a screen reader can make sense of.
+                <div key={audit.id} className={`flex items-center gap-2 rounded-2xl ps-2 ${selection.isSelected(audit.id) ? "bg-blue-50" : ""}`}>
+                <BulkRowCheckbox
+                  checked={selection.isSelected(audit.id)}
+                  onChange={() => selection.toggle(audit.id)}
+                  label={audit.brand_name}
+                />
+                <button onClick={() => setSelectedId(audit.id)} className={`min-w-0 flex-1 rounded-2xl p-3 text-left ${audit.id === selectedId ? "bg-[#0A4FE8] text-white" : "hover:bg-slate-50"}`}>
                   <span className="flex items-center justify-between gap-3">
                     <span className="min-w-0 truncate text-sm font-semibold">{audit.brand_name}</span>
                     <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-bold ${audit.id === selectedId ? "bg-white/15" : "bg-blue-50 text-[#0A4FE8]"}`}>{audit.overall_score}</span>
@@ -197,8 +268,10 @@ export default function DealBrandAuditsPage() {
                     {audit.refined_count > 0 ? <span>refined {audit.refined_count}x</span> : null}
                   </span>
                 </button>
+                </div>
               ))}
             </div>
+            </>
           )}
         </aside>
 

@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Calendar, Mail, Phone, Building2, DollarSign, MessageSquare, Paperclip, Trash2, Search, Video, Check, ExternalLink, Loader2, CalendarClock, MapPin, MessageCircle, Send, Clock, FileText } from "lucide-react";
 import { appConfirm } from "@/lib/app-notify";
+import { useBulkSelection, BulkActionBar, BulkRowCheckbox, runBulkAction } from "@/components/ui/BulkSelection";
 import { toast } from "sonner";
 import { CMEET_TOPIC_SUGGESTIONS, normalizeCMeetTopic } from "@/lib/cmeet-links";
 import { UniversalShareButton } from "@/components/share/UniversalShareButton";
@@ -68,7 +69,11 @@ const STATUS_STYLES: Record<string, string> = {
   archived:   "bg-gray-100 text-gray-600 ring-1 ring-gray-200",
 };
 
+/** Stable across renders, so the selection hook does not resubscribe each time. */
+const consultationId = (item: Consultation) => item.id;
+
 export default function ConsultationsPage() {
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [list, setList] = useState<Consultation[]>([]);
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState<Consultation | null>(null);
@@ -138,6 +143,32 @@ export default function ConsultationsPage() {
   const updateNotes = async (id: string, notes: string) => {
     await fetch(`/api/admin/consultations/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes }) });
   };
+
+  /**
+   * Removing several requests at once.
+   *
+   * Each goes through the same single delete the detail panel uses, so the
+   * permission check is the one already in place.
+   */
+  const removeSelected = async () => {
+    const targets = selection.selectedItems;
+    if (!targets.length) return;
+    const names = targets.slice(0, 6).map((item) => item.full_name).join(", ");
+    const rest = targets.length > 6 ? ` and ${targets.length - 6} more` : "";
+    if (!(await appConfirm(`Delete ${targets.length} consultation ${targets.length === 1 ? "request" : "requests"}? ${names}${rest}.`))) return;
+    setBulkBusy(true);
+    const { done, failed } = await runBulkAction(targets, async (row) => {
+      const response = await fetch(`/api/admin/consultations/${row.id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("It could not be deleted.");
+    });
+    selection.clear();
+    setBulkBusy(false);
+    // Said with both numbers rather than as a flat success.
+    if (failed.length) await appConfirm(`${done.length} deleted, ${failed.length} could not be: ${failed[0].error}`);
+    setActive(null);
+    load();
+  };
+
   const remove = async (id: string) => {
     if (!(await appConfirm("Delete this consultation request?"))) return;
     await fetch(`/api/admin/consultations/${id}`, { method: "DELETE" });
@@ -215,6 +246,9 @@ export default function ConsultationsPage() {
     );
   });
 
+  /** Which requests are ticked. Over the filtered rows, not the whole list. */
+  const selection = useBulkSelection(filtered, consultationId);
+
   const counts = {
     all: list.length,
     new: list.filter((c) => c.status === "new").length,
@@ -263,10 +297,24 @@ export default function ConsultationsPage() {
           </div>
         ) : (
           <div className="rounded-2xl bg-white/70 backdrop-blur-xl border border-white/70 shadow-[0_10px_40px_rgba(15,40,90,0.06)] overflow-hidden">
+            <div className="px-4 pt-4">
+              <BulkActionBar selection={selection} noun="request">
+                <button
+                  type="button"
+                  onClick={removeSelected}
+                  disabled={bulkBusy}
+                  className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  {bulkBusy ? "Deleting..." : `Delete ${selection.selectedCount}`}
+                </button>
+              </BulkActionBar>
+            </div>
             <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
               <thead className="bg-white/50">
                 <tr className="text-left text-[11px] font-semibold text-gray-500">
+                  <th className="w-10 ps-4"><span className="sr-only">Select</span></th>
                   <th className="px-5 py-4">Name</th>
                   <th className="px-5 py-4">Email</th>
                   <th className="px-5 py-4">Company</th>
@@ -277,7 +325,10 @@ export default function ConsultationsPage() {
               </thead>
               <tbody>
                 {filtered.map((c) => (
-                  <tr key={c.id} className="border-t border-white/60 hover:bg-white/50 transition cursor-pointer" onClick={() => setActive(c)}>
+                  <tr key={c.id} className={`border-t border-white/60 transition cursor-pointer ${selection.isSelected(c.id) ? "bg-blue-50" : "hover:bg-white/50"}`} onClick={() => setActive(c)}>
+                    <td className="w-10 ps-4" onClick={(event) => event.stopPropagation()}>
+                      <BulkRowCheckbox checked={selection.isSelected(c.id)} onChange={() => selection.toggle(c.id)} label={c.full_name} />
+                    </td>
                     <td className="px-5 py-4 font-semibold text-gray-900">
                       {c.full_name}
                       {c.proposal_id && (

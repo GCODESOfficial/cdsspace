@@ -20,6 +20,7 @@ import {
   type ProposalDeck, type ProposalKind, type ProposalStage,
 } from "@/lib/proposal-deck";
 import { PageNotice } from "@/components/ui/PageNotice";
+import { useBulkSelection, BulkActionBar, BulkRowCheckbox } from "@/components/ui/BulkSelection";
 import { whatsAppChannel, type OutreachChannel } from "@/lib/proposal-outreach";
 
 type SendStyle = "recommended" | "unconventional";
@@ -93,6 +94,9 @@ function when(value: string | null) {
 
 /** Columns the proposal table can be ordered by. */
 type SortColumn = "brand" | "title" | "stage" | "recipient" | "value" | "engagement" | "activity";
+
+/** Stable across renders, so the selection hook does not resubscribe each time. */
+const proposalId = (item: Proposal) => item.id;
 
 export default function DealProposalsPage() {
   const [proposals, setProposals] = useState<Proposal[]>([]);
@@ -288,6 +292,14 @@ export default function DealProposalsPage() {
     () => events.filter((event) => event.proposal_id === selectedId),
     [events, selectedId],
   );
+
+  /**
+   * Which rows are ticked.
+   *
+   * Over the visible rows rather than every proposal, so a tick cannot
+   * survive a change of stage or a search and take an unseen proposal with it.
+   */
+  const selection = useBulkSelection(visible, proposalId);
 
   const load = async () => {
     const response = await fetch("/api/admin/deals?resource=proposals", { cache: "no-store" });
@@ -921,8 +933,52 @@ export default function DealProposalsPage() {
     }
   };
 
+  /**
+   * Ticking several proposals and removing them together.
+   *
+   * Seventeen proposals written against companies that had never been
+   * researched had to go one confirmation at a time, which is how a list of
+   * things to clean up becomes a thing nobody cleans up.
+   *
+   * Only rows currently on screen can go, and they are named back before
+   * anything happens, because "delete 24 proposals?" is not a question
+   * anybody can answer.
+   */
+  const removeSelected = async () => {
+    const targets = selection.selectedItems;
+    if (!targets.length) return;
+    const names = targets.slice(0, 8).map((item) => item.brand_name || item.title).join(", ");
+    const rest = targets.length > 8 ? ` and ${targets.length - 8} more` : "";
+    const confirmed = await appConfirm({
+      title: `Delete ${targets.length} ${targets.length === 1 ? "proposal" : "proposals"}?`,
+      message: `${names}${rest}. They are kept in the deleted records if you need them back.`,
+      confirmLabel: `Delete ${targets.length}`,
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setBusy("bulk-delete");
+    try {
+      const response = await fetch("/api/admin/deals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete_proposals", ids: targets.map((item) => item.id) }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.ok) throw new Error(json.error || "They could not be deleted.");
+      const removed = new Set<string>(json.ids || targets.map((item) => item.id));
+      setProposals((items) => items.filter((item) => !removed.has(item.id)));
+      selection.clear();
+      if (removed.has(selectedId)) { setSelectedId(""); setDetailOpen(false); }
+      setNotice({ tone: "success", text: `${removed.size} ${removed.size === 1 ? "proposal" : "proposals"} deleted.` });
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "They could not be deleted." });
+    } finally {
+      setBusy("");
+    }
+  };
+
   const removeProposal = async () => {
-    if (!selected || !(await appConfirm({ title: "Delete proposal?", message: `Delete the ${selected.brand_name} proposal permanently?`, confirmLabel: "Delete proposal", destructive: true }))) return;
+    if (!selected || !(await appConfirm({ title: "Delete proposal?", message: `Delete the ${selected.brand_name} proposal? It is kept in the deleted records if you need it back.`, confirmLabel: "Delete proposal", destructive: true }))) return;
     try {
       await post({ action: "delete_proposal", id: selected.id }, "delete");
       setProposals((items) => items.filter((item) => item.id !== selected.id));
@@ -1225,12 +1281,32 @@ export default function DealProposalsPage() {
             {search.trim() ? `No proposal matches "${search.trim()}" in this view.` : "Nothing in this stage yet."}
           </p>
         ) : (
+          <>
+          <div className="px-5 pb-1">
+            {/* Ticking several and acting on them together. The actions appear
+                only once something is ticked, so the ordinary view is
+                unchanged. */}
+            <BulkActionBar selection={selection} noun="proposal">
+              <button
+                type="button"
+                onClick={removeSelected}
+                disabled={busy === "bulk-delete"}
+                className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+              >
+                {busy === "bulk-delete" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                {busy === "bulk-delete" ? "Deleting..." : `Delete ${selection.selectedCount}`}
+              </button>
+            </BulkActionBar>
+          </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[880px] text-left text-sm">
+            <table className="w-full min-w-[920px] text-left text-sm">
               <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500">
                 <tr>
+                  <th scope="col" className="w-10 ps-5 py-3">
+                    <span className="sr-only">Select</span>
+                  </th>
                   {([
-                    ["brand", "Brand", "px-5 py-3", "start"],
+                    ["brand", "Brand", "px-4 py-3", "start"],
                     ["title", "Proposal", "px-4 py-3", "start"],
                     ["stage", "Stage", "px-4 py-3", "start"],
                     ["recipient", "Recipient", "px-4 py-3", "start"],
@@ -1268,9 +1344,16 @@ export default function DealProposalsPage() {
                     role="button"
                     aria-label={`Open the ${proposal.brand_name} proposal`}
                     onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openProposal(proposal.id); } }}
-                    className="cursor-pointer align-middle hover:bg-blue-50/60 focus:bg-blue-50/60 focus:outline-none"
+                    className={`cursor-pointer align-middle focus:outline-none ${selection.isSelected(proposal.id) ? "bg-blue-50" : "hover:bg-blue-50/60 focus:bg-blue-50/60"}`}
                   >
-                    <td className="px-5 py-3 font-semibold text-[#07133B]">
+                    <td className="w-10 ps-5 py-3" onClick={(event) => event.stopPropagation()}>
+                      <BulkRowCheckbox
+                        checked={selection.isSelected(proposal.id)}
+                        onChange={() => selection.toggle(proposal.id)}
+                        label={proposal.brand_name || proposal.title || "this proposal"}
+                      />
+                    </td>
+                    <td className="px-4 py-3 font-semibold text-[#07133B]">
                       <span className="inline-flex flex-wrap items-center gap-1.5">
                         {proposal.brand_name}
                         {/* A proposal written from a register row that was
@@ -1335,6 +1418,7 @@ export default function DealProposalsPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 
