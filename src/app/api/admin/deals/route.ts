@@ -19,6 +19,7 @@ import { parseProposalBrief } from "@/lib/proposal-brief";
 import { countryIsoFrom, dedupeChannels, outreachMessageWithLink, socialChannel, whatsAppChannel, type OutreachChannel } from "@/lib/proposal-outreach";
 import { listProposalVisits } from "@/lib/proposal-views";
 import { archiveRecords } from "@/lib/deleted-archive";
+import { firstContactableEmail } from "@/lib/email-infrastructure";
 import { warmProposalPreview } from "@/lib/proposal-preview";
 import { sweepSocialPresence } from "@/lib/deal-audit-social";
 import { emptyDeck, normalizeDeck, proposalKind, PROPOSAL_STAGES, type ProposalDeck } from "@/lib/proposal-deck";
@@ -291,7 +292,10 @@ async function proposalSeed(body: Record<string, unknown>) {
       target_url: publicUrl(company.website),
       social_url: publicUrl(company.socials?.[0]?.url),
       focus_area: str(focus, PROPOSAL_FOCUS_MAX) || `Brand, website and communication work for ${company.company_name}.`,
-      recipient_email: str(lead?.email || company.emails?.[0]?.email || "", 320).toLowerCase(),
+      // Skips the hostmaster and registrar mailboxes a crawl turns up beside
+      // the real ones: a proposal addressed to cloud-dns-hostmaster@google.com
+      // goes to Google, not to the company it is about.
+      recipient_email: str(firstContactableEmail([lead?.email, ...(company.emails || []).map((entry: { email?: string }) => entry?.email)]), 320),
       prospect_id: company.prospect_id || null,
     };
   }
@@ -340,7 +344,7 @@ async function proposalSeed(body: Record<string, unknown>) {
       target_url: publicUrl(prospect.website),
       social_url: publicUrl(prospect.social_url),
       focus_area: str(focus, PROPOSAL_FOCUS_MAX) || `Brand and communication work for ${prospect.company_name || prospect.display_name}.`,
-      recipient_email: str(prospect.email || "", 320).toLowerCase(),
+      recipient_email: str(firstContactableEmail([prospect.email]), 320),
       prospect_id: prospect.id,
     };
   }

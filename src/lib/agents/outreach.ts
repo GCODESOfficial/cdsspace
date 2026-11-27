@@ -12,6 +12,7 @@ import "server-only";
 
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { sendEmail } from "@/lib/email-from";
+import { firstContactableEmail } from "@/lib/email-infrastructure";
 import { brandedEmailHtml } from "@/lib/email-template";
 import { notifyAdminFeatureEvent } from "@/lib/admin-feature-notifications";
 import { buildDealProposalContent, buildProposalDeck, buildProposalEmail } from "@/lib/deals-ai";
@@ -159,6 +160,27 @@ async function runProposalWriter(context: AgentContext): Promise<AgentResult> {
     if (await context.alreadyActed("deal_prospect", prospect.id, "proposal_prepared")) continue;
 
     const brandName = prospect.company_name || prospect.display_name;
+
+    /**
+     * The address this would be sent to, checked before anything is written.
+     *
+     * A prospect whose only address administers a domain is not somebody we
+     * can write to, and a proposal built for one is a finished draft pointing
+     * at Google. Checked here rather than after the writing, so the model is
+     * not paid for a proposal that must not be sent.
+     */
+    const recipient = firstContactableEmail([prospect.email]);
+    if (!recipient) {
+      actions.push({
+        subjectType: "deal_prospect",
+        subjectId: prospect.id,
+        action: "proposal_prepared",
+        outcome: "skipped",
+        detail: { company: brandName, reason: "the only address on file administers a domain rather than answering for the business" },
+      });
+      continue;
+    }
+
     const focusArea = [prospect.research_brief, prospect.next_action, context.config.instructions]
       .filter((value) => value && String(value).trim())
       .join("\n\n")
@@ -208,7 +230,7 @@ async function runProposalWriter(context: AgentContext): Promise<AgentResult> {
           brandName,
           prospect.website || null,
           prospect.social_url || null,
-          prospect.email,
+          recipient,
           focusArea,
           `A proposal for ${brandName}`,
           JSON.stringify(content),
@@ -226,7 +248,7 @@ async function runProposalWriter(context: AgentContext): Promise<AgentResult> {
         subjectId: created.id,
         action: "proposal_prepared",
         outcome: "done",
-        detail: { company: brandName, to: prospect.email, subject: email.subject, prospect_id: prospect.id },
+        detail: { company: brandName, to: recipient, subject: email.subject, prospect_id: prospect.id },
       });
       produced += 1;
     } catch (error) {
