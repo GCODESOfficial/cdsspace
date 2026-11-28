@@ -55,6 +55,26 @@ function fullMeetingUrl(link: string | null | undefined) {
   if (typeof window !== "undefined") return `${window.location.origin}${link}`;
   return link;
 }
+/**
+ * The link to hand around in public, without the guest's own pass.
+ *
+ * A scheduled cMeet link carries ?g=<token>, which is the invited client's
+ * proof of invitation and lets them walk past the lobby. Posting that to
+ * LinkedIn or a WhatsApp group hands the same pass to everyone who reads it,
+ * so the share sheet gets the plain room and the email below, which goes to
+ * the one address on the request, keeps the token.
+ */
+function publicMeetingLink(link: string | null | undefined) {
+  if (!link) return "";
+  try {
+    const url = new URL(link, "https://cdsspace.pro");
+    url.searchParams.delete("g");
+    return /^https?:\/\//i.test(link) ? url.toString() : `${url.pathname}${url.search}`;
+  } catch {
+    return link;
+  }
+}
+
 function localDateTimeMin() {
   const d = new Date(Date.now() + 60_000);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -83,6 +103,7 @@ export default function ConsultationsPage() {
   // Meeting scheduling (local edit state for the open request)
   const [meet, setMeet] = useState<{ scheduled_at: string; meeting_type: MeetingType; meeting_link: string; meeting_topic: string }>({ scheduled_at: "", meeting_type: "none", meeting_link: "", meeting_topic: "" });
   const [savingMeet, setSavingMeet] = useState(false);
+  const [sendingInvite, setSendingInvite] = useState(false);
 
   // Email composer (review before send)
   const [emailOpen, setEmailOpen] = useState(false);
@@ -184,6 +205,21 @@ export default function ConsultationsPage() {
     const d = await r.json();
     if (!r.ok) { toast.error(d.error || "Failed"); return null; }
     return d.consultation as Consultation;
+  };
+
+  const sendMeetingInvite = async () => {
+    if (!active) return;
+    setSendingInvite(true);
+    try {
+      const r = await fetch(`/api/admin/consultations/${active.id}/send-invite`, { method: "POST" });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "The invitation could not be sent.");
+      toast.success(`Meeting link sent to ${d.sent_to || active.email}`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "The invitation could not be sent.");
+    } finally {
+      setSendingInvite(false);
+    }
   };
 
   const saveMeeting = async () => {
@@ -534,7 +570,7 @@ export default function ConsultationsPage() {
                       <UniversalShareButton
                         title={meet.meeting_topic || `Consultation with ${active.full_name}`}
                         text={`Join the scheduled consultation with ${active.full_name}.`}
-                        url={active.meeting_link}
+                        url={publicMeetingLink(active.meeting_link)}
                         label="Share"
                         className="h-10 min-h-10 rounded-lg px-2.5 text-[10.5px] shadow-none sm:h-8 sm:min-h-8"
                       />
@@ -548,6 +584,20 @@ export default function ConsultationsPage() {
                         </a>
                       )}
                     </div>
+                  )}
+
+                  {/* Sending the link is a separate step from booking it: a
+                      time can be moved several times before anybody is told. */}
+                  {active.meeting_link && active.email && (
+                    <button
+                      type="button"
+                      onClick={sendMeetingInvite}
+                      disabled={sendingInvite}
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#0A4FE8] bg-white px-4 py-2.5 text-sm font-semibold text-[#0A4FE8] hover:bg-blue-50 disabled:opacity-60 sm:w-auto sm:justify-start"
+                    >
+                      {sendingInvite ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
+                      {sendingInvite ? "Sending the link" : "Email the link to the client"}
+                    </button>
                   )}
 
                   <button
