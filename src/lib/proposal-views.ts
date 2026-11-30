@@ -21,7 +21,7 @@ import { TEAM_SESSION_COOKIE } from "@/lib/team-auth";
 
 export type ProposalVisit = {
   id: string;
-  kind: "client" | "internal" | "preview";
+  kind: "client" | "internal" | "preview" | "scanner";
   viewed_at: string;
   last_seen_at: string;
   seconds_active: number;
@@ -124,6 +124,33 @@ export async function recordProposalVisit(input: {
   return { visitId: row?.id || null, kind, ip };
 }
 
+/**
+ * Networks that belong to a cloud rather than to a company.
+ *
+ * An email security scanner opens every link in a message before the person
+ * it was sent to ever sees it, and it arrives dressed as a browser: a real
+ * Chrome user agent, a plausible screen, no sign of being a bot. The user
+ * agent test above cannot see it, so for a while every proposal sent to a
+ * large company came back "opened" within a minute and the reading figures
+ * were being read as the client's behaviour.
+ *
+ * What gives it away is the address. Staff at a company reach us from their
+ * employer's network or their own ISP; an opening that comes from the
+ * operator of a cloud is the cloud. Microsoft is worth stating plainly,
+ * because it looks like the risky one and is not: somebody at their desk in
+ * an Office organisation is on their employer's network, never on Microsoft
+ * Corporation's own, which carries Azure and Defender.
+ *
+ * It is deliberately not folded into 'preview'. A link unfurling in WhatsApp
+ * means the proposal was forwarded, which is worth knowing and is good news.
+ * A security scan is neither.
+ */
+const SCANNER_NETWORK = /(microsoft|amazon|facebook|google|leaseweb|digitalocean|linode|hetzner|ovh|cloudflare|oracle|akamai|fastly|zscaler|proofpoint|mimecast|barracuda|forcepoint|netskope|space exploration)/i;
+
+export function isScannerNetwork(network: string | null | undefined): boolean {
+  return Boolean(network && SCANNER_NETWORK.test(network));
+}
+
 type VisitLocation = {
   city: string | null; region: string | null; country: string | null;
   country_code: string | null; network: string | null; timezone: string | null;
@@ -167,11 +194,19 @@ export async function locateVisit(table: "deal_proposal_views" | "invoice_views"
   if (!cached) locationCache.set(ip, { at: Date.now(), value });
   if (locationCache.size > 2000) locationCache.clear();
   if (!value) return;
+  /**
+   * The network is only known here, after the address has been looked up, so
+   * this is the first moment a scanner can be recognised. An opening already
+   * recorded as the client's is corrected; an internal look or a link preview
+   * is left alone, because both were identified by surer means.
+   */
+  const scanner = isScannerNetwork(value.network);
   await glashQuery(
     `update public.${table === "invoice_views" ? "invoice_views" : "deal_proposal_views"}
-        set city = $2, region = $3, country = $4, country_code = $5, network = $6, timezone = coalesce(timezone, $7)
+        set city = $2, region = $3, country = $4, country_code = $5, network = $6, timezone = coalesce(timezone, $7),
+            kind = case when $8::boolean and kind = 'client' then 'scanner' else kind end
       where id = $1::uuid`,
-    [visitId, value.city, value.region, value.country, value.country_code, value.network?.slice(0, 120) || null, value.timezone],
+    [visitId, value.city, value.region, value.country, value.country_code, value.network?.slice(0, 120) || null, value.timezone, scanner],
   ).catch(() => undefined);
 }
 

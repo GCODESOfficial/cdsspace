@@ -11,7 +11,7 @@ import { ChevronDown, ChevronUp, Clock, Globe, Lightbulb, Loader2, MapPin, Monit
 
 type Visit = {
   id: string;
-  kind: "client" | "internal" | "preview";
+  kind: "client" | "internal" | "preview" | "scanner";
   viewed_at: string;
   last_seen_at: string;
   seconds_active: number;
@@ -67,9 +67,15 @@ function ago(value: string) {
 }
 
 /** The step the reading pattern points to, in plain words. */
-function insight(client: Visit[], previews: Visit[], devices: number, places: number) {
+function insight(client: Visit[], previews: Visit[], scanners: Visit[], devices: number, places: number) {
   if (!client.length) {
     if (previews.length) return `Not opened by the client yet, but the link was pasted into ${Array.from(new Set(previews.map((visit) => visit.bot_name).filter(Boolean))).join(", ")}. Give it a day before following up.`;
+    /**
+     * A scan is the one piece of good news available when nobody has read it:
+     * the message was accepted and the link was reachable, so a follow-up is
+     * worth sending rather than assuming it bounced into a spam folder.
+     */
+    if (scanners.length) return `Their mail filter opened the link, so the email arrived and the proposal loads. Nobody has read it yet. Follow up with a short note rather than resending the same email.`;
     return "Not opened yet. If it has been two working days, resend it or follow up with a short note.";
   }
   const totalSeconds = client.reduce((sum, visit) => sum + visit.seconds_active, 0);
@@ -109,6 +115,7 @@ export function ProposalVisitsPanel({ proposalId, sends, lastSent }: { proposalI
   const client = useMemo(() => (visits || []).filter((visit) => visit.kind === "client"), [visits]);
   const others = useMemo(() => (visits || []).filter((visit) => visit.kind !== "client"), [visits]);
   const previews = useMemo(() => others.filter((visit) => visit.kind === "preview"), [others]);
+  const scanners = useMemo(() => others.filter((visit) => visit.kind === "scanner"), [others]);
   // Devices are numbered in the order they first appeared.
   const deviceNumber = useMemo(() => {
     const order = new Map<string, number>();
@@ -134,13 +141,17 @@ export function ProposalVisitsPanel({ proposalId, sends, lastSent }: { proposalI
         <Figure label="Places" value={String(places)} hint={client[0] ? placeOf(client[0]) || "Locating" : "-"} />
         <Figure label="Reading time" value={client.length ? duration(totalSeconds) : "-"} hint="With the page in view" />
         <Figure label="Furthest read" value={client.length ? `${deepest}%` : "-"} hint="Of the proposal" />
+        {/* Shown rather than hidden: a proposal reaching the inbox and being
+            scanned is real news, and it is the figure most easily mistaken
+            for the client opening it. */}
+        <Figure label="Security scans" value={String(scanners.length)} hint={scanners.length ? "Opened by their mail filter, not a person" : "None"} />
       </div>
 
       <div className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
         <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[#0A4FE8]" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-[#07133B]">What this suggests</p>
-          <p className="mt-0.5 text-sm text-slate-600">{insight(client, previews, deviceNumber.size, places)}</p>
+          <p className="mt-0.5 text-sm text-slate-600">{insight(client, previews, scanners, deviceNumber.size, places)}</p>
         </div>
         <button type="button" onClick={() => void load()} disabled={refreshing} aria-label="Refresh visits" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white hover:text-[#0A4FE8]">
           {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
@@ -160,7 +171,11 @@ export function ProposalVisitsPanel({ proposalId, sends, lastSent }: { proposalI
           <div className="mt-3 border-t border-slate-100 pt-3">
             <button type="button" onClick={() => setShowOthers(!showOthers)} className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-[#0A4FE8]">
               {showOthers ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-              Not counted: {[previews.length ? `${previews.length} link preview${previews.length === 1 ? "" : "s"}` : "", others.length - previews.length ? `${others.length - previews.length} from our team` : ""].filter(Boolean).join(", ")}
+              Not counted: {[
+                previews.length ? `${previews.length} link preview${previews.length === 1 ? "" : "s"}` : "",
+                scanners.length ? `${scanners.length} security scan${scanners.length === 1 ? "" : "s"}` : "",
+                others.length - previews.length - scanners.length ? `${others.length - previews.length - scanners.length} from our team` : "",
+              ].filter(Boolean).join(", ")}
             </button>
             {showOthers && (
               <ol className="mt-2 divide-y divide-slate-100 opacity-75">
@@ -188,10 +203,15 @@ function VisitRow({ visit, device }: { visit: Visit; device: number | null }) {
   const Icon = visit.device_type === "phone" ? Smartphone : visit.device_type === "tablet" ? Tablet : Monitor;
   const deviceLabel = visit.kind === "preview"
     ? `Link preview by ${visit.bot_name || "a bot"}`
-    : [visit.os_name, visit.browser_name].filter(Boolean).join(" · ") || "Unknown device";
+    : visit.kind === "scanner"
+      // It presents itself as a browser, so naming the browser here would be
+      // repeating the disguise back to the person reading this panel.
+      ? `Security scan from ${visit.network || "a datacentre"}`
+      : [visit.os_name, visit.browser_name].filter(Boolean).join(" · ") || "Unknown device";
   // A preview bot's address is the chat service's server, not the reader.
   const place = visit.kind === "preview" ? "" : placeOf(visit);
-  const local = visit.kind === "preview" ? "" : theirTime(visit.viewed_at, visit.timezone);
+  // A scanner's clock and location are the datacentre's, not the client's.
+  const local = visit.kind === "preview" || visit.kind === "scanner" ? "" : theirTime(visit.viewed_at, visit.timezone);
   return (
     <li className="flex gap-3 py-3 text-sm">
       <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600"><Icon className="h-4 w-4" /></span>
