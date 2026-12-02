@@ -26,6 +26,9 @@ import {
   Camera,
   RotateCcw,
   AlertTriangle,
+  Rows3,
+  Table2,
+  ChevronRight,
 } from "lucide-react";
 import {
   InviteShareModal,
@@ -38,6 +41,8 @@ import { appAlert, appConfirm } from "@/lib/app-notify";
 
 interface TeamMember {
   id: string;
+  /** The ID card number, issued by the database and never reused. */
+  staff_number: string | null;
   full_name: string;
   email: string;
   username: string;
@@ -45,6 +50,7 @@ interface TeamMember {
   role_title: string | null;
   department: string | null;
   phone: string | null;
+  location?: string | null;
   is_active: boolean;
   is_sub_admin: boolean;
   is_team_lead?: boolean;
@@ -86,6 +92,23 @@ export default function AdminTeamMembersPage() {
   const [loading, setLoading] = useState(true);
   const [loadingInvites, setLoadingInvites] = useState(true);
   const [search, setSearch] = useState("");
+  /**
+   * The list reads one member at a time and carries every action. The table
+   * reads sixteen at once and carries none, which is the point: a glance at
+   * who is here, what they do and what their card says. The choice is
+   * remembered because it follows the task somebody came to do.
+   */
+  const [view, setView] = useState<"list" | "table">("list");
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("cds.team-members.view");
+      if (saved === "table" || saved === "list") setView(saved);
+    } catch { /* private mode, or storage blocked: the default is fine */ }
+  }, []);
+  function chooseView(next: "list" | "table") {
+    setView(next);
+    try { window.localStorage.setItem("cds.team-members.view", next); } catch { /* not worth failing over */ }
+  }
   const [showForm, setShowForm] = useState(false);
   const [shareModal, setShareModal] = useState<InviteSharePayload | null>(null);
 
@@ -233,8 +256,10 @@ export default function AdminTeamMembersPage() {
     });
   }
 
+  // The card number is searchable too: it is the thing somebody reads off a
+  // lanyard or a payroll line when they do not know how the name is spelled.
   const filtered = members.filter((m) =>
-    [m.full_name, m.email, m.username, m.department].some((v) =>
+    [m.full_name, m.email, m.username, m.department, m.role_title, m.staff_number].some((v) =>
       (v || "").toLowerCase().includes(search.toLowerCase())
     )
   );
@@ -284,15 +309,15 @@ export default function AdminTeamMembersPage() {
 
   return (
     <div className="p-8 max-w-[1200px]">
-      <div className="flex items-center justify-between mb-8">
-        <div>
+      <div className="flex flex-col gap-4 mb-8 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
           <p className="text-[#0A4FE8] text-sm font-semibold">HRM</p>
           <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">Team Members</h1>
           <p className="text-gray-400 text-[13px] mt-1">
             Create accounts, grant sub-admin access, and share invite links.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => generateSelfServeLink(false)}
             disabled={generatingLink}
@@ -412,7 +437,8 @@ export default function AdminTeamMembersPage() {
       />
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-3">
+        <div className="px-6 py-4 border-b border-gray-100 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
           {filtered.length > 0 && (
             <input
               type="checkbox"
@@ -434,14 +460,33 @@ export default function AdminTeamMembersPage() {
           <h2 className="text-[15px] font-semibold text-[#0D1B39]">
             All members <span className="text-gray-400 font-normal">({members.length})</span>
           </h2>
-          <div className="ml-auto relative">
+          </div>
+          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+            <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-0.5" role="group" aria-label="How to show the members">
+              {([["list", "List", Rows3], ["table", "Table", Table2]] as const).map(([value, label, Icon]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => chooseView(value)}
+                  aria-pressed={view === value}
+                  title={value === "table" ? "See everyone at a glance, with their ID card numbers" : "One member at a time, with every action"}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-[10px] px-2.5 text-[12px] font-semibold transition ${
+                    view === value ? "bg-white text-[#0A4FE8] shadow-sm" : "text-gray-500 hover:text-gray-700"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" /> {label}
+                </button>
+              ))}
+            </div>
+          <div className="relative min-w-0 flex-1 sm:flex-none">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
               placeholder="Search members…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 pr-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-[13px] w-64 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              className="pl-9 pr-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-[13px] w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-blue-100"
             />
+          </div>
           </div>
         </div>
 
@@ -455,6 +500,12 @@ export default function AdminTeamMembersPage() {
               ? "No team members yet. Click “Add team member” to create one."
               : "No members match your search."}
           </p>
+        ) : view === "table" ? (
+          <MemberTable
+            members={filtered}
+            selectedIds={selectedMemberIds}
+            onToggleSelect={toggleMemberSelection}
+          />
         ) : (
           <div className="divide-y divide-gray-50">
             {filtered.map((m) => (
@@ -522,6 +573,115 @@ export default function AdminTeamMembersPage() {
 
 /* ----- Row ----- */
 
+/**
+ * Everyone at a glance.
+ *
+ * The list view answers "what do I do about this person"; it carries the
+ * toggles, the invite link and the delete. This answers "who is here", which
+ * is a different question and was not being answered anywhere: sixteen people
+ * at three hundred pixels each is four screens of scrolling to count the
+ * designers.
+ *
+ * So it is deliberately read-only. Nothing here changes anything, which is
+ * what lets the whole row be a link to the full profile without a stray click
+ * revoking somebody's access. Actions stay one view away, where they are
+ * deliberate.
+ *
+ * It scrolls sideways on a narrow screen rather than reflowing: a table that
+ * folds into cards on a phone stops being a table, and the comparison is the
+ * entire reason to be here.
+ */
+function MemberTable({
+  members,
+  selectedIds,
+  onToggleSelect,
+}: {
+  members: TeamMember[];
+  selectedIds: Set<string>;
+  onToggleSelect: (id: string) => void;
+}) {
+  const when = (value: string | null) =>
+    value ? new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Not recorded";
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[920px] border-collapse text-left">
+        <thead>
+          <tr className="border-b border-gray-100 bg-gray-50/70 text-[11.5px] text-gray-500">
+            <th scope="col" className="w-10 px-4 py-3 font-semibold"><span className="sr-only">Select</span></th>
+            <th scope="col" className="px-3 py-3 font-semibold">ID card</th>
+            <th scope="col" className="px-3 py-3 font-semibold">Member</th>
+            <th scope="col" className="px-3 py-3 font-semibold">Role</th>
+            <th scope="col" className="px-3 py-3 font-semibold">Department</th>
+            <th scope="col" className="px-3 py-3 font-semibold">Status</th>
+            <th scope="col" className="px-3 py-3 font-semibold">Access</th>
+            <th scope="col" className="px-3 py-3 font-semibold">Joined</th>
+            <th scope="col" className="w-10 px-3 py-3 font-semibold"><span className="sr-only">Open profile</span></th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-50">
+          {members.map((m) => (
+            <tr key={m.id} className={`text-[13px] transition ${selectedIds.has(m.id) ? "bg-blue-50/60" : "hover:bg-gray-50/80"}`}>
+              <td className="px-4 py-3 align-middle">
+                <input
+                  type="checkbox"
+                  checked={selectedIds.has(m.id)}
+                  onChange={() => onToggleSelect(m.id)}
+                  className="w-4 h-4 rounded border-gray-300 text-[#0A4FE8] cursor-pointer"
+                  aria-label={`Select ${m.full_name}`}
+                />
+              </td>
+              <td className="px-3 py-3 align-middle">
+                {/* A card number is a short identifier, so it is set in the
+                    monospaced, tabular style that makes two of them easy to
+                    compare down a column. */}
+                <span className="font-mono text-[12px] tabular-nums text-gray-600">{m.staff_number || "Not issued"}</span>
+              </td>
+              <td className="px-3 py-3 align-middle">
+                <Link href={`/admin/team-members/${m.id}`} className="flex items-center gap-2.5 group">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#0A4FE8] text-[11px] font-bold text-white">
+                    {initials(m.full_name)}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold text-[#0D1B39] group-hover:text-[#0A4FE8] group-hover:underline">{m.full_name}</span>
+                    <span className="block truncate text-[11.5px] text-gray-400">@{m.username} · {m.email}</span>
+                  </span>
+                </Link>
+              </td>
+              <td className="px-3 py-3 align-middle text-gray-600">{m.role_title || "Not set"}</td>
+              <td className="px-3 py-3 align-middle text-gray-600">{m.department || "Not set"}</td>
+              <td className="px-3 py-3 align-middle">
+                <MemberStatusBadge status={m.availability_status || "offline"} />
+                {!m.is_active && <span className="ml-1.5 rounded-full bg-gray-100 px-2 py-0.5 text-[10.5px] font-semibold text-gray-500">Suspended</span>}
+              </td>
+              <td className="px-3 py-3 align-middle">
+                <span className="flex flex-wrap gap-1">
+                  {m.is_sub_admin && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10.5px] font-semibold text-[#0A4FE8]">Sub-admin</span>}
+                  {m.is_team_lead && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10.5px] font-semibold text-gray-600">Lead</span>}
+                  {!m.is_sub_admin && !m.is_team_lead && <span className="text-[11.5px] text-gray-400">Member</span>}
+                  {m.invite_token && !m.invite_filled && (
+                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700">Invite pending</span>
+                  )}
+                </span>
+              </td>
+              <td className="px-3 py-3 align-middle whitespace-nowrap text-gray-500">{when(m.joined_at || m.created_at)}</td>
+              <td className="px-3 py-3 align-middle">
+                <Link
+                  href={`/admin/team-members/${m.id}`}
+                  aria-label={`Open ${m.full_name}'s full profile`}
+                  className="grid h-8 w-8 place-items-center rounded-lg text-gray-400 transition hover:bg-blue-50 hover:text-[#0A4FE8]"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Link>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function MemberRow({
   m,
   selected,
@@ -547,17 +707,18 @@ function MemberRow({
 
   return (
     <div
-      className={`px-6 py-4 flex items-center gap-4 transition ${
+      className={`px-6 py-4 flex flex-col gap-3 transition sm:flex-row sm:items-center sm:gap-4 ${
         selected ? "bg-blue-50/50" : ""
       }`}
     >
+      <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
       <input
         type="checkbox"
         checked={selected}
         onChange={onToggleSelect}
         className="w-4 h-4 rounded border-gray-300 text-[#0A4FE8] cursor-pointer shrink-0"
       />
-      <Link href={`/admin/team-members/${m.id}`} aria-label={`Open ${m.full_name}'s full HR profile`} className="w-10 h-10 rounded-full bg-[#0A4FE8] text-white text-sm font-bold flex items-center justify-center hover:ring-4 hover:ring-blue-100 transition">
+      <Link href={`/admin/team-members/${m.id}`} aria-label={`Open ${m.full_name}'s full HR profile`} className="w-10 h-10 shrink-0 rounded-full bg-[#0A4FE8] text-white text-sm font-bold flex items-center justify-center hover:ring-4 hover:ring-blue-100 transition">
         {initials(m.full_name)}
       </Link>
       <div className="flex-1 min-w-0">
@@ -565,7 +726,7 @@ function MemberRow({
           <Link href={`/admin/team-members/${m.id}`} className="text-[14px] font-semibold text-[#0D1B39] hover:text-[#0A4FE8] hover:underline">{m.full_name}</Link>
           <MemberStatusBadge status={m.availability_status || "offline"} />
           {m.is_sub_admin && (
-            <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#0A4FE8] text-white inline-flex items-center gap-1">
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#0A4FE8] text-white inline-flex items-center gap-1">
               <ShieldCheck className="w-3 h-3" /> Sub-admin
             </span>
           )}
@@ -573,17 +734,17 @@ function MemberRow({
             type="button"
             onClick={onToggleLead}
             title={m.is_team_lead ? "Team lead - click to remove" : "Make team lead (can assign tasks in their department)"}
-            className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded transition ${m.is_team_lead ? "bg-indigo-600 text-white" : "bg-gray-100 text-gray-400 hover:bg-indigo-50 hover:text-indigo-600"}`}
+            className={`text-[10px] font-bold px-1.5 py-0.5 rounded transition ${m.is_team_lead ? "bg-indigo-600 text-white" : "bg-gray-100 text-gray-400 hover:bg-indigo-50 hover:text-indigo-600"}`}
           >
             Lead
           </button>
           {!m.is_active && (
-            <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
               Inactive
             </span>
           )}
           {!m.invite_filled && m.invite_token && (
-            <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">
               Pending invite
             </span>
           )}
@@ -603,7 +764,8 @@ function MemberRow({
           <InlineShare url={inviteUrl} username={m.username} fullName={m.full_name} />
         )}
       </div>
-      <div className="flex items-center gap-1 shrink-0">
+      </div>
+      <div className="flex flex-wrap items-center gap-1 shrink-0">
         {inviteUrl && (
           <button
             onClick={() => setShowShare((s) => !s)}
@@ -663,7 +825,7 @@ function MemberStatusBadge({ status }: { status: "online" | "offline" | "break" 
   }[status];
 
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${meta.className}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-bold ${meta.className}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
       {meta.label}
     </span>
@@ -718,15 +880,15 @@ function InviteRow({
         className="w-4 h-4 rounded border-gray-300 text-[#0A4FE8] cursor-pointer shrink-0"
       />
 
-      <div className="flex-1 min-w-[240px]">
+      <div className="min-w-0 flex-1 basis-full sm:basis-auto sm:min-w-[240px]">
         <p className="font-mono text-[11px] text-gray-700 break-all">{url}</p>
         <div className="flex items-center gap-2 mt-1 flex-wrap">
           {invite.is_sub_admin ? (
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#0A4FE8] text-white">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#0A4FE8] text-white">
               <ShieldCheck className="w-3 h-3" /> Sub-admin
             </span>
           ) : (
-            <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">
               Member
             </span>
           )}
@@ -800,7 +962,7 @@ function InlineShare({
 
   return (
     <div className="mt-2 rounded-xl bg-blue-50/60 border border-[#0A4FE8]/15 p-3 flex items-center gap-2 flex-wrap">
-      <code className="flex-1 min-w-[200px] text-[11px] font-mono text-gray-600 truncate">
+      <code className="min-w-0 flex-1 basis-full truncate text-[11px] font-mono text-gray-600 sm:basis-auto sm:min-w-[200px]">
         {url}
       </code>
       <button
@@ -1296,7 +1458,7 @@ function PromoteMemberModal({
       >
         <div className="px-6 py-5 border-b border-gray-100 flex items-start justify-between">
           <div>
-            <p className="text-[#0A4FE8] text-[11px] uppercase tracking-wider font-bold">
+            <p className="text-[#0A4FE8] text-[11px] font-bold">
               Sub-admin access
             </p>
             <h2 className="text-[18px] font-bold text-[#0D1B39] mt-0.5">
@@ -1335,7 +1497,7 @@ function PromoteMemberModal({
           {isSubAdmin && (
             <div className="space-y-4 pt-1">
               <div>
-                <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-tight mb-1.5">
+                <label className="block text-[11px] font-bold text-gray-400 tracking-tight mb-1.5">
                   Assign a role
                 </label>
                 <div className="flex items-center gap-2">
@@ -1523,13 +1685,13 @@ function FaceReviewCard({
     <div className="h-full rounded-2xl border border-gray-100 bg-gray-50/60 p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+          <div className="inline-flex items-center gap-2 text-[10px] font-bold text-gray-400">
             <Camera className="h-3.5 w-3.5 text-[#0A4FE8]" />
             Face verification
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <span
-              className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+              className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
                 resetRequired
                   ? "border-amber-200 bg-amber-50 text-amber-700"
                   : flagged
@@ -1605,7 +1767,7 @@ function FaceImage({ title, src, date }: { title: string; src: string | null; da
 function FaceMetric({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-white bg-white px-3 py-2">
-      <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{label}</p>
+      <p className="text-[10px] font-bold text-gray-400">{label}</p>
       <p className="mt-1 break-words text-[12px] font-semibold text-[#0D1B39]">{value}</p>
     </div>
   );
@@ -1654,7 +1816,7 @@ function MemberProfileModal({
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <p className="text-[16px] font-semibold text-[#0D1B39] truncate">{member.full_name}</p>
-              <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${status.cls}`}>
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${status.cls}`}>
                 {status.label}
               </span>
             </div>
@@ -1672,10 +1834,10 @@ function MemberProfileModal({
         <div className="flex-1 overflow-y-auto">
           <div className="grid gap-5 p-6 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className="space-y-5">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {fields.map((f) => (
                   <div key={f.label}>
-                    <div className="text-[10px] uppercase tracking-wider text-gray-400 mb-0.5">{f.label}</div>
+                    <div className="text-[10px] text-gray-400 mb-0.5">{f.label}</div>
                     <div className="text-[13px] text-[#0D1B39] break-words">{f.value || "-"}</div>
                   </div>
                 ))}
@@ -1683,7 +1845,7 @@ function MemberProfileModal({
 
               {member.is_sub_admin && member.permissions?.length > 0 && (
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider text-gray-400 mb-1">Sub-admin permissions</div>
+                  <div className="text-[10px] text-gray-400 mb-1">Sub-admin permissions</div>
                   <div className="flex flex-wrap gap-1.5">
                     {member.permissions.map((p) => (
                       <span key={p} className="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-[#0A4FE8] border border-blue-100">

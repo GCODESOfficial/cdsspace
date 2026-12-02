@@ -2,6 +2,7 @@ import { createClient as createGlashCompatSdkClient } from "@supabase/supabase-j
 import { createGlashBrowserQueryClient } from "@/lib/glashdb/query-browser";
 import { getGlashDbBrowserConfig, getGlashDbServiceRoleConfig } from "./env";
 import { getGlashRealtimeOptions } from "./realtime-transport";
+import { guardStorage } from "./storage-guard";
 
 function createGlashCompatClient(serviceRole = false) {
   try {
@@ -36,8 +37,16 @@ function unconfigured(part: string): never {
   throw new Error(`GlashDB ${part} is not configured in this environment.`);
 }
 
+/**
+ * Storage, with the object-key gate around it.
+ *
+ * Wrapping here rather than at each call site is the point: there is no second
+ * way to reach a bucket, so a route written later cannot forget the check.
+ */
 const storageOf = (client: CompatClient | null): CompatClient["storage"] =>
-  client?.storage ?? (new Proxy({}, { get: () => () => unconfigured("storage") }) as CompatClient["storage"]);
+  client?.storage
+    ? guardStorage(client.storage as never)
+    : (new Proxy({}, { get: () => () => unconfigured("storage") }) as CompatClient["storage"]);
 
 const authOf = (client: CompatClient | null): CompatClient["auth"] =>
   client?.auth ?? (new Proxy({}, { get: () => () => unconfigured("auth") }) as CompatClient["auth"]);

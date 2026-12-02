@@ -293,7 +293,7 @@ export default function AdminOrderDetailPage() {
 
 	if (isLoading) {
 		return (
-			<div className="min-h-screen text-white p-20 px-10 bg-[#151D48]">
+			<div className="min-h-screen text-white px-4 py-8 bg-[#151D48] sm:px-10 sm:py-20">
 				<div className="max-w-5xl mx-auto">
 					<Skeleton className="h-8 w-40 bg-gray-600 mb-6" />
 					<Skeleton className="h-10 w-64 bg-gray-600 mb-4" />
@@ -310,7 +310,7 @@ export default function AdminOrderDetailPage() {
 
 	if (!order) {
 		return (
-			<div className="min-h-screen text-white p-20 px-10 bg-[#151D48]">
+			<div className="min-h-screen text-white px-4 py-8 bg-[#151D48] sm:px-10 sm:py-20">
 				<div className="max-w-5xl mx-auto text-center">
 					<h1 className="text-2xl font-bold mb-4">Order not found</h1>
 					<Link href="/admin/orders">
@@ -342,7 +342,7 @@ export default function AdminOrderDetailPage() {
 	].filter((f) => f.value);
 
 	return (
-		<div className="min-h-screen text-white p-20 px-10 bg-[#151D48]">
+		<div className="min-h-screen text-white px-4 py-8 bg-[#151D48] sm:px-10 sm:py-20">
 			<div className="max-w-5xl mx-auto">
 				{/* Back Button */}
 				<Link href="/admin/orders">
@@ -358,7 +358,9 @@ export default function AdminOrderDetailPage() {
 
 				{/* Order Header */}
 				<div className="mb-8">
-					<div className="flex items-center gap-3 mb-2">
+					{/* The order number and its two badges wrap on a phone rather
+						than pushing the header past the viewport. */}
+					<div className="flex flex-wrap items-center gap-3 mb-2">
 						<h1 className="text-3xl font-bold">{order.displayId}</h1>
 						<Badge
 							className={
@@ -433,7 +435,7 @@ export default function AdminOrderDetailPage() {
 				{order.type === "design" && (
 					<Card className="mb-6 border-blue-200 bg-white p-6 text-[#0D1B39]">
 						<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-							<div>
+							<div className="min-w-0">
 								<h3 className="flex items-center gap-2 text-lg font-semibold"><FolderOpen className="h-5 w-5 text-[#0A4FE8]" /> Delivery folder</h3>
 								<p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">
 									{deliveryFolder
@@ -451,7 +453,7 @@ export default function AdminOrderDetailPage() {
 				{order.type === "design" && (
 					<Card className="mb-6 border-blue-200 bg-white p-6 text-[#0D1B39]">
 						<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-							<div>
+							<div className="min-w-0">
 								<h3 className="flex items-center gap-2 text-lg font-semibold"><ClipboardList className="h-5 w-5 text-[#0A4FE8]" /> Production handoff</h3>
 								<p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">Route the order to a task list or create a project. The team sees only the production title and brief below, never the client name, contact details, or account.</p>
 							</div>
@@ -555,7 +557,7 @@ export default function AdminOrderDetailPage() {
 				{/* Status Management */}
 				<Card className="bg-[#0A4FE8] border-gray-700 p-6 mb-6">
 					<h3 className="text-lg font-semibold text-white mb-4">Status Management</h3>
-					<div className="flex items-center gap-2 mb-4">
+					<div className="flex flex-wrap items-center gap-2 mb-4">
 						<span className="text-sm text-gray-400">Current Status:</span>
 						<Badge className={STATUS_COLORS[order.status] || "bg-gray-500/20 text-gray-300"}>
 							{statusText(order.status)}
@@ -652,7 +654,7 @@ export default function AdminOrderDetailPage() {
 											{/* Timeline dot */}
 											<div className="absolute left-1.5 top-1.5 w-3 h-3 rounded-full bg-[#5BA8FF] border-2 border-[#072056]" />
 											<div>
-												<div className="flex items-center gap-2 mb-1">
+												<div className="flex flex-wrap items-center gap-2 mb-1">
 													<Badge
 														className={
 															STATUS_COLORS[update.previous_status] ||

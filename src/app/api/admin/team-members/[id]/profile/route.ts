@@ -30,7 +30,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   try {
     const member = await glashMaybeOne<Record<string, unknown>>(
-      `select id, full_name, email, username, avatar_url, role_title, department, phone, location, bio,
+      `select id, staff_number, full_name, email, username, avatar_url, role_title, department, phone, location, bio,
               is_active, is_sub_admin, is_team_lead, permissions, joined_at, created_at, updated_at,
               work_mode, date_of_birth, birthday_reminder_enabled, birthday_reminder_days,
               birthday_last_celebrated_year, birthday_last_celebrated_at,

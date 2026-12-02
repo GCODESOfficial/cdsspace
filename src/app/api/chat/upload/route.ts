@@ -5,6 +5,7 @@ import { getClientChatAdminActor } from "@/lib/client-chat-admin";
 import { getGlashDbAdmin } from "@/lib/glashdb";
 import { validateChatUpload } from "@/lib/chat-upload-limits";
 import { assertSafeUpload, UploadSecurityError } from "@/lib/upload-security";
+import { CHAT_ATTACHMENT_BUCKET } from "@/lib/chat-attachments";
 
 export const runtime = "nodejs";
 
@@ -45,12 +46,13 @@ export async function POST(req: Request) {
     }
     const db = getGlashDbAdmin() as any;
     const path = `chat-attachments/admin-client/${crypto.randomUUID()}.${safe.ext}`;
-    const { error } = await db.storage.from("media").upload(path, safe.buffer, {
+    // Private bucket: reachable only through /api/chat/attachments.
+    const { error } = await db.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, safe.buffer, {
       contentType: safe.contentType,
       upsert: false,
     });
     if (error) throw error;
-    const { data } = db.storage.from("media").getPublicUrl(path);
+    const { data } = db.storage.from(CHAT_ATTACHMENT_BUCKET).getPublicUrl(path);
     return NextResponse.json({
       ok: true,
       publicUrl: data.publicUrl,

@@ -325,14 +325,14 @@ export default function AdminBrandBriefDetailPage({
             {/* Link + status */}
             <div className={`${glassCard} p-5 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4`}>
                 <div className="flex-1 min-w-0">
-                    <div className="text-[10px] uppercase tracking-wider text-gray-500 mb-1">
+                    <div className="text-[10px] text-gray-500 mb-1">
                         Public brief link
                     </div>
                     <div className="text-sm font-mono text-gray-700 truncate">{publicUrl}</div>
                 </div>
                 <div className="flex items-center gap-2">
                     <span
-                        className={`text-[10px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-full ${
+                        className={`text-[10.5px] font-semibold capitalize px-2.5 py-1 rounded-full ${
                             STATUS_STYLES[brief.status] ?? STATUS_STYLES.pending
                         }`}
                     >
@@ -347,12 +347,12 @@ export default function AdminBrandBriefDetailPage({
 
             {/* Admin-only meta (label + internal note) */}
             <div className={`${glassCard} p-6 mb-6`}>
-                <h3 className="text-[11px] uppercase tracking-wider font-bold text-blue-700 mb-4">
-                    Admin Notes
+                <h3 className="text-[11px] font-bold text-blue-700 mb-4">
+                    Admin notes
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <div>
-                        <p className="text-[10px] uppercase tracking-wider text-gray-400 font-bold mb-1">Label</p>
+                        <p className="text-[10px] text-gray-400 font-bold mb-1">Label</p>
                         {editing ? (
                             <Input
                                 value={inviteLabel}
@@ -367,7 +367,7 @@ export default function AdminBrandBriefDetailPage({
                         )}
                     </div>
                     <div>
-                        <p className="text-[10px] uppercase tracking-wider text-gray-400 font-bold mb-1">
+                        <p className="text-[10px] text-gray-400 font-bold mb-1">
                             Internal note
                         </p>
                         {editing ? (
@@ -388,7 +388,7 @@ export default function AdminBrandBriefDetailPage({
             <div className="space-y-6">
                 {sections.map((section) => (
                     <div key={section.title} className={`${glassCard} p-6`}>
-                        <h3 className="text-[11px] uppercase tracking-wider font-bold text-blue-700 mb-4">
+                        <h3 className="text-[11px] font-bold text-blue-700 mb-4">
                             {section.title}
                         </h3>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -446,7 +446,7 @@ function TimelineCell({
                 : "text-[#0D1B39]";
     return (
         <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-wider text-gray-400 font-bold mb-1.5">{label}</p>
+            <p className="text-[10px] text-gray-400 font-bold mb-1.5">{label}</p>
             <p className={`text-[13.5px] font-semibold truncate ${accentClass}`}>{value}</p>
         </div>
     );
@@ -484,7 +484,7 @@ function FieldCell({
 
     return (
         <div className={`min-w-0 ${spanTwo ? "md:col-span-2" : ""}`}>
-            <p className="text-[10px] uppercase tracking-wider text-gray-400 font-bold mb-1.5">{label}</p>
+            <p className="text-[10px] text-gray-400 font-bold mb-1.5">{label}</p>
 
             {!editing ? (
                 <p className="text-[14px] text-[#0D1B39] whitespace-pre-wrap break-words">

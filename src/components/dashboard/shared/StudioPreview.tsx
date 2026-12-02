@@ -30,7 +30,7 @@ export const StudioPreview = ({
 }: StudioPreviewProps) => {
     return (
         <div data-preview-status={statusLabel} className={cn(
-            "hidden h-full min-h-[calc(100vh-96px)] w-full flex-col bg-white lg:flex",
+            "flex h-full w-full flex-col bg-white lg:min-h-[calc(100vh-96px)]",
             className
         )}>
             <div className="flex min-h-0 flex-1 flex-col p-4">
@@ -41,7 +41,7 @@ export const StudioPreview = ({
                 </div>
 
                 {/* Mockup Presentation Container - More compact Aspect Ratio */}
-                <div className={cn("relative flex min-h-[420px] flex-1 flex-col items-center justify-center overflow-hidden rounded-[20px] border-2 border-dashed border-[#E3E8F4] bg-[#F4F6FB] p-6 2xl:rounded-[28px] 2xl:p-10", previewClassName)}>
+                <div className={cn("relative flex min-h-[260px] flex-1 flex-col items-center justify-center overflow-hidden rounded-[20px] border-2 border-dashed border-[#E3E8F4] bg-[#F4F6FB] p-4 sm:p-6 lg:min-h-[420px] 2xl:rounded-[28px] 2xl:p-10", previewClassName)}>
                     {isEmpty ? (
                         <div className="flex flex-col items-center justify-center gap-4 2xl:gap-6 text-center animate-in fade-in zoom-in duration-500">
                             {/* Smaller Eye Icon Box */}

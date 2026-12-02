@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   title: "Invest in CDS Space",
   description: "Learn about the CDS Space vision, growth model and investor interest process.",
   alternates: { canonical: "https://cdsspace.pro/investors" },
+  openGraph: { title: "Own a part of CDS Space", description: "The vision, the growth model, and how to invest early in the home of best brands.", url: "https://cdsspace.pro/investors", siteName: "CDS Space", type: "website" },
+  twitter: { card: "summary_large_image", title: "Own a part of CDS Space", description: "The vision, the growth model, and how to invest early in the home of best brands." },
 };
 
 const pillars = [
@@ -22,7 +24,7 @@ export default function InvestorsPage() {
           <p className="text-sm font-semibold text-[#0A4FE8]">Investor relations</p>
           <div className="mt-5 grid gap-10 lg:grid-cols-[1.2fr_.8fr] lg:items-end">
             <div>
-              <h1 className="max-w-4xl text-5xl font-semibold leading-[.98] tracking-[-0.055em] sm:text-6xl lg:text-7xl">Own a part of what we are building.</h1>
+              <h1 className="max-w-4xl text-[38px] font-semibold leading-[1.04] tracking-[-0.045em] sm:text-6xl sm:leading-[.98] sm:tracking-[-0.055em] lg:text-7xl">Own a part of what we are building.</h1>
               <p className="mt-7 max-w-2xl text-base leading-7 text-[#536075] sm:text-lg">CDS Space is building practical infrastructure for how ambitious brands create, communicate, order and grow. Register your interest to receive verified information when an opportunity is available.</p>
             </div>
             <div className="rounded-[28px] bg-[#0A4FE8] p-7 text-white shadow-[0_24px_70px_rgba(10,79,232,.22)]">

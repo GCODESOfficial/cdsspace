@@ -94,6 +94,13 @@ export async function authenticateAdminLogin(
     .eq("is_active", true)
     .single();
 
+  // "No row" is a wrong email. Any other error means the lookup never ran,
+  // and a lookup that never ran must not be reported as a wrong password:
+  // the caller turns this into an outage message instead.
+  if (error && error.code !== "PGRST116") {
+    throw new Error(`sub-admin lookup failed: ${error.message || error.code || "unknown error"}`);
+  }
+
   const stored: string = subAdmin?.password || "";
   const isBcrypt = /^\$2[aby]\$/.test(stored);
   let passwordOk = false;

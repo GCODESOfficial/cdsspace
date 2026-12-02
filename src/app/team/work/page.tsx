@@ -1100,9 +1100,11 @@ export default function TeamWorkPage() {
 
 function Metric({ icon: Icon, label: metricLabel, value, tone = "default" }: { icon: React.ElementType; label: string; value: number; tone?: "default" | "danger" }) {
   return (
-    <div className="rounded-2xl border border-white/80 bg-white p-4 shadow-sm">
+    // In the phone-width scroller the cards must keep a readable width
+    // instead of being squeezed to their min-content size.
+    <div className="min-w-[138px] shrink-0 rounded-2xl border border-white/80 bg-white p-4 shadow-sm sm:min-w-0 sm:shrink">
       <div className="flex items-center justify-between gap-3">
-        <div className={`flex h-10 w-10 items-center justify-center rounded-2xl ${tone === "danger" ? "bg-rose-50 text-rose-600" : "bg-blue-50 text-brand-blue"}`}>
+        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${tone === "danger" ? "bg-rose-50 text-rose-600" : "bg-blue-50 text-brand-blue"}`}>
           <Icon className="h-4.5 w-4.5" />
         </div>
         <p className="text-[24px] font-bold tracking-tight text-brand-navy">{value}</p>
@@ -1896,7 +1898,7 @@ function ApprovalsTab({ approvals, tasks, milestones, members, form, setForm, on
           {approvals.map((approval) => (
             <div key={approval.id} className="rounded-3xl border border-brand-stroke/40 bg-white p-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap gap-1.5">
                     <Pill value={label(approval.status)} className={statusClass(approval.status)} />
                     <Pill value={label(approval.approval_type)} />
@@ -2301,10 +2303,12 @@ function MyWorkView({ tasks, projects, myId, onUpdateTask, onOpenProject }: {
         <Metric icon={CheckCircle2} label="Done" value={counts.done} />
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/80 bg-white p-3 shadow-sm">
-        <UserRound className="h-4 w-4 text-brand-blue" />
-        <span className="mr-1 text-[13px] font-bold text-brand-navy">My tasks</span>
-        <div className="flex items-center gap-1 rounded-full bg-brand-bg/70 p-1">
+      <div className="flex flex-col gap-2 rounded-2xl border border-white/80 bg-white p-3 shadow-sm sm:flex-row sm:items-center sm:gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <UserRound className="h-4 w-4 shrink-0 text-brand-blue" />
+          <span className="mr-1 text-[13px] font-bold text-brand-navy">My tasks</span>
+        </div>
+        <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto rounded-full bg-brand-bg/70 p-1">
           {MY_WORK_FILTERS.map((f) => (
             <button
               key={f.key}

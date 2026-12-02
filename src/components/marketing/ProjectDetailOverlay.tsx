@@ -135,7 +135,7 @@ export const ProjectDetailOverlay = ({ project, onClose, onProjectClick }: Proje
                     aria-modal="true"
                 >
                     {/* 1. Header Navigation - 1:1 Design (Node 6037:1473) */}
-                    <div className="sticky top-0 z-50 w-full bg-[#F4F6FB] border-b border-[#C8D1E0] h-[118px] px-24">
+                    <div className="sticky top-0 z-50 w-full bg-[#F4F6FB] border-b border-[#C8D1E0] h-[92px] px-4 md:h-[118px] md:px-24">
                         <div className="max-w-[1232px] mx-auto h-full border-l border-r border-dashed border-[#C8D1E0] flex items-center justify-between px-4 md:px-8 py-4">
                             <div className="flex flex-col gap-2">
                                 <h2 className="text-[#040B37] text-[20px] md:text-[24px] font-semibold tracking-[-0.96px] leading-[1.24]">
@@ -162,10 +162,10 @@ export const ProjectDetailOverlay = ({ project, onClose, onProjectClick }: Proje
                         </div>
                     </div>
 
-                    <div className="w-full max-w-[1408px] mx-auto pt-16 pb-32 px-6">
+                    <div className="w-full max-w-[1408px] mx-auto pt-10 pb-20 px-4 md:pt-16 md:pb-32 md:px-6">
 
                         {/* 2. Metadata Section (Node 6027:11268 Pattern) */}
-                        <div className="flex flex-col md:flex-row justify-between gap-12 mb-20 px-8 max-w-[1232px] mx-auto">
+                        <div className="flex flex-col md:flex-row justify-between gap-8 mb-12 px-0 md:gap-12 md:mb-20 md:px-8 max-w-[1232px] mx-auto">
                             <div className="max-w-[840px]">
                                 <h4 className="text-[#4B5563] text-sm font-semibold uppercase tracking-widest mb-4 opacity-60">About</h4>
                                 <p className="text-[#4B5563] text-lg md:text-[22px] leading-[1.6] font-medium">
@@ -193,7 +193,7 @@ export const ProjectDetailOverlay = ({ project, onClose, onProjectClick }: Proje
                         </div>
 
                         {/* 4. Explore more works - Replaces Testimonials */}
-                        <div className="mt-40 max-w-[1232px] mx-auto">
+                        <div className="mt-20 md:mt-40 max-w-[1232px] mx-auto">
                             <h3 className="text-[#040B37] text-2xl md:text-[32px] font-bold tracking-[-1px] mb-12 text-center md:text-left">
                                 Explore more works
                             </h3>

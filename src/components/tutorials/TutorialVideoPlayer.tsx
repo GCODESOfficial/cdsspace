@@ -191,12 +191,12 @@ export function TutorialVideoPlayer({ tutorial, onClose, onProgress }: {
   const languageFallback = selected && !selected.languageCode.toLowerCase().startsWith(language.toLowerCase().split("-")[0]);
 
   return (
-    <section className={compact ? "fixed bottom-4 right-4 z-[120] w-[min(92vw,430px)] rounded-2xl border border-white/20 bg-[#07133B] p-3 shadow-2xl" : "overflow-hidden rounded-2xl border border-[#DCE5F5] bg-[#07133B] shadow-sm"}>
-      <div className="flex items-start justify-between gap-3 px-3 pb-3 pt-1 text-white">
-        <div className="min-w-0"><h2 className="truncate text-[14px] font-semibold">{tutorial.title}</h2><p className="mt-0.5 line-clamp-1 text-[11px] text-white/65">{tutorial.description}</p></div>
+    <section className={compact ? "layer-modal fixed bottom-4 right-4 w-[min(92vw,430px)] rounded-2xl border border-white/20 bg-[#07133B] p-3 shadow-2xl" : "overflow-hidden rounded-2xl border border-[#DCE5F5] bg-[#07133B] shadow-sm"}>
+      <div className="flex items-start justify-between gap-3 px-3 pb-3 pt-2 text-white">
+        <div className="min-w-0 flex-1"><h2 className="truncate text-[14px] font-semibold">{tutorial.title}</h2><p className="mt-0.5 line-clamp-1 text-[11px] text-white/65">{tutorial.description}</p></div>
         <div className="flex shrink-0 items-center gap-1">
-          {compact && <button type="button" onClick={() => setCompact(false)} aria-label="Restore tutorial player" className="rounded-lg p-2 hover:bg-white/10"><Maximize2 className="h-4 w-4" /></button>}
-          {onClose && <button type="button" onClick={onClose} aria-label="Close tutorial" className="rounded-lg p-2 hover:bg-white/10"><X className="h-4 w-4" /></button>}
+          {compact && <button type="button" onClick={() => setCompact(false)} aria-label="Restore tutorial player" className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg p-2 hover:bg-white/10 sm:min-h-0 sm:min-w-0"><Maximize2 className="h-4 w-4" /></button>}
+          {onClose && <button type="button" onClick={onClose} aria-label="Close tutorial" className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg p-2 hover:bg-white/10 sm:min-h-0 sm:min-w-0"><X className="h-4 w-4" /></button>}
         </div>
       </div>
       <div className="relative bg-black">
@@ -225,22 +225,22 @@ export function TutorialVideoPlayer({ tutorial, onClose, onProgress }: {
           <span className="w-9 text-right tabular-nums">{formatTime(duration)}</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-[#344054]">
-          <button type="button" onClick={() => skip(-10)} title="Back 10 seconds" className="rounded-lg border border-gray-200 p-2 hover:bg-gray-50"><RotateCcw className="h-4 w-4" /></button>
-          <button type="button" onClick={togglePlay} title={playing ? "Pause" : "Play"} className="rounded-lg bg-[#0A4FE8] p-2 text-white hover:bg-[#083EC0]">{playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</button>
-          <button type="button" onClick={() => skip(10)} title="Forward 10 seconds" className="rounded-lg border border-gray-200 p-2 hover:bg-gray-50"><RotateCw className="h-4 w-4" /></button>
-          <button type="button" onClick={() => setMuted((value) => !value)} title={muted ? "Unmute" : "Mute"} className="rounded-lg border border-gray-200 p-2 hover:bg-gray-50">{muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
-          <input aria-label="Volume" type="range" min="0" max="1" step="0.05" value={volume} onChange={(event) => { const next = Number(event.target.value); setVolume(next); setMuted(next === 0); }} className="w-20 accent-[#0A4FE8]" />
-          <button type="button" onClick={() => setCaptions((value) => !value)} disabled={!selected?.hasCaptions} title="Captions" className={`rounded-lg border p-2 disabled:opacity-35 ${captions && selected?.hasCaptions ? "border-blue-200 bg-blue-50 text-[#0A4FE8]" : "border-gray-200 hover:bg-gray-50"}`}><Captions className="h-4 w-4" /></button>
-          <select aria-label="Playback speed" value={speed} onChange={(event) => setSpeed(Number(event.target.value))} className="h-9 rounded-lg border border-gray-200 bg-white px-2 text-[11px] font-semibold">
+          <button type="button" onClick={() => skip(-10)} title="Back 10 seconds" className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-gray-200 p-2 hover:bg-gray-50 sm:min-h-0 sm:min-w-0"><RotateCcw className="h-4 w-4" /></button>
+          <button type="button" onClick={togglePlay} title={playing ? "Pause" : "Play"} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg bg-[#0A4FE8] p-2 text-white hover:bg-[#083EC0] sm:min-h-0 sm:min-w-0">{playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</button>
+          <button type="button" onClick={() => skip(10)} title="Forward 10 seconds" className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-gray-200 p-2 hover:bg-gray-50 sm:min-h-0 sm:min-w-0"><RotateCw className="h-4 w-4" /></button>
+          <button type="button" onClick={() => setMuted((value) => !value)} title={muted ? "Unmute" : "Mute"} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-gray-200 p-2 hover:bg-gray-50 sm:min-h-0 sm:min-w-0">{muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
+          <input aria-label="Volume" type="range" min="0" max="1" step="0.05" value={volume} onChange={(event) => { const next = Number(event.target.value); setVolume(next); setMuted(next === 0); }} className="w-16 accent-[#0A4FE8] sm:w-20" />
+          <button type="button" onClick={() => setCaptions((value) => !value)} disabled={!selected?.hasCaptions} title="Captions" className={`inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border p-2 disabled:opacity-35 sm:min-h-0 sm:min-w-0 ${captions && selected?.hasCaptions ? "border-blue-200 bg-blue-50 text-[#0A4FE8]" : "border-gray-200 hover:bg-gray-50"}`}><Captions className="h-4 w-4" /></button>
+          <select aria-label="Playback speed" value={speed} onChange={(event) => setSpeed(Number(event.target.value))} className="h-10 rounded-lg border border-gray-200 bg-white px-2 text-[11px] font-semibold sm:h-9">
             {[0.5, 0.75, 1, 1.25, 1.5, 2].map((value) => <option key={value} value={value}>{value}×</option>)}
           </select>
-          <select aria-label="Audio language" value={selected?.id || ""} onChange={(event) => setMediaId(event.target.value)} className="h-9 min-w-[118px] rounded-lg border border-gray-200 bg-white px-2 text-[11px] font-semibold">
+          <select aria-label="Audio language" value={selected?.id || ""} onChange={(event) => setMediaId(event.target.value)} className="h-10 min-w-0 max-w-full rounded-lg border border-gray-200 bg-white px-2 text-[11px] font-semibold sm:h-9 sm:min-w-[118px]">
             {tutorial.media.map((item) => <option key={item.id} value={item.id}>{item.languageName} audio</option>)}
           </select>
-          <span className="ml-auto flex items-center gap-1">
-            <button type="button" onClick={screenshot} title="Save screenshot" className="rounded-lg border border-gray-200 p-2 hover:bg-gray-50"><Camera className="h-4 w-4" /></button>
-            <button type="button" onClick={minimize} title="Minimize player" className="rounded-lg border border-gray-200 p-2 hover:bg-gray-50">{compact ? <Minimize2 className="h-4 w-4" /> : <PictureInPicture2 className="h-4 w-4" />}</button>
-            <button type="button" onClick={fullscreen} title="Full screen" className="rounded-lg border border-gray-200 p-2 hover:bg-gray-50"><Maximize2 className="h-4 w-4" /></button>
+          <span className="flex items-center gap-1 sm:ml-auto">
+            <button type="button" onClick={screenshot} title="Save screenshot" className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-gray-200 p-2 hover:bg-gray-50 sm:min-h-0 sm:min-w-0"><Camera className="h-4 w-4" /></button>
+            <button type="button" onClick={minimize} title="Minimize player" className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-gray-200 p-2 hover:bg-gray-50 sm:min-h-0 sm:min-w-0">{compact ? <Minimize2 className="h-4 w-4" /> : <PictureInPicture2 className="h-4 w-4" />}</button>
+            <button type="button" onClick={fullscreen} title="Full screen" className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-gray-200 p-2 hover:bg-gray-50 sm:min-h-0 sm:min-w-0"><Maximize2 className="h-4 w-4" /></button>
           </span>
         </div>
         {languageFallback && <p className="rounded-lg bg-amber-50 px-3 py-2 text-[10.5px] text-amber-800">Audio in your selected accessibility language is not available yet. {selected?.languageName} is playing as the fallback.</p>}

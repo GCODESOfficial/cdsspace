@@ -1,0 +1,32 @@
+name: Agents
+
+on:
+  schedule:
+    # Every fifteen minutes. The endpoint is cheap when nothing is due, and
+    # each agent paces itself from its own interval, so this only has to be
+    # more frequent than the most frequent agent.
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the cron secret is configured
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          # Without this the curl below sends "Authorization: Bearer " and the
+          # site answers 401, which reads as a broken endpoint rather than a
+          # missing secret. It went unnoticed for five weeks that way.
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::CRON_SECRET is not set for this repository, so this job cannot authenticate."
+            echo "Add it under Settings > Secrets and variables > Actions, matching the CRON_SECRET on the server."
+            exit 1
+          fi
+          echo "CRON_SECRET is present (${#CRON_SECRET} characters). Value never printed."
+      - name: Run the agents that are due
+        run: |
+          curl -fsS -X GET "https://cdsspace.pro/api/cron/agents" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            --max-time 300

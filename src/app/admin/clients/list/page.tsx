@@ -465,14 +465,14 @@ export default function ClientsListPage() {
 
   return (
     <div className="max-w-[1680px] p-4 sm:p-6 lg:p-8">
-      <div className="flex items-center justify-between mb-8">
-        <div>
+      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
           <p className="text-[#0A4FE8] text-sm font-semibold">Management</p>
           <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">Unified Client Directory</h1>
           <p className="text-gray-400 text-[13px] mt-1">Manual customers and signed-up CDS Space accounts in one duplicate-safe list</p>
         </div>
         <button onClick={() => { resetForm(); setShowForm(true); }}
-          className="flex items-center gap-2 px-5 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition">
+          className="inline-flex shrink-0 items-center justify-center gap-2 px-5 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition">
           <Plus className="w-4 h-4" /> Add Client
         </button>
       </div>
@@ -528,7 +528,7 @@ export default function ClientsListPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative my-6 w-full max-w-3xl overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-2xl"
+            className="relative w-full max-w-3xl overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-2xl sm:my-6"
           >
             <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
               <h2 className="flex items-center gap-2 text-[15px] font-semibold text-[#0D1B39]">
@@ -675,16 +675,20 @@ export default function ClientsListPage() {
 
       {/* Birthday planner */}
       <div className="mb-6 rounded-2xl border border-pink-100 bg-gradient-to-br from-pink-50/70 to-white p-5 shadow-sm">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <span className="grid h-8 w-8 place-items-center rounded-xl bg-pink-100 text-pink-600"><BellRing className="h-4 w-4" /></span>
-          <div className="min-w-0 flex-1">
-            <h3 className="text-[15px] font-bold text-[#0D1B39]">Birthday planner</h3>
-            <p className="text-[11px] text-gray-500">Prepare a design and message before the celebration date.</p>
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-pink-100 text-pink-600"><BellRing className="h-4 w-4" /></span>
+            <div className="min-w-0">
+              <h3 className="text-[15px] font-bold text-[#0D1B39]">Birthday planner</h3>
+              <p className="text-[11px] text-gray-500">Prepare a design and message before the celebration date.</p>
+            </div>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-pink-100 px-2.5 py-1 text-[11px] font-bold text-pink-600">{birthdaySoon.length} due soon</span>
           {missingBirthdays > 0 && (
             <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-600">{missingBirthdays} dates missing</span>
           )}
+          </div>
         </div>
         {birthdaySoon.length > 0 ? (
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -712,14 +716,14 @@ export default function ClientsListPage() {
 
       {/* List */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-3 flex-wrap">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
+        <div className="px-6 py-4 border-b border-gray-100 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative w-full min-w-0 sm:min-w-[200px] sm:max-w-sm sm:flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input placeholder="Search name, brand, contact, email, or phone..." value={search} onChange={(e) => setSearch(e.target.value)}
               className="pl-9 pr-4 py-2 w-full rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-700 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300" />
           </div>
-          <div className="flex items-center gap-1.5">
-            <Filter className="w-3.5 h-3.5 text-gray-400" />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Filter className="w-3.5 h-3.5 shrink-0 text-gray-400" />
             {STATUS_FILTERS.map(f => (
               <button key={f.key} onClick={() => setStatusFilter(f.key)}
                 className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition ${
@@ -747,15 +751,15 @@ export default function ClientsListPage() {
                   <input type="checkbox" checked={selected.size === selectable.length && selectable.length > 0} onChange={toggleAll}
                     className="w-4 h-4 rounded border-gray-300 text-[#0A4FE8] cursor-pointer" />
                 </th>
-                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">CDS Space account</th>
-                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Name / Brand</th>
-                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Contact person</th>
-                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Industries</th>
-                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Email</th>
-                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Phone / WhatsApp</th>
-                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Birthday</th>
-                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Status</th>
-                <th className="text-right py-2.5 px-6 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Actions</th>
+                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">CDS Space account</th>
+                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Name / brand</th>
+                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Contact person</th>
+                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Industries</th>
+                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Email</th>
+                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Phone / WhatsApp</th>
+                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Birthday</th>
+                <th className="text-left py-2.5 px-3 text-[11px] font-semibold text-gray-400">Status</th>
+                <th className="text-right py-2.5 px-6 text-[11px] font-semibold text-gray-400">Actions</th>
               </tr>
             </thead>
             <tbody>

@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { getChatViewer } from "@/lib/team-chat-auth";
 import { canViewTeamThread, getViewerReactionKey, isAttachmentRestrictedThread } from "@/lib/team-chat-server";
+import { viewerIsSuperAdmin } from "@/lib/team-chat-auth";
 import { glashQuery } from "@/lib/glashdb/postgres";
 import { canShareProtectedChatResource } from "@/lib/chat-resource-permissions";
 
@@ -120,8 +121,9 @@ export async function POST(req: Request) {
         )
       )[0];
     } else if (kind === "file") {
-      // Files may only be shared in group spaces - block in member↔member DMs.
-      if (await isAttachmentRestrictedThread(threadId)) {
+      // Files may only be shared in group spaces, for team members. An admin
+      // is exempt here for the same reason as at the upload and send steps.
+      if (!viewerIsSuperAdmin(viewer) && (await isAttachmentRestrictedThread(threadId))) {
         return NextResponse.json(
           { ok: false, error: "Sharing files isn't allowed in direct chats - use your department or project group chat." },
           { status: 403 },

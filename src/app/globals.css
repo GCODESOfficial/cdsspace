@@ -542,9 +542,12 @@ summary,
  *    chrome    90        fixed navigation: sidebars, navbars, drawers
  *    overlay   1000      modal backdrop
  *    modal     1010      modal panel
- *    popover   2000      menus and selects, which must clear an open modal
- *    toast     3000      transient notifications
- *    critical  9000+     blocking confirm prompts (see app-notify)
+ *    popover   2000      menus, selects and windows opened from a modal
+ *    dialog    9000      confirm, alert and prompt boxes (app-notify): a
+ *                        question asked about the window you are in must
+ *                        always open in front of that window
+ *    toast     9500      notifications and page notices (PageNotice): the
+ *                        result of an action is read over everything
  *
  *  Use the utility classes below on new overlays rather than inventing a
  *  number. Existing hand-rolled modals sit in the content band at z-50 and
@@ -565,7 +568,12 @@ summary,
   /* Menus, select dropdowns and popovers. Above every layer that can contain
      one, which is what stops a dropdown opening behind its own dialog. */
   --z-popover: 2000;
-  --z-toast: 3000;
+  /* Confirm, alert and prompt boxes. They answer for the window they were
+     opened from, so they sit above every window, menu and popover. */
+  --z-dialog: 9000;
+  /* Success and error notices. Above the dialog layer too: the outcome of an
+     action taken in a dialog has to be readable while it is still open. */
+  --z-toast: 9500;
 }
 
 .layer-chrome { z-index: var(--z-chrome); }
@@ -575,9 +583,32 @@ summary,
 .layer-a11y { z-index: var(--z-a11y); }
 .layer-modal-top { z-index: var(--z-modal-top); }
 .layer-popover { z-index: var(--z-popover); }
+.layer-dialog { z-index: var(--z-dialog); }
 .layer-toast { z-index: var(--z-toast); }
 
 /* Radix positions select/dropdown/popover content inside a generated wrapper.
    The wrapper also needs the shared popover layer or its child can still sit
    behind a modal despite having the correct class itself. */
 [data-radix-popper-content-wrapper] { z-index: var(--z-popover) !important; }
+
+/* A card in use rises above the cards beside it.
+   A frosted (backdrop-blur), transformed or filtered card is its own stacking
+   context, so a suggestion list or menu opening inside it can never climb out,
+   whatever its z-index: the next card down the page paints over it (the
+   invoice "Bill to" client list under "Items" was the case that showed it).
+   While someone is typing in the card, or a list or menu inside it is open,
+   the card itself is lifted. It stays in the content band, under the header,
+   sidebar and every modal. Already positioned cards keep their position. */
+:root { --z-card-in-use: 40; }
+/* In the base layer on purpose: any z-*, fixed, absolute or sticky utility on
+   the element itself still wins, so a frosted modal keeps its own layer and a
+   positioned card keeps its position. */
+@layer base {
+  :where(
+    [class*="backdrop-blur"], [class*="backdrop-filter"], [class*="transform"], [class*="isolate"],
+    [style*="transform"], [style*="filter"], [style*="opacity"], [style*="will-change"]
+  ):where(:focus-within, :has([aria-expanded="true"], [role="listbox"], [role="menu"], [data-state="open"])) {
+    position: relative;
+    z-index: var(--z-card-in-use);
+  }
+}

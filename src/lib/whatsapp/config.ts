@@ -12,6 +12,12 @@ export interface WhatsAppIntegration {
   cloud_verify_token: string | null;
   cloud_business_phone: string | null;
   cloud_app_id: string | null;
+  /**
+   * The Meta app secret that signs webhook deliveries. WhatsApp Cloud is a
+   * product of a Meta app, so this is that app's secret, and without it an
+   * inbound delivery cannot be proved genuine.
+   */
+  cloud_app_secret: string | null;
   qr_session_id: string | null;
   qr_code: string | null;
   qr_status: "disconnected" | "pairing" | "connected" | "error";
@@ -34,6 +40,11 @@ export async function getActiveWhatsAppIntegration(): Promise<WhatsAppIntegratio
       cloud_verify_token: process.env.WHATSAPP_CLOUD_VERIFY_TOKEN || null,
       cloud_business_phone: process.env.WHATSAPP_CLOUD_BUSINESS_PHONE || null,
       cloud_app_id: process.env.WHATSAPP_CLOUD_APP_ID || null,
+      cloud_app_secret:
+        process.env.WHATSAPP_APP_SECRET
+        || process.env.META_APP_SECRET
+        || process.env.FB_APP_SECRET
+        || null,
       qr_session_id: null,
       qr_code: null,
       qr_status: "disconnected",

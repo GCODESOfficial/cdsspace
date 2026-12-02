@@ -100,15 +100,16 @@ export default function CertificationsPage() {
           <div className="divide-y divide-gray-50">
             {filtered.map(r => (
               <div key={r.id} className="px-6 py-4 hover:bg-gray-50/50 transition">
-                <div className="flex items-start gap-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+                  <div className="flex min-w-0 flex-1 items-start gap-4">
                   <div className="w-10 h-10 rounded-xl bg-violet-50 flex items-center justify-center text-violet-600 flex-shrink-0">
                     <Award className="w-5 h-5" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="text-[14px] font-semibold text-[#0D1B39]">{r.full_name}</p>
-                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${STATUS_COLORS[r.status] || "bg-gray-100 text-gray-500"}`}>
-                        {r.status.toUpperCase()}
+                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-medium capitalize ${STATUS_COLORS[r.status] || "bg-gray-100 text-gray-500"}`}>
+                        {r.status}
                       </span>
                     </div>
                     <p className="text-[12px] text-gray-500 mt-0.5">{r.intern_role}</p>
@@ -123,7 +124,8 @@ export default function CertificationsPage() {
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 flex-shrink-0">
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1 sm:flex-shrink-0">
                     <button onClick={() => setViewItem(r)} className="px-3 py-1.5 text-[11px] font-medium text-[#0A4FE8] hover:bg-blue-50 rounded-lg transition">
                       View
                     </button>
@@ -171,7 +173,7 @@ export default function CertificationsPage() {
               <Detail label="Period" value={viewItem.internship_start && viewItem.internship_end ? `${new Date(viewItem.internship_start).toLocaleDateString()} → ${new Date(viewItem.internship_end).toLocaleDateString()}` : "-"} />
               <Detail label="Supervisor" value={viewItem.supervisor_name || "-"} />
               <Detail label="Notes" value={viewItem.notes || "-"} />
-              <Detail label="Status" value={viewItem.status.toUpperCase()} />
+              <Detail label="Status" value={viewItem.status} />
               <Detail label="Submitted" value={new Date(viewItem.created_at).toLocaleString()} />
             </div>
           </div>
@@ -183,9 +185,9 @@ export default function CertificationsPage() {
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex text-sm">
-      <span className="w-32 flex-shrink-0 text-gray-400 font-medium text-[12px]">{label}</span>
-      <span className="text-[#0D1B39] text-[13px]">{value}</span>
+    <div className="flex flex-col text-sm sm:flex-row">
+      <span className="text-gray-400 font-medium text-[12px] sm:w-32 sm:flex-shrink-0">{label}</span>
+      <span className="min-w-0 break-words text-[#0D1B39] text-[13px]">{value}</span>
     </div>
   );
 }

@@ -210,7 +210,7 @@ export default function OutreachTrainingPage() {
       <header className="mt-4 rounded-[24px] border border-slate-200 bg-white p-6 sm:p-8">
         <div className="flex items-start gap-3">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-blue-50 text-[#0A4FE8]"><Globe2 className="h-5 w-5" /></span>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-2xl font-bold text-[#07133B]">Outreach training</h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
               How a first approach is properly made in each country, so an email reads as respectful rather than improper.
@@ -242,7 +242,8 @@ export default function OutreachTrainingPage() {
                   type="button"
                   disabled={!newCountry.trim() || busy.startsWith("research")}
                   onClick={() => void research(newCountry.trim())}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0A4FE8] px-3 text-sm font-semibold text-white disabled:opacity-60"
+                  aria-label="Research this country"
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#0A4FE8] px-3 text-sm font-semibold text-white disabled:opacity-60"
                 >
                   {busy === `research:${newCountry.trim()}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                 </button>
@@ -291,14 +292,14 @@ export default function OutreachTrainingPage() {
           <section className="space-y-5">
             {draft ? (
               <div className="rounded-[20px] border border-slate-200 bg-white p-5 sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
+                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                  <div className="min-w-0">
                     <h2 className="text-lg font-bold text-[#07133B]">{draft.country}</h2>
                     <p className="mt-0.5 text-[11.5px] text-slate-400">
                       {draft.source === "manual" ? `Corrected by ${draft.editedBy || "the team"}` : "As researched"} · updated {new Date(draft.updatedAt).toLocaleDateString()}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       disabled={Boolean(busy)}
@@ -347,7 +348,7 @@ export default function OutreachTrainingPage() {
             <div className="rounded-[20px] border border-slate-200 bg-white p-5 sm:p-6">
               <div className="flex items-start gap-3">
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0A4FE8]"><BookOpenCheck className="h-5 w-5" /></span>
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-base font-semibold text-[#07133B]">Teach the writer</h2>
                   <p className="mt-1 text-[12px] leading-5 text-slate-500">
                     Anything you learn from a reply, or already know from working in a market. A lesson is followed ahead of the researched custom.
@@ -385,18 +386,28 @@ export default function OutreachTrainingPage() {
                 {lessons.length === 0 ? (
                   <p className="text-[12px] text-slate-400">Nothing taught yet.</p>
                 ) : lessons.map((lesson) => (
-                  <div key={lesson.id} className={`flex flex-wrap items-center gap-2 rounded-xl border p-3 ${lesson.isActive ? "border-slate-200" : "border-slate-100 bg-slate-50 opacity-70"}`}>
-                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${lesson.kind === "avoid" ? "bg-rose-50 text-rose-700" : lesson.kind === "do" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
-                      {KIND_LABELS[lesson.kind]}
-                    </span>
-                    <span className="min-w-0 flex-1 text-[12.5px] text-slate-700">{lesson.lesson}</span>
-                    <span className="shrink-0 text-[11px] text-slate-400">{lesson.countryKey ? lesson.countryKey.replace(/-/g, " ") : "every country"}</span>
-                    <button type="button" onClick={() => void toggleLesson(lesson)} className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-[#0A4FE8] hover:text-[#0A4FE8]">
-                      {lesson.isActive ? "Pause" : "Resume"}
-                    </button>
-                    <button type="button" onClick={() => void removeLesson(lesson.id)} className="shrink-0 rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50">
-                      {busy === `lesson:${lesson.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                    </button>
+                  // The lesson text is `flex-1`, so it has a zero flex basis
+                  // and contributes nothing to the line: wrapping alone never
+                  // fires, the chip, the scope and the two buttons take their
+                  // full width, and the sentence is left with the few pixels
+                  // over. Stacked on a phone, one row from the small
+                  // breakpoint up.
+                  <div key={lesson.id} className={`flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:flex-wrap sm:items-center ${lesson.isActive ? "border-slate-200" : "border-slate-100 bg-slate-50 opacity-70"}`}>
+                    <div className="flex min-w-0 flex-1 items-start gap-2 sm:items-center">
+                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${lesson.kind === "avoid" ? "bg-rose-50 text-rose-700" : lesson.kind === "do" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+                        {KIND_LABELS[lesson.kind]}
+                      </span>
+                      <span className="min-w-0 flex-1 text-[12.5px] text-slate-700">{lesson.lesson}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="shrink-0 text-[11px] text-slate-400">{lesson.countryKey ? lesson.countryKey.replace(/-/g, " ") : "every country"}</span>
+                      <button type="button" onClick={() => void toggleLesson(lesson)} className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-[#0A4FE8] hover:text-[#0A4FE8]">
+                        {lesson.isActive ? "Pause" : "Resume"}
+                      </button>
+                      <button type="button" onClick={() => void removeLesson(lesson.id)} aria-label={lesson.isActive ? "Delete this lesson" : "Delete this paused lesson"} className="shrink-0 rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50">
+                        {busy === `lesson:${lesson.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

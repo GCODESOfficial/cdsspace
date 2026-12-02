@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { contentDisposition } from "@/lib/content-disposition";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-api-auth";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
@@ -487,7 +488,7 @@ export async function GET(req: NextRequest) {
   return new NextResponse(new Uint8Array(await (data as Blob).arrayBuffer()), {
     headers: {
       "Content-Type": file.file_mime || "application/octet-stream",
-      "Content-Disposition": `attachment; filename="${safeName(file.file_name)}"`,
+      "Content-Disposition": contentDisposition(safeName(file.file_name), "attachment"),
       "Cache-Control": "private, no-store",
     },
   });

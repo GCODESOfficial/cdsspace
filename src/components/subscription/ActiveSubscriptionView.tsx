@@ -57,7 +57,7 @@ const RequestCard = ({ title, description, id, display_id, user, date, status, o
             className="border border-brand-stroke rounded-[16px] xl:rounded-[20px] 2xl:rounded-[24px] p-[16px] xl:p-[20px] 2xl:p-[24px] flex flex-col gap-[16px] xl:gap-[20px] 2xl:gap-[24px] hover:border-brand-blue/30 transition-all group cursor-pointer"
         >
             <div className="flex items-start justify-between gap-4">
-                <div className="flex flex-col gap-[4px] 2xl:gap-[8px]">
+                <div className="flex min-w-0 flex-1 flex-col gap-[4px] 2xl:gap-[8px]">
                     <h4 className="text-brand-navy text-[16px] 2xl:text-[18px] font-semibold leading-tight">{title}</h4>
                     <p className="text-brand-body text-[11px] 2xl:text-[12px] font-medium opacity-80">{description}</p>
                 </div>
@@ -69,7 +69,7 @@ const RequestCard = ({ title, description, id, display_id, user, date, status, o
                 </div>
             </div>
 
-            <div className="flex items-center gap-[24px] 2xl:gap-[40px]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-[24px] 2xl:gap-[40px]">
                 <div className="flex items-center gap-[4px] 2xl:gap-[6px]">
                     <span className="text-brand-body text-[10px] 2xl:text-[12px] font-bold list-item list-disc ml-4 opacity-70 italic">{display_id || id.slice(0, 8)}</span>
                 </div>
@@ -83,7 +83,7 @@ const RequestCard = ({ title, description, id, display_id, user, date, status, o
                 </div>
             </div>
 
-            <div className="flex items-center gap-[12px] 2xl:gap-[16px] mt-1 2xl:mt-2">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-[12px] 2xl:gap-[16px] mt-1 2xl:mt-2">
                 {status === "COMPLETED" ? (
                     <button className="bg-[#0A4FE8] px-[16px] py-[8px] 2xl:px-[20px] 2xl:py-[10px] rounded-full flex items-center gap-[8px] text-white text-[12px] 2xl:text-[14px] font-bold cursor-pointer hover:brightness-110 transition-all shadow-sm">
                         <DownloadCloud className="w-[16px] h-[16px] 2xl:w-[18px] 2xl:h-[18px]" />
@@ -104,6 +104,7 @@ const RequestCard = ({ title, description, id, display_id, user, date, status, o
                 {(status === "PENDING" || status === "IN_REVIEW") && (
                     <button 
                         onClick={onDelete}
+                        aria-label="Delete request"
                         className="ml-auto p-2 text-brand-mute hover:text-red-500 hover:bg-red-50 rounded-full transition-all cursor-pointer group"
                         title="Delete Request"
                     >

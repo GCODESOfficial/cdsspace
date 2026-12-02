@@ -9,9 +9,10 @@ import Image from "next/image";
  */
 
 const stats = [
-    { value: "1024+", label: "Top Brands" },
-    { value: "50+", label: "Event Management" },
-    { value: "256+", label: "Packaging Design" },
+    // Kept in step with the "Our track record" page of the company profile.
+    { value: "124+", label: "Brands built" },
+    { value: "56+", label: "Packaging projects delivered" },
+    { value: "20+", label: "Events branded" },
 ];
 
 const topLogos = [

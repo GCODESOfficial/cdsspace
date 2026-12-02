@@ -1,6 +1,14 @@
 import type { Metadata } from "next";
+import { cookies, headers } from "next/headers";
+import { after } from "next/server";
 import { financeDb } from "@/lib/finance/api-auth";
+import { recordInvoiceVisit } from "@/lib/invoice-views";
+import { locateVisit } from "@/lib/proposal-views";
+import { ReadingBeacon } from "@/components/analytics/ReadingBeacon";
 import PublicInvoiceClient from "./PublicInvoiceClient";
+
+// The page records who opened the link, so it is never served from a cache.
+export const dynamic = "force-dynamic";
 
 const SITE_URL = "https://cdsspace.pro";
 
@@ -78,5 +86,27 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 export default async function PublicInvoicePage({ params }: { params: Params }) {
   const { token } = await params;
-  return <PublicInvoiceClient token={token} />;
+
+  // Recorded before the invoice is drawn, so an opening is never lost to a
+  // reader who closes the tab early. Where they opened it from is looked up
+  // after the response has gone out, so the client never waits for it.
+  const store = await cookies();
+  const visit = await recordInvoiceVisit({
+    token,
+    headers: await headers(),
+    cookie: (name) => store.get(name)?.value,
+  }).catch(() => ({ visitId: null, kind: "client" as const, ip: "" }));
+  if (visit.visitId && visit.ip) {
+    const visitId = visit.visitId;
+    after(() => locateVisit("invoice_views", visitId, visit.ip));
+  }
+
+  return (
+    <>
+      <PublicInvoiceClient token={token} />
+      {visit.visitId && visit.kind !== "preview" && (
+        <ReadingBeacon url={`/api/finance/invoice/${encodeURIComponent(token)}/engagement`} visitId={visit.visitId} />
+      )}
+    </>
+  );
 }

@@ -153,7 +153,7 @@ export const Step2_VisualExecution = ({ formData, updateFormData, onNext, onPrev
                     <h3 className="text-brand-navy text-[15px] xl:text-[16px] 2xl:text-[20px] font-bold tracking-tight">Visual Execution</h3>
                     <p className="text-brand-mute text-[11px] xl:text-[12px] 2xl:text-[14px] font-medium">Choose how you want to provide your design</p>
                 </hgroup>
-                <div className="flex gap-3 2xl:gap-4">
+                <div className="flex flex-col gap-3 sm:flex-row 2xl:gap-4">
                     <button
                         disabled={formData.isSubmitting}
                         onClick={() => updateFormData({ executionMode: "Upload" })}

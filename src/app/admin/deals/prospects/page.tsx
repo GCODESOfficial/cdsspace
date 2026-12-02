@@ -3,16 +3,32 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ChevronDown, ChevronUp, ExternalLink, FileText, Landmark, Loader2, Mail, MapPin, Pencil, PenLine, Plus, RefreshCw, Send, Trash2, UsersRound, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, ExternalLink, FileText, Landmark, Loader2, Mail, MapPin, Pencil, PenLine, Plus, RefreshCw, Send, Trash2, Upload, UsersRound, X } from "lucide-react";
 import { appConfirm } from "@/lib/app-notify";
 import { issueLabel } from "@/lib/prospect-issues";
 import { ACTIVITY_TONE, PRIORITY_TONE, ProspectResearchPanel, WEBSITE_TONE, type ProspectResearch, type ResearchEditHandler } from "@/components/deals/ProspectResearchPanel";
 import { ProposalPreviewModal } from "@/components/deals/ProposalPreviewModal";
 import { FirstEmailComposer, recipientsFor } from "@/components/deals/FirstEmailComposer";
 import type { ResearchOverrides } from "@/lib/prospect-research-overrides";
+import { PageNotice } from "@/components/ui/PageNotice";
+
+type ImportedRow = {
+  display_name: string; company_name: string; website: string; social_url: string;
+  email: string; phone: string; location: string; notes: string; next_action: string;
+};
+type ImportReading = {
+  rows: ImportedRow[];
+  skipped: Array<{ line: string; reason: string }>;
+  shape: "table" | "fields" | "empty";
+  columns: string[];
+  duplicates: number;
+};
 
 type ResearchSummary = { id: string; deal_score: number; priority: string; activity_status: string; website_status: string; website_score: number | null; issues: string[] | null; is_public: boolean | null; stock_exchanges: string[] | null; ticker: string | null; industry: string | null; city: string | null; country: string | null; founded_year: number | null; employee_count: number | null; domain: string | null; enriched_at: string | null };
-type Prospect = { id: string; research_summary?: ResearchSummary | null; research_brief: string | null; category: string; display_name: string; company_name: string | null; website: string | null; social_url: string | null; email: string | null; phone: string | null; location: string | null; notes: string | null; next_action: string | null; follow_up_at: string | null; status: string; updated_at: string; research_company_id?: string | null; research_overrides?: ResearchOverrides };
+type Prospect = { id: string; research_summary?: ResearchSummary | null; research_brief: string | null; category: string; display_name: string; company_name: string | null; website: string | null; social_url: string | null; email: string | null; phone: string | null; location: string | null; notes: string | null; next_action: string | null; follow_up_at: string | null; status: string; updated_at: string; research_company_id?: string | null; research_overrides?: ResearchOverrides;
+  /** What has already gone out to this prospect, counted rather than flagged:
+   *  a second proposal being drafted does not undo the first being sent. */
+  proposals_sent?: number; proposals_drafted?: number; proposal_last_sent_at?: string | null; proposal_stage?: string | null };
 type ProspectForm = Omit<Prospect, "id" | "updated_at" | "research_company_id" | "research_overrides" | "research_summary"> & { id?: string };
 /** What a recheck changed, shown above the research it refreshed. */
 type RecheckResult = { at: number; scoreBefore: number | null; scoreAfter: number | null; added: string[]; removed: string[]; editedKept: string[]; failed?: string };
@@ -20,7 +36,7 @@ const EMPTY: ProspectForm = { research_brief: "", category: "potential_client", 
 const CATEGORIES = [{ value: "potential_client", label: "Potential clients" }, { value: "investor", label: "Investors" }, { value: "influencer", label: "Influencers" }, { value: "industry_leader", label: "Industry leaders" }];
 const STATUSES = [{ value: "to_research", label: "To research" }, { value: "ready", label: "Ready" }, { value: "contacted", label: "Contacted" }, { value: "follow_up", label: "Follow up" }, { value: "converted", label: "Converted" }, { value: "not_relevant", label: "Not relevant" }];
 
-function formFrom(prospect: Prospect): ProspectForm { const { research_company_id: _link, research_overrides: _edits, research_summary: _summary, ...rest } = prospect; void _link; void _edits; void _summary; return { ...rest, research_brief: prospect.research_brief || "", company_name: prospect.company_name || "", website: prospect.website || "", social_url: prospect.social_url || "", email: prospect.email || "", phone: prospect.phone || "", location: prospect.location || "", notes: prospect.notes || "", next_action: prospect.next_action || "", follow_up_at: prospect.follow_up_at ? new Date(prospect.follow_up_at).toISOString().slice(0, 16) : "" }; }
+function formFrom(prospect: Prospect): ProspectForm { const { research_company_id: _link, research_overrides: _edits, research_summary: _summary, proposals_sent: _sent, proposals_drafted: _drafted, proposal_last_sent_at: _lastSent, proposal_stage: _stage, ...rest } = prospect; void _sent; void _drafted; void _lastSent; void _stage; void _link; void _edits; void _summary; return { ...rest, research_brief: prospect.research_brief || "", company_name: prospect.company_name || "", website: prospect.website || "", social_url: prospect.social_url || "", email: prospect.email || "", phone: prospect.phone || "", location: prospect.location || "", notes: prospect.notes || "", next_action: prospect.next_action || "", follow_up_at: prospect.follow_up_at ? new Date(prospect.follow_up_at).toISOString().slice(0, 16) : "" }; }
 
 export default function DealProspectsPage() {
   const [prospects, setProspects] = useState<Prospect[]>([]);
@@ -36,12 +52,58 @@ export default function DealProspectsPage() {
   // The directory research behind each entry, fetched when its details open.
   const [research, setResearch] = useState<Record<string, ProspectResearch>>({});
   const [expanded, setExpanded] = useState("");
+  /**
+   * Prospects ticked for removal.
+   *
+   * Held by id rather than as a flag on the row, so switching tabs or
+   * reloading the list cannot leave a stale tick behind on a card that is no
+   * longer shown. Anything selected but not visible is ignored when the
+   * delete runs, for the same reason.
+   */
+  const [selected, setSelected] = useState<string[]>([]);
   const [rechecking, setRechecking] = useState<{ id: string; started: number } | null>(null);
   const [recheckSeconds, setRecheckSeconds] = useState(0);
   const [recheckResults, setRecheckResults] = useState<Record<string, RecheckResult>>({});
   const [proposalFor, setProposalFor] = useState<Prospect | null>(null);
+  // Bringing in a list. Nothing is written until the reading below is
+  // confirmed, so a misread column is caught by the person, not by a
+  // colleague ringing a number that was never a number.
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [reading, setReading] = useState<ImportReading | null>(null);
   const proposalSource = useMemo(() => proposalFor ? { from_prospect_id: proposalFor.id } : null, [proposalFor]);
-  const visible = useMemo(() => filter === "all" ? prospects : prospects.filter((item) => item.category === filter), [prospects, filter]);
+    /**
+   * A prospect a proposal has already gone out to.
+   *
+   * Sent is the line, not drafted: a proposal still being written is work in
+   * front of you, and hiding it would lose it. Once it has actually left, the
+   * prospect is waiting on a reply rather than on the next action in this
+   * list, which is why the working views set it aside.
+   */
+  const proposalSent = (item: Prospect) => Number(item.proposals_sent || 0) > 0;
+
+  const sentCount = useMemo(() => prospects.filter(proposalSent).length, [prospects]);
+  /**
+   * The working views leave out anyone a proposal has already gone to, so the
+   * checklist stays a list of people still to act on rather than a record of
+   * everyone ever touched. They are not lost: the count says how many are set
+   * aside, and the Proposal sent tab holds them.
+   */
+  const visible = useMemo(() => {
+    if (filter === "proposal_sent") return prospects.filter(proposalSent);
+    const working = prospects.filter((item) => !proposalSent(item));
+    return filter === "all" ? working : working.filter((item) => item.category === filter);
+  }, [prospects, filter]);
+
+  // A tick means "this row, here". Changing tab changes which rows those are,
+  // so the selection does not survive it.
+  useEffect(() => { setSelected([]); }, [filter]);
+
+  const selectedCount = useMemo(
+    () => visible.filter((item) => selected.includes(item.id)).length,
+    [visible, selected],
+  );
+  const allVisibleSelected = visible.length > 0 && selectedCount === visible.length;
 
   const load = async () => {
     const response = await fetch("/api/admin/deals?resource=prospects", { cache: "no-store" }); const json = await response.json().catch(() => ({}));
@@ -96,6 +158,68 @@ export default function DealProspectsPage() {
     } catch (error) { setNotice({ tone: "error", text: error instanceof Error ? error.message : "Prospect could not be saved." }); }
     finally { setBusy(""); }
   };
+  const readImport = async (payload: { text?: string; file?: File }) => {
+    setBusy("import");
+    setReading(null);
+    try {
+      const response = payload.file
+        ? await (async () => {
+          const body = new FormData();
+          body.append("file", payload.file as File);
+          return fetch("/api/admin/deals/prospects/import", { method: "POST", body });
+        })()
+        : await fetch("/api/admin/deals", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "read_prospect_import", text: payload.text || "" }),
+        });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.ok) throw new Error(json.error || "That list could not be read.");
+      setReading(json.reading);
+      if (!json.reading.rows.length) {
+        setNotice({ tone: "error", text: "No companies were found in that list. Check the headings, or paste it as a table." });
+      }
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "That list could not be read." });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const dropImportRow = (index: number) => {
+    setReading((current) => (current ? { ...current, rows: current.rows.filter((_, position) => position !== index) } : current));
+  };
+
+  const confirmImport = async () => {
+    if (!reading?.rows.length) return;
+    setBusy("import-save");
+    try {
+      const response = await fetch("/api/admin/deals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "import_prospects", rows: reading.rows }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.ok) throw new Error(json.error || "The import could not be saved.");
+      const addedCount = (json.added || []).length;
+      const skippedCount = (json.skipped || []).length;
+      setNotice({
+        tone: "success",
+        text: skippedCount
+          ? `${addedCount} added to the checklist. ${skippedCount} skipped: ${(json.skipped as Array<{ name: string; reason: string }>).slice(0, 3).map((item) => `${item.name} (${item.reason.toLowerCase()})`).join(", ")}${skippedCount > 3 ? ", and more" : ""}.`
+          : `${addedCount} added to the checklist.`,
+      });
+      setReading(null);
+      setImportText("");
+      setImportOpen(false);
+      await load();
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "The import could not be saved." });
+    } finally {
+      setBusy("");
+    }
+  };
+
   const edit = (prospect: Prospect) => { const next = formFrom(prospect); setForm(next); lastSaved.current = JSON.stringify(next); setSaveState("saved"); setFormOpen(true); };
   const remove = async (prospect: Prospect) => {
     if (!(await appConfirm({ title: "Remove prospect?", message: `Remove ${prospect.display_name} from the checklist?`, confirmLabel: "Remove" }))) return;
@@ -105,6 +229,53 @@ export default function DealProspectsPage() {
     if (response.ok) { setProspects((items) => items.filter((item) => item.id !== prospect.id)); if (form.id === prospect.id) { setForm(EMPTY); setFormOpen(false); } }
     else setNotice({ tone: "error", text: json.error || "Prospect could not be removed." });
     setBusy("");
+  };
+
+  const toggleSelected = (id: string) => {
+    setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  };
+
+  /**
+   * Removes everything ticked, in one request.
+   *
+   * Only rows currently on screen can go: a tick left over from a tab that is
+   * no longer shown must not quietly delete a company nobody is looking at.
+   * The names are listed back before anything happens, because "remove 24
+   * prospects?" is not something anybody can check.
+   */
+  const removeSelected = async () => {
+    const shown = new Set(visible.map((item) => item.id));
+    const targets = visible.filter((item) => selected.includes(item.id) && shown.has(item.id));
+    if (!targets.length) return;
+
+    const names = targets.slice(0, 8).map((item) => item.display_name).join(", ");
+    const rest = targets.length > 8 ? ` and ${targets.length - 8} more` : "";
+    const confirmed = await appConfirm({
+      title: `Remove ${targets.length} ${targets.length === 1 ? "prospect" : "prospects"}?`,
+      message: `${names}${rest}. Their research goes with them, and they are kept in the deleted records if you need them back.`,
+      confirmLabel: `Remove ${targets.length}`,
+    });
+    if (!confirmed) return;
+
+    setBusy("bulk-delete");
+    try {
+      const response = await fetch("/api/admin/deals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete_prospects", ids: targets.map((item) => item.id) }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.ok) throw new Error(json.error || "They could not be removed.");
+      const removed = new Set<string>(json.ids || targets.map((item) => item.id));
+      setProspects((items) => items.filter((item) => !removed.has(item.id)));
+      setSelected([]);
+      if (form.id && removed.has(form.id)) { setForm(EMPTY); setFormOpen(false); }
+      setNotice({ tone: "success", text: `${removed.size} ${removed.size === 1 ? "prospect" : "prospects"} removed.` });
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "They could not be removed." });
+    } finally {
+      setBusy("");
+    }
   };
 
   /**
@@ -243,17 +414,218 @@ export default function DealProspectsPage() {
   return <main className="mx-auto max-w-[1550px] p-4 sm:p-7">
     <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div><p className="text-sm font-semibold text-[#0A4FE8]">Deals</p><h1 className="mt-1 text-3xl font-bold text-[#07133B]">Prospect checklist</h1><p className="mt-2 text-sm text-slate-500">Keep prospect context, next actions, and follow-up dates organised across four relationship types.</p></div>
-      <button
-        type="button"
-        onClick={() => setFormOpen(true)}
-        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white shadow-sm hover:bg-[#0846cf]"
-      >
-        <Plus className="h-4 w-4" />{form.id ? "Continue editing" : hasNewDraft ? "Continue draft" : "Add prospect"}
-      </button>
+      <div className="flex shrink-0 flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setImportOpen((open) => !open)}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 hover:border-slate-300"
+        >
+          <Upload className="h-4 w-4" /> Import a list
+        </button>
+        <button
+          type="button"
+          onClick={() => setFormOpen(true)}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white shadow-sm hover:bg-[#0846cf]"
+        >
+          <Plus className="h-4 w-4" />{form.id ? "Continue editing" : hasNewDraft ? "Continue draft" : "Add prospect"}
+        </button>
+      </div>
     </header>
-    {notice && <div className={`mb-5 rounded-2xl border p-4 text-sm ${notice.tone === "error" ? "border-rose-200 bg-rose-50 text-rose-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>{notice.text}</div>}
+    <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
 
-    <div className="mb-5 flex gap-2 overflow-x-auto pb-1"><button onClick={() => setFilter("all")} className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold ${filter === "all" ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-500"}`}>All ({prospects.length})</button>{CATEGORIES.map((category) => <button key={category.value} onClick={() => setFilter(category.value)} className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold ${filter === category.value ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-500"}`}>{category.label} ({prospects.filter((item) => item.category === category.value).length})</button>)}</div>
+    {importOpen && (
+      <section className="mb-6 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <h2 className="font-bold text-[#07133B]">Import a list</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Paste a table from a spreadsheet, or choose a PDF. Nothing is added until you have seen what it read.
+            </p>
+          </div>
+          <button type="button" onClick={() => { setImportOpen(false); setReading(null); }} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" aria-label="Close">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-slate-600">Paste the list</span>
+          <textarea
+            value={importText}
+            onChange={(event) => setImportText(event.target.value)}
+            rows={6}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-mono text-xs outline-none focus:border-[#0A4FE8]"
+            placeholder={"Brand Name\tCity\tPrimary Phone\tPrimary Email\nHotel Lahana\tUyo\t0707 577 7866\tinfo@hotellahana.com"}
+          />
+        </label>
+        <p className="mt-2 text-xs text-slate-500">
+          Copy straight out of a spreadsheet and the headings are used. Without headings, each line is read by what the values look like.
+          Lines like &quot;Name: Acme&quot; work too.
+        </p>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => readImport({ text: importText })}
+            disabled={busy === "import" || !importText.trim()}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white disabled:opacity-60"
+          >
+            {busy === "import" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />} Read the list
+          </button>
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 hover:border-slate-300">
+            <Upload className="h-4 w-4" /> Choose a PDF
+            <input
+              type="file"
+              accept="application/pdf,.pdf"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) readImport({ file });
+              }}
+            />
+          </label>
+          <span className="text-xs text-slate-400">A scanned PDF has no text in it. Paste those as a table instead.</span>
+        </div>
+
+        {reading && (
+          <div className="mt-5 rounded-2xl border border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+              <p className="text-sm font-semibold text-[#07133B]">
+                {reading.rows.length} {reading.rows.length === 1 ? "company" : "companies"} read
+                {reading.duplicates > 0 ? `, ${reading.duplicates} duplicate merged` : ""}
+                {reading.skipped.length > 0 ? `, ${reading.skipped.length} line${reading.skipped.length === 1 ? "" : "s"} skipped` : ""}
+              </p>
+              {reading.columns.length > 0 && (
+                <p className="text-xs text-slate-400">Headings used: {reading.columns.slice(0, 6).join(", ")}{reading.columns.length > 6 ? ", and more" : ""}</p>
+              )}
+            </div>
+
+            {/* Six columns of contact details need room. Give the table a
+                floor width inside the scrolling frame so a phone scrolls the
+                preview sideways instead of squeezing every column to nothing. */}
+            <div className="max-h-[380px] overflow-auto">
+              <div className="min-w-[680px]">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Company</th>
+                    <th className="px-3 py-2 font-semibold">Where</th>
+                    <th className="px-3 py-2 font-semibold">Phone</th>
+                    <th className="px-3 py-2 font-semibold">Email</th>
+                    <th className="px-3 py-2 font-semibold">Link</th>
+                    <th className="px-3 py-2" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {reading.rows.map((row, index) => (
+                    <tr key={`${row.display_name}-${index}`} className="border-t border-slate-100 align-top">
+                      <td className="px-3 py-2 font-semibold text-[#07133B]">
+                        {row.display_name}
+                        {row.next_action ? <span className="mt-0.5 block font-normal text-slate-400">{row.next_action}</span> : null}
+                      </td>
+                      <td className="px-3 py-2 text-slate-500">{row.location || <span className="text-slate-300">-</span>}</td>
+                      <td className="px-3 py-2 text-slate-500">{row.phone || <span className="text-slate-300">-</span>}</td>
+                      <td className="px-3 py-2 text-slate-500">{row.email || <span className="text-slate-300">-</span>}</td>
+                      <td className="px-3 py-2 text-slate-500">{row.website || row.social_url || <span className="text-slate-300">-</span>}</td>
+                      <td className="px-3 py-2 text-right">
+                        <button type="button" onClick={() => dropImportRow(index)} className="rounded-lg p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-500" aria-label={`Remove ${row.display_name}`}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              </div>
+            </div>
+
+            {reading.skipped.length > 0 && (
+              <details className="border-t border-slate-200 px-4 py-3">
+                <summary className="cursor-pointer text-xs font-semibold text-slate-500">
+                  {reading.skipped.length} line{reading.skipped.length === 1 ? "" : "s"} were not read
+                </summary>
+                <ul className="mt-2 space-y-1 text-xs text-slate-400">
+                  {reading.skipped.slice(0, 20).map((item, index) => (
+                    <li key={index}><span className="text-slate-500">{item.reason}:</span> {item.line}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-4 py-3">
+              <button
+                type="button"
+                onClick={confirmImport}
+                disabled={busy === "import-save" || !reading.rows.length}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A4FE8] px-5 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                {busy === "import-save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                Add {reading.rows.length} to the checklist
+              </button>
+              <button type="button" onClick={() => setReading(null)} className="min-h-11 rounded-xl px-4 text-sm font-semibold text-slate-500 hover:text-slate-700">
+                Discard
+              </button>
+              <span className="text-xs text-slate-400">A company already on the checklist is skipped, not added twice.</span>
+            </div>
+          </div>
+        )}
+      </section>
+    )}
+
+    <div className="mb-2 flex gap-2 overflow-x-auto pb-1">
+      <button onClick={() => setFilter("all")} className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold ${filter === "all" ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-500"}`}>All ({prospects.filter((item) => !proposalSent(item)).length})</button>
+      {CATEGORIES.map((category) => <button key={category.value} onClick={() => setFilter(category.value)} className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold ${filter === category.value ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-500"}`}>{category.label} ({prospects.filter((item) => item.category === category.value && !proposalSent(item)).length})</button>)}
+      <button onClick={() => setFilter("proposal_sent")} className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold ${filter === "proposal_sent" ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-500"}`}>
+        <Send className="h-3.5 w-3.5" /> Proposal sent ({sentCount})
+      </button>
+    </div>
+    {/* Say where they went. A count that silently drops rows reads as a bug,
+        and somebody looking for a company they remember adding needs to know
+        it is one tab away rather than deleted. */}
+    {filter !== "proposal_sent" && sentCount > 0 && (
+      <p className="mb-5 text-[12.5px] text-slate-500">
+        {sentCount} {sentCount === 1 ? "prospect is" : "prospects are"} set aside because a proposal has already gone out.{" "}
+        <button type="button" onClick={() => setFilter("proposal_sent")} className="font-semibold text-[#0A4FE8] underline">See them</button>
+      </p>
+    )}
+    {filter === "proposal_sent" && (
+      <p className="mb-5 text-[12.5px] text-slate-500">These are waiting on a reply, not on a next action. They are left out of the other views.</p>
+    )}
+    {/* Selecting several and removing them together. The bar only appears
+        once something is ticked, so the ordinary view is unchanged, and it
+        says exactly how many and on what. */}
+    {!loading && visible.length > 0 && (
+      <div className="mb-3 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <label className="inline-flex items-center gap-2 text-sm text-slate-600">
+          <input
+            type="checkbox"
+            className="h-4 w-4 rounded border-slate-300 accent-[#0A4FE8]"
+            checked={allVisibleSelected}
+            ref={(node) => { if (node) node.indeterminate = selectedCount > 0 && !allVisibleSelected; }}
+            onChange={() => setSelected(allVisibleSelected ? [] : visible.map((item) => item.id))}
+            aria-label={allVisibleSelected ? "Clear the selection" : "Select every prospect shown"}
+          />
+          {selectedCount > 0 ? `${selectedCount} selected` : "Select all"}
+        </label>
+        {selectedCount > 0 && (
+          <>
+            <button
+              type="button"
+              onClick={removeSelected}
+              disabled={busy === "bulk-delete"}
+              className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+            >
+              {busy === "bulk-delete" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              {busy === "bulk-delete" ? "Removing..." : `Remove ${selectedCount}`}
+            </button>
+            <button type="button" onClick={() => setSelected([])} className="text-sm font-semibold text-slate-500 hover:text-slate-700">
+              Clear
+            </button>
+          </>
+        )}
+      </div>
+    )}
+
     {loading ? <div className="grid place-items-center py-24"><Loader2 className="h-6 w-6 animate-spin text-[#0A4FE8]" /></div> : visible.length === 0 ? <div className="grid min-h-72 place-items-center rounded-[24px] border border-dashed border-slate-200 bg-white text-center"><div><UsersRound className="mx-auto h-7 w-7 text-slate-300" /><p className="mt-3 text-sm text-slate-400">No prospects in this category.</p></div></div> : <ul className="space-y-3">{visible.map((prospect) => {
       const summary = prospect.research_summary || null;
       const company = prospect.research_company_id ? research[prospect.research_company_id] : undefined;
@@ -261,12 +633,42 @@ export default function DealProspectsPage() {
       const result = recheckResults[prospect.id];
       const isRechecking = rechecking?.id === prospect.id;
       const editedCount = Object.keys(prospect.research_overrides || {}).length;
-      return <li key={prospect.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      const ticked = selected.includes(prospect.id);
+      return <li key={prospect.id} className={`rounded-2xl border bg-white p-4 shadow-sm ${ticked ? "border-[#0A4FE8]" : "border-slate-200"}`}>
+        {/* Stacked on a phone, one row from the small breakpoint up. Wrapping
+            alone is not enough here: the five row buttons keep their full
+            intrinsic width and the company name is left with whatever is over. */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="checkbox"
+                checked={ticked}
+                onChange={() => toggleSelected(prospect.id)}
+                className="h-4 w-4 shrink-0 rounded border-slate-300 accent-[#0A4FE8]"
+                aria-label={`Select ${prospect.display_name}`}
+              />
               <h2 className="font-bold text-[#07133B]">{prospect.display_name}</h2>
               <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-[#0A4FE8]">{STATUSES.find((item) => item.value === prospect.status)?.label}</span>
+              {/* Where this prospect stands on a proposal, said on the row
+                  rather than only by which tab they appear under: somebody
+                  reading one card should not have to work out why it is here.
+                  A draft is shown too, because that is work half done and the
+                  easiest thing to start twice. */}
+              {proposalSent(prospect) ? (
+                <span
+                  title={prospect.proposal_last_sent_at ? `Sent ${new Date(prospect.proposal_last_sent_at).toLocaleString()}` : "A proposal has been sent"}
+                  className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"
+                >
+                  <Send className="h-3 w-3" />
+                  Proposal sent{Number(prospect.proposals_sent || 0) > 1 ? ` (${prospect.proposals_sent})` : ""}
+                  {prospect.proposal_last_sent_at ? ` · ${new Date(prospect.proposal_last_sent_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}
+                </span>
+              ) : Number(prospect.proposals_drafted || 0) > 0 ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">
+                  <FileText className="h-3 w-3" /> Proposal drafted
+                </span>
+              ) : null}
               {summary && <>
                 <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${PRIORITY_TONE[summary.priority] || PRIORITY_TONE.low}`} title="Deal score out of 100">{summary.deal_score} score</span>
                 <span className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${ACTIVITY_TONE[summary.activity_status] || ACTIVITY_TONE.unknown}`}>{summary.activity_status}</span>
@@ -406,7 +808,7 @@ function RecheckSummary({ result, onDismiss }: { result: RecheckResult; onDismis
       {!result.added.length && !result.removed.length && <p className="mt-1">The website findings are the same as before.</p>}
       {result.added.length > 0 && <div className="mt-2"><p className="text-xs font-semibold">New findings</p><ul className="mt-1 list-disc pl-4">{result.added.map((item) => <li key={item}>{item}</li>)}</ul></div>}
       {result.removed.length > 0 && <div className="mt-2"><p className="text-xs font-semibold">No longer found</p><ul className="mt-1 list-disc pl-4">{result.removed.map((item) => <li key={item} className="line-through opacity-70">{item}</li>)}</ul></div>}
-      {result.editedKept.length > 0 && <p className="mt-2 text-xs">Your corrections were kept. Use "Reset to research" on a section to see what the recheck found there.</p>}
+      {result.editedKept.length > 0 && <p className="mt-2 text-xs">Your corrections were kept. Use &quot;Reset to research&quot; on a section to see what the recheck found there.</p>}
     </>}
   </div>;
 }

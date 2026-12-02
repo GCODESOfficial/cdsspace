@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
@@ -8,7 +8,12 @@ import { build } from "esbuild";
 import JSZip from "jszip";
 
 const root = process.cwd();
-const work = await mkdtemp(path.join(root, "node_modules/.cache/cds-upload-security-"));
+// node_modules/.cache is a cache: it is allowed to not be there, and on this
+// machine a disk cleaner removes it. The test makes the directory it needs
+// rather than assuming someone else already did.
+const cacheRoot = path.join(root, "node_modules/.cache");
+await mkdir(cacheRoot, { recursive: true });
+const work = await mkdtemp(path.join(cacheRoot, "cds-upload-security-"));
 const bundle = path.join(work, "upload-security.mjs");
 const outboundBundle = path.join(work, "safe-outbound-url.mjs");
 

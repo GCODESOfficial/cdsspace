@@ -12,6 +12,9 @@ import ViewAsPicker from "@/components/admin/ViewAsPicker";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
+  IdCard,
+  Inbox,
+  Calculator,
   LayoutDashboard,
   Upload,
   Users,
@@ -73,6 +76,7 @@ import {
   BookOpen,
   BedDouble,
   MonitorCog,
+  Code2,
   KeyRound,
 } from "lucide-react";
 
@@ -82,6 +86,14 @@ const topLevelItems = [
     href: "/admin",
     icon: LayoutDashboard,
     permission: "dashboard",
+  },
+  {
+    // Straight after the dashboard, because it is opened mid-call and the
+    // whole value of it is being one click from wherever you were.
+    label: "Price Agent",
+    href: "/admin/price-agent",
+    icon: Calculator,
+    permission: "price_agent",
   },
 ];
 
@@ -244,6 +256,15 @@ const dealsNavItems = [
     href: "/admin/deals/pipeline",
     icon: GitBranch,
     permission: "deals.prospects",
+  },
+  {
+    // The agents research prospects and move them through this pipeline, so
+    // they belong beside the work they do rather than filed under HRM, which
+    // is about people. Who may open it has not changed.
+    label: "Agents",
+    href: "/admin/agents",
+    icon: Bot,
+    permission: "super_admin_only",
   },
 ];
 
@@ -489,6 +510,12 @@ const workspaceNavItems = [
     permission: "super_admin_only",
   },
   {
+    label: "Developer API",
+    href: "/admin/developer",
+    icon: Code2,
+    permission: "developer.view",
+  },
+  {
     label: "cDocs",
     href: "/admin/cdocs",
     icon: FileText,
@@ -522,10 +549,22 @@ const hrmNavItems = [
     permission: "team_members",
   },
   {
+    label: "Biodata",
+    href: "/admin/hrm/biodata",
+    icon: IdCard,
+    permission: "team_biodata",
+  },
+  {
     label: "HR Compliance",
     href: "/admin/hrm/compliance",
     icon: ClipboardCheck,
     permission: "hr_compliance",
+  },
+  {
+    label: "Team Requests",
+    href: "/admin/team-requests",
+    icon: Inbox,
+    permission: "team_requests",
   },
   {
     label: "Attendance",
@@ -1314,7 +1353,7 @@ export default function AdminSidebar({
             </div>
           ) : (
             <div className="pt-4 pb-1 px-4">
-              <p className="text-[10px] font-bold text-gray-300 uppercase tracking-[0.12em]">
+              <p className="text-[10px] font-bold text-gray-300">
                 Operations
               </p>
             </div>

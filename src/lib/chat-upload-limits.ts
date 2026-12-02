@@ -1,15 +1,20 @@
 /**
  * Shared chat attachment size limits.
  *
- * Per CDS Space policy: keep large media out of chat storage. Images cap at
- * 6MB, videos at 150MB; anything bigger should go to Google Drive with a shared
- * link pasted into the chat. Used by both the client (instant feedback) and the
- * upload route (authoritative enforcement) so they never disagree.
+ * Per CDS Space policy: keep large media out of chat storage. Anything bigger
+ * than these caps should go to Google Drive with a shared link pasted into the
+ * chat. Used by both the client (instant feedback) and the upload route
+ * (authoritative enforcement) so they never disagree.
+ *
+ * Images were held at 6MB, which was the cap people actually hit: a phone
+ * photo or a full-resolution export of the work being discussed clears it
+ * easily, and the refusal read as "chat will not take my file". They now get
+ * the same room as any other document.
  */
 export type ChatUploadKind = "image" | "video" | "audio" | "other";
 
 export const CHAT_UPLOAD_LIMITS: Record<ChatUploadKind, number> = {
-  image: 6 * 1024 * 1024,   // 6 MB
+  image: 20 * 1024 * 1024,  // 20 MB
   video: 150 * 1024 * 1024, // 150 MB
   // A voice note is minutes of speech, not media: generous for a long message
   // and still far below the video cap.
@@ -18,7 +23,7 @@ export const CHAT_UPLOAD_LIMITS: Record<ChatUploadKind, number> = {
 };
 
 export const CHAT_UPLOAD_LIMIT_LABEL: Record<ChatUploadKind, string> = {
-  image: "6MB",
+  image: "20MB",
   video: "150MB",
   audio: "25MB",
   other: "25MB",

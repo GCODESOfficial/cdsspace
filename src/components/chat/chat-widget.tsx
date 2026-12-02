@@ -248,6 +248,7 @@ export function ChatWidget() {
       {/* Floating Button */}
       <button
         onClick={() => setIsOpen((prev) => !prev)}
+        data-floating-widget="support-chat"
         className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-[52px] h-[52px] sm:w-14 sm:h-14 rounded-full bg-[#08129C] text-white shadow-lg hover:bg-[#0a18c0] transition-colors flex items-center justify-center"
         aria-label={isOpen ? "Close Chat/Meet" : "Open Chat/Meet"}
       >

@@ -34,7 +34,7 @@ export default function ContactPage() {
         <div className="pointer-events-none absolute -bottom-32 -left-24 h-96 w-96 rounded-full bg-blue-500/10 blur-3xl" />
         <div className="relative mx-auto max-w-6xl px-6 py-24 md:px-10 md:py-32">
           <p className="text-[13px] font-bold uppercase tracking-[0.28em] text-blue-300/80">Contact us</p>
-          <h1 className="mt-4 max-w-3xl text-5xl font-extrabold leading-[1.05] text-white md:text-7xl">
+          <h1 className="mt-4 max-w-3xl text-[34px] font-extrabold leading-[1.08] text-white sm:text-5xl sm:leading-[1.05] md:text-7xl">
             Let&apos;s build something remarkable.
           </h1>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/70">

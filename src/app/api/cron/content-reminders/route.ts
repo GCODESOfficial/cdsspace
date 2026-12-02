@@ -24,6 +24,7 @@ import { glashQuery } from "@/lib/glashdb/postgres";
 import { notifyTeamMember } from "@/lib/notify-team";
 import { processClientChatEscalations } from "@/lib/client-chat-escalation";
 import { emailAttachmentsFor } from "@/lib/email-logo";
+import { cronRequestAllowed } from "@/lib/security/cron-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,10 +37,9 @@ const OFFSET_TEXT: Record<string, string> = {
 };
 
 function authorized(req: NextRequest) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return true; // no secret configured (dev) - allow
-  const header = req.headers.get("authorization") || "";
-  return header === `Bearer ${secret}`;
+  // Shared so that a missing secret fails shut in production here and
+  // everywhere else at once. See src/lib/security/cron-auth.ts.
+  return cronRequestAllowed(req);
 }
 
 export async function GET(req: NextRequest) {

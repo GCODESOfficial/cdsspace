@@ -1,11 +1,15 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { UploadCloud, X, FileText, Image as ImageIcon, CheckCircle2, ChevronDown, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { COUNTRIES, DIAL_COUNTRIES } from "@/lib/countries";
+import {
+    BOOKABLE_HOURS, COMMON_TIMEZONES, TEAM_TIMEZONE, TEAM_TIMEZONE_LABEL,
+    formatInZone, hourLabel, instantFromZonedTime, isUsableTimezone, latestBookableDate,
+} from "@/lib/consultation-slots";
 
 interface FileWithPreview extends File {
     preview?: string;
@@ -13,15 +17,9 @@ interface FileWithPreview extends File {
 
 const TOPICS = ["Brand identity", "Website / App", "Content & Social", "Print & Merch", "Strategy & Consulting", "Something else"];
 const HOW_HEARD = ["X / Twitter", "Instagram", "Referral", "Google search", "LinkedIn", "Friend", "Other"];
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const EVENING = "Evening (4 - 8pm)";
-const TIME_WINDOWS = ["Morning (8am - 12pm)", "Afternoon (12 - 4pm)", EVENING];
-// Every time on this form is West Africa Time, which is where the team sits.
-const BOOKING_TIMEZONE = "UTC+1 (West Africa Time)";
-// Weekends run the evening session only.
-const WEEKEND_TIME_WINDOWS = [EVENING];
-const isWeekend = (day: string) => day === "Sat" || day === "Sun";
-const timeWindowsFor = (day: string) => (isWeekend(day) ? WEEKEND_TIME_WINDOWS : TIME_WINDOWS);
+// Short weekday names, used only to keep the older preferred-day column
+// readable now that an appointment is an actual instant.
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export const ConsultationForm = () => {
     const [uploadedFiles, setUploadedFiles] = useState<FileWithPreview[]>([]);
@@ -36,8 +34,47 @@ export const ConsultationForm = () => {
     const [whatsappCountry, setWhatsappCountry] = useState("");
     const [topics, setTopics] = useState<string[]>([]);
     // One day at a time: a single window is easier for us to actually honour.
-    const [prefDay, setPrefDay] = useState("");
-    const [prefTimes, setPrefTimes] = useState<string[]>([]);
+    // The client's own zone is the sensible default: the clock on their wall is
+    // the one they are reading the slot list in.
+    const [zone, setZone] = useState<string>(() => {
+        try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
+    });
+    const [bookingDate, setBookingDate] = useState("");
+    const [bookingHour, setBookingHour] = useState<number | null>(null);
+    const [takenSlots, setTakenSlots] = useState<Set<string>>(() => new Set());
+    const [loadingSlots, setLoadingSlots] = useState(false);
+
+    // Their detected zone is offered even when it is not on the short list, so
+    // nobody has to book in a zone that is not theirs.
+    const zoneOptions = useMemo(() => {
+        const list = COMMON_TIMEZONES.map((entry) => ({ zone: entry.zone, label: entry.label }));
+        if (!list.some((entry) => entry.zone === zone) && isUsableTimezone(zone)) {
+            return [{ zone, label: `${zone} (yours)` }, ...list];
+        }
+        return list;
+    }, [zone]);
+
+    const chosenInstant = useMemo(
+        () => (bookingDate && bookingHour !== null ? instantFromZonedTime(bookingDate, bookingHour, zone) : null),
+        [bookingDate, bookingHour, zone],
+    );
+
+    // What is already booked on the chosen day, in that day's own span. Asked
+    // for fresh on every change, because somebody else may have just taken one.
+    useEffect(() => {
+        if (!bookingDate) { setTakenSlots(new Set()); return; }
+        const dayStart = instantFromZonedTime(bookingDate, 0, zone);
+        if (!dayStart) return;
+        const dayEnd = new Date(dayStart.getTime() + 25 * 60 * 60 * 1000);
+        let cancelled = false;
+        setLoadingSlots(true);
+        fetch(`/api/consultation/availability?from=${encodeURIComponent(dayStart.toISOString())}&to=${encodeURIComponent(dayEnd.toISOString())}`, { cache: "no-store" })
+            .then((response) => (response.ok ? response.json() : null))
+            .then((payload) => { if (!cancelled && payload?.ok) setTakenSlots(new Set<string>(payload.taken || [])); })
+            .catch(() => undefined)
+            .finally(() => { if (!cancelled) setLoadingSlots(false); });
+        return () => { cancelled = true; };
+    }, [bookingDate, zone]);
     const [howHeardCustom, setHowHeardCustom] = useState(false);
 
     // Set when the visitor arrived from the Kickoff Meet button on a proposal
@@ -68,8 +105,9 @@ export const ConsultationForm = () => {
         if (!form.location.trim()) return "Please select your business location.";
         if (topics.length === 0) return "Please choose at least one thing to discuss.";
         if (!form.message.trim()) return "Please tell us briefly about your project.";
-        if (!prefDay) return "Please pick a preferred meeting day.";
-        if (prefTimes.length === 0) return "Please pick at least one preferred time.";
+        if (!bookingDate) return "Please choose the date for your call.";
+        if (bookingHour === null) return "Please choose a time for your call.";
+        if (chosenInstant && chosenInstant.getTime() <= Date.now()) return "That time has passed. Please choose a later one.";
         if (!form.how_heard.trim()) return "Please tell us how you heard about us.";
         return "";
     };
@@ -86,19 +124,27 @@ export const ConsultationForm = () => {
         const fd = new FormData();
         Object.entries(form).forEach(([k, v]) => fd.append(k, k === "whatsapp" ? messengerNumber() : v));
         fd.append("topics", JSON.stringify(topics));
-        fd.append("preferred_days", JSON.stringify(prefDay ? [prefDay] : []));
-        fd.append("preferred_times", JSON.stringify(prefTimes));
+        // Kept in step with the real appointment so anything still reading the
+        // older columns shows the booking rather than an empty list.
+        fd.append("preferred_days", JSON.stringify(chosenInstant ? [DAYS[chosenInstant.getUTCDay()]] : []));
+        fd.append("preferred_times", JSON.stringify(bookingHour !== null ? [`${hourLabel(bookingHour)} ${zone}`] : []));
+        fd.append("booking_date", bookingDate);
+        fd.append("booking_hour", String(bookingHour ?? ""));
+        fd.append("timezone", zone);
         if (proposalToken) fd.append("proposal_token", proposalToken);
         uploadedFiles.forEach((f) => fd.append("files", f));
         try {
             const res = await fetch("/api/consultation", { method: "POST", body: fd });
             if (!res.ok) {
                 const d = await res.json().catch(() => ({}));
+                // Somebody took the slot between loading the page and pressing
+                // send, so the list is refreshed before they try again.
+                if (d.slotTaken) { setBookingHour(null); setBookingDate((current) => current); }
                 throw new Error(d.error || "Submission failed");
             }
             setSubmitted(true);
             setForm({ full_name: "", email: "", company: "", whatsapp: "", location: "", message: "", how_heard: "" });
-            setTopics([]); setPrefDay(""); setPrefTimes([]); setHowHeardCustom(false);
+            setTopics([]); setBookingDate(""); setBookingHour(null); setHowHeardCustom(false);
             setUploadedFiles([]);
         } catch (err) {
             setErrorMsg((err as Error).message);
@@ -228,31 +274,81 @@ export const ConsultationForm = () => {
                             <textarea rows={4} required value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} placeholder="Tell us briefly about your project or idea" className={cn(inputClass, "resize-none")} />
                         </div>
 
-                        {/* Preferred meeting windows */}
+                        {/* The appointment. A date, an hour, and the zone the
+                            client is reading that hour in. */}
                         <div className="space-y-3">
-                            <label className={labelClass}>Preferred meeting window</label>
-                            <p className="text-sm text-brand-body/50 -mt-1">Pick one day, then the times that work best for you. All times are {BOOKING_TIMEZONE}.</p>
-                            <div className="flex flex-wrap gap-2.5">
-                                {DAYS.map((d) => (
-                                    <Chip
-                                        key={d}
-                                        active={prefDay === d}
-                                        onClick={() => {
-                                            const next = prefDay === d ? "" : d;
-                                            setPrefDay(next);
-                                            // Drop any time that the new day does not offer.
-                                            setPrefTimes((times) => times.filter((t) => timeWindowsFor(next).includes(t)));
-                                        }}
-                                    >{d}</Chip>
-                                ))}
+                            <label className={labelClass}>Pick a time</label>
+                            <p className="-mt-1 text-sm text-brand-body/50">
+                                Choose the slot that suits you. We take calls at any hour, and times below are shown in your
+                                own timezone.
+                            </p>
+
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <label className="block">
+                                    <span className="mb-1.5 block text-xs font-semibold text-brand-body/70">Your timezone</span>
+                                    <select value={zone} onChange={(e) => setZone(e.target.value)} className={inputClass}>
+                                        {zoneOptions.map((option) => (
+                                            <option key={option.zone} value={option.zone}>{option.label}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="block">
+                                    <span className="mb-1.5 block text-xs font-semibold text-brand-body/70">Date</span>
+                                    <input
+                                        type="date"
+                                        value={bookingDate}
+                                        min={new Date().toISOString().slice(0, 10)}
+                                        max={latestBookableDate()}
+                                        onChange={(e) => { setBookingDate(e.target.value); setBookingHour(null); }}
+                                        className={inputClass}
+                                    />
+                                </label>
                             </div>
-                            <div className="flex flex-wrap gap-2.5 pt-1">
-                                {timeWindowsFor(prefDay).map((t) => (
-                                    <Chip key={t} active={prefTimes.includes(t)} onClick={() => toggle(prefTimes, setPrefTimes, t)}>{t}</Chip>
-                                ))}
-                            </div>
-                            {isWeekend(prefDay) && (
-                                <p className="text-sm text-brand-body/50">Weekend sessions run in the evening only, 4 - 8pm {BOOKING_TIMEZONE}.</p>
+
+                            {bookingDate && (
+                                <div className="space-y-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="text-xs font-semibold text-brand-body/70">Available times</span>
+                                        {loadingSlots && <span className="text-xs text-brand-body/40">Checking what is free</span>}
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                                        {BOOKABLE_HOURS.map((hour) => {
+                                            const instant = instantFromZonedTime(bookingDate, hour, zone);
+                                            const past = !instant || instant.getTime() <= Date.now();
+                                            const taken = Boolean(instant && takenSlots.has(instant.toISOString()));
+                                            const disabled = past || taken;
+                                            return (
+                                                <button
+                                                    key={hour}
+                                                    type="button"
+                                                    disabled={disabled}
+                                                    onClick={() => setBookingHour(hour)}
+                                                    title={taken ? "Another client has already booked this time" : past ? "This time has passed" : undefined}
+                                                    className={cn(
+                                                        "h-10 rounded-xl border text-sm font-semibold transition",
+                                                        bookingHour === hour
+                                                            ? "border-[#0A4FE8] bg-[#0A4FE8] text-white"
+                                                            : disabled
+                                                                ? "cursor-not-allowed border-brand-stroke/40 bg-brand-bg/40 text-brand-body/25 line-through"
+                                                                : "border-brand-stroke/60 bg-white text-brand-navy hover:border-[#0A4FE8]",
+                                                    )}
+                                                >
+                                                    {hourLabel(hour)}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                    <p className="text-xs text-brand-body/50">
+                                        A crossed-out time has already been booked by another client. Pick any other slot.
+                                    </p>
+                                </div>
+                            )}
+
+                            {chosenInstant && (
+                                <p className="rounded-xl border border-brand-stroke/50 bg-brand-bg/50 px-4 py-3 text-sm text-brand-body/80">
+                                    You have chosen <strong className="text-brand-navy">{formatInZone(chosenInstant, zone)}</strong>.
+                                    That is <strong className="text-brand-navy">{formatInZone(chosenInstant, TEAM_TIMEZONE, false)} {TEAM_TIMEZONE_LABEL}</strong> for us.
+                                </p>
                             )}
                         </div>
 
@@ -391,7 +487,7 @@ function DialCodeSelect({ value, onChange }: { value: string; onChange: (v: stri
                 <div className="absolute z-30 mt-2 w-[280px] rounded-2xl border border-brand-stroke-ii bg-white shadow-xl overflow-hidden">
                     <div className="p-2 border-b border-brand-stroke-ii flex items-center gap-2 px-3">
                         <Search className="w-4 h-4 text-brand-body/40" />
-                        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Country or code…" className="w-full py-2 bg-transparent outline-none text-sm text-brand-navy" />
+                        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Country or code…" className="w-full py-2 bg-transparent outline-none text-[16px] sm:text-sm text-brand-navy" />
                     </div>
                     <div className="max-h-64 overflow-y-auto py-1">
                         {filtered.map((c) => (
@@ -436,7 +532,7 @@ function CountryCombobox({ value, onChange }: { value: string; onChange: (v: str
                 <div className="absolute z-30 mt-2 w-full rounded-2xl border border-brand-stroke-ii bg-white shadow-xl overflow-hidden">
                     <div className="p-2 border-b border-brand-stroke-ii flex items-center gap-2 px-3">
                         <Search className="w-4 h-4 text-brand-body/40" />
-                        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search country…" className="w-full py-2 bg-transparent outline-none text-sm text-brand-navy" />
+                        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search country…" className="w-full py-2 bg-transparent outline-none text-[16px] sm:text-sm text-brand-navy" />
                     </div>
                     <div className="max-h-64 overflow-y-auto py-1">
                         {filtered.map((c) => (

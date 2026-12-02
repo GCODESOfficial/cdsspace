@@ -80,7 +80,7 @@ export const HowItWorksBig = () => {
                 />
 
                 {/* The Grid: Responsive columns and gap */}
-                <div className="flex flex-col lg:flex-row gap-4 md:gap-6 justify-center max-w-[1200px] mx-auto px-12 2xl:px-0">
+                <div className="flex flex-col lg:flex-row gap-4 md:gap-6 justify-center max-w-[1200px] mx-auto px-0 sm:px-12 2xl:px-0">
 
                     {/* Step 1: Vision */}
                     <div className="relative group w-full 2xl:w-[318.67px] h-[384px] rounded-[24px] overflow-hidden border border-brand-stroke animate-reveal opacity-0 flex flex-col justify-end pt-[16px] px-[8px] pb-[8px] gap-[10px]" style={{ animationDelay: '0.1s' }}>

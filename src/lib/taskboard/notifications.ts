@@ -4,11 +4,15 @@ import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { notifySuperAdmin } from "@/lib/notify-admin";
 import { notifyTaskboardMembers } from "@/lib/taskboard/server";
 
-type TaskboardEvent = "created" | "completed";
+type TaskboardEvent = "created" | "completed" | "submitted" | "approved" | "returned";
 
 interface TaskboardEventContext {
   id: string;
   title: string;
+  created_by_kind: "admin" | "team" | null;
+  created_by_id: string | null;
+  submitted_by_kind: "admin" | "team" | null;
+  submitted_by_id: string | null;
   priority: string;
   due_at: string | null;
   list_id: string;
@@ -42,6 +46,7 @@ export async function notifyTaskboardEvent(input: {
   try {
     const task = await glashMaybeOne<TaskboardEventContext>(
       `select t.id, t.title, t.priority, t.due_at, t.list_id,
+              t.created_by_kind, t.created_by_id, t.submitted_by_kind, t.submitted_by_id,
               l.title as list_title, b.title as board_title
          from public.task_board_tasks t
          join public.task_board_lists l on l.id = t.list_id
@@ -72,16 +77,34 @@ export async function notifyTaskboardEvent(input: {
       [task.list_id, task.id],
     );
 
-    const created = input.event === "created";
-    const notificationTitle = created ? `New task: ${task.title}` : `Task completed: ${task.title}`;
-    const notificationBody = created
-      ? `${input.actorName} created a task in ${task.list_title}.`
-      : `${input.actorName} completed a task in ${task.list_title}.`;
+    // Work handed in has one person who most needs to hear about it: whoever
+    // raised the task, or, once it is decided, whoever did it. They are added
+    // to the list members and assignees who always hear.
+    const personallyNotified =
+      input.event === "submitted"
+        ? task.created_by_kind === "team" ? task.created_by_id : null
+        : input.event === "approved" || input.event === "returned"
+          ? task.submitted_by_kind === "team" ? task.submitted_by_id : null
+          : null;
+
+    const copy: Record<TaskboardEvent, { title: string; body: string; kind: string }> = {
+      created: { title: `New task: ${task.title}`, body: `${input.actorName} created a task in ${task.list_title}.`, kind: "task_created" },
+      completed: { title: `Task completed: ${task.title}`, body: `${input.actorName} completed a task in ${task.list_title}.`, kind: "task_completed" },
+      submitted: { title: `Waiting on you: ${task.title}`, body: `${input.actorName} finished this task in ${task.list_title} and submitted it for your review.`, kind: "task_submitted" },
+      approved: { title: `Approved: ${task.title}`, body: `${input.actorName} reviewed your work in ${task.list_title} and marked it complete.`, kind: "task_approved" },
+      returned: { title: `Sent back: ${task.title}`, body: `${input.actorName} asked for changes on this task in ${task.list_title}.`, kind: "task_returned" },
+    };
+    const notificationTitle = copy[input.event].title;
+    const notificationBody = copy[input.event].body;
+    const memberIds = Array.from(new Set([
+      ...recipients.map((recipient) => recipient.id),
+      ...(personallyNotified ? [personallyNotified] : []),
+    ]));
 
     await Promise.all([
       notifyTaskboardMembers({
-        memberIds: recipients.map((recipient) => recipient.id),
-        kind: created ? "task_created" : "task_completed",
+        memberIds,
+        kind: copy[input.event].kind,
         title: notificationTitle,
         body: notificationBody,
         boardId: input.boardId,

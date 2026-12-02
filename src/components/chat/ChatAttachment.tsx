@@ -33,9 +33,18 @@ function kindOf(mimeType: string | null | undefined, name: string) {
 const KIND_LABEL: Record<string, string> = { image: "Image", pdf: "PDF", video: "Video", audio: "Audio", sheet: "Spreadsheet", archive: "Archive", file: "File" };
 const KIND_ICON = { image: FileImage, pdf: FileText, video: FileVideo, audio: FileAudio, sheet: FileSpreadsheet, archive: FileArchive, file: Paperclip } as const;
 
-/** Only files CDS Space stores can be previewed and downloaded through the route. */
+/**
+ * Only files CDS Space stores can be previewed and downloaded through the
+ * route. Attachments now go to a private bucket, so their URL no longer
+ * resolves on its own; older ones in the public media bucket still match, and
+ * both are fetched through the permission-checked route either way.
+ */
 export function isHostedChatAttachment(url: string | null | undefined) {
-  return Boolean(url && url.includes("/storage/v1/object/public/media/chat-attachments/"));
+  if (!url) return false;
+  return url.includes("/chat-attachments/chat-attachments/")
+    || url.includes("/object/public/chat-attachments/")
+    || url.includes("/object/chat-attachments/")
+    || url.includes("/storage/v1/object/public/media/chat-attachments/");
 }
 
 export function chatAttachmentHref(messageId: string, scope: ChatAttachmentScope, mode: "preview" | "download" | "open") {

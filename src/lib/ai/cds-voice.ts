@@ -11,7 +11,7 @@
 /** Who every first email is signed and sent by. Settings can override it. */
 export const CDS_SENDER = {
   name: process.env.PROSPECT_SENDER_NAME || "Chris John",
-  title: process.env.PROSPECT_SENDER_TITLE || "Founder and CEO, CDS Space",
+  title: process.env.PROSPECT_SENDER_TITLE || "MD, CDS Space",
 };
 
 /**
@@ -40,6 +40,32 @@ export const MATERIALITY_RULE = [
   "Never claim a finding hurts their credibility, revenue or customers unless the evidence shows that link for a business like theirs.",
   "Speak about what a visitor experiences: how easily they find what they came for, how the interface looks and reads, and how consistently the brand presents itself. Never mention code or technology (HTML, CSS, markup, attributes, doctype, meta tags, viewport, JavaScript, jQuery, Bootstrap, frameworks, plugins, SEO tags). Translate a technical finding into its visible effect, or leave it out.",
   "If no finding clearly affects what visitors experience, do not manufacture a problem: offer a perspective on how the brand presents itself across its website and channels instead.",
+].join(" ");
+
+/**
+ * What a prospect is actually being sold.
+ *
+ * The research reads the evidence honestly, and for a while it also wrote the
+ * findings the way it had read them: a list of what was wrong, what it was
+ * costing, and who inside the company was to blame for feeling it. Every
+ * proposal built on that opened by telling a company its work was poor, which
+ * is both a bad way to win an engagement and a bad way to describe the work,
+ * because what CDS Space sells is not the absence of a fault. It is the gain.
+ *
+ * So the same evidence is written forwards: what becomes possible, what it is
+ * worth, and what it takes to get there. Nothing is hidden and nothing is
+ * invented. The observation still has to be true and traceable; it is simply
+ * stated as the opportunity it is rather than the failing it could be made to
+ * sound like.
+ */
+export const VALUE_FIRST_RULE = [
+  "Lead with the gain, not the gap. Every point you make is about what this company stands to gain, what it is worth to them, and what it would take to get there. The observation behind it is the reason the gain is available, so state the gain first and keep the observation to what is needed to make it credible.",
+  "Write about advancement, never correction. The language is upgrade, strengthen, extend, build on, bring forward. Never audit, fix, repair, correct, clean up or rescue.",
+  "Never condemn what exists. Do not call anything outdated, old, poor, weak, broken, lacking, failing, neglected, amateur or unprofessional, and never say a company is losing customers, losing credibility or falling behind. Someone chose or built what is there, often with care and with less than they needed, and they will read this.",
+  "Do not assign a feeling to a department. Never write that a marketing team, an IT team or any named group is aware of a shortcoming, frustrated by it or responsible for it.",
+  "Describe the outcome in terms the business already measures: enquiries, orders, qualified leads, retention, the cost of a repeated task, the time to publish, the confidence a buyer or investor takes away. Say roughly how soon it shows and be honest that it is a reasonable expectation rather than a promise.",
+  "Where an observation genuinely has to be stated to make sense of the opportunity, state it once, neutrally, as the present position and nothing more.",
+  "Never invent a number, a percentage, a benchmark, a revenue figure or a comparison against a competitor to make the gain sound larger. An honest opportunity with no figure on it beats a figure nobody can stand behind.",
 ].join(" ");
 
 /** Words that turn an observation into a technical audit nobody asked for. */
@@ -139,9 +165,33 @@ export function cleanCopy(input: string): string {
     .trim();
 }
 
+/**
+ * The email that carries a proposal.
+ *
+ * This is not the cold first email, and the rules that govern that one hold it
+ * back here. By this point the reader has been written a proposal: something
+ * specific exists, with their name on it, and the email's whole job is to make
+ * opening it feel worth doing now rather than later. So it may close on a
+ * clear next step, where a first email may not.
+ *
+ * What it still may not do is manufacture urgency. No deadline that does not
+ * exist, no offer about to expire, no warning about what happens if they wait.
+ * The reason to act is that the thing in front of them is worth having, and if
+ * that is not reason enough then a fake clock will not fix it.
+ */
+export const PROPOSAL_EMAIL_RULE = [
+  "This email delivers a proposal that has already been written for this company. Everything you say comes out of that proposal: the observation, the opportunity, the work and the outcome are all in it, so write from it and never from general knowledge about the industry.",
+  "Lead with what they stand to gain. The reader should reach the end knowing what is on the table for their business, not what is wrong with their website.",
+  "Name the gain in terms the business already measures: enquiries, orders, qualified leads, retention, the time something takes, the confidence a buyer or investor takes away. One concrete thing from the proposal beats three general ones.",
+  "Close on one clear next step that takes the reader less than a minute: open the proposal, look at a specific page in it, or say whether it is worth a short conversation. Make it easy to act on today, and make the reason to act the value of the thing itself.",
+  "Never manufacture urgency. No invented deadline, no limited availability, no warning about falling behind, no pressure of any kind.",
+  "Professional throughout: no hype words, no exclamation marks, no flattery, no salesmanship. Calm and specific is what makes a senior reader act.",
+].join(" ");
+
 /** How a proposal reads: written for this client and no other. */
 export const PROPOSAL_VOICE = [
   CDS_VOICE,
+  VALUE_FIRST_RULE,
   "A proposal is the next chapter of a conversation, not a brochure. Write every section for this client only: if a sentence would fit any company after swapping the name, rewrite it with something specific to them.",
   "Open from what the client stands for and is trying to achieve, then show you understood the situation, then the work. Frame gaps as opportunities with a clear reason, never as failings.",
   `Never use these phrases or anything like them: ${BANNED_PHRASES.slice(0, 40).join("; ")}.`,

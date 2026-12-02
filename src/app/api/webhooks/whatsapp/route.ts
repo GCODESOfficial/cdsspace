@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getIntegrationByMode } from "@/lib/whatsapp/config";
 import { ingestInboundWhatsApp } from "@/lib/whatsapp/inbox";
+import { verifyMetaWebhookSignature } from "@/lib/security/meta-webhook";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,21 @@ export async function GET(request: Request) {
 // Meta webhook delivery. Meta retries on non-2xx, so we always 200 once persisted.
 export async function POST(request: Request) {
   try {
-    const payload = await request.json();
+    // Read the bytes as they arrived: the signature covers them exactly.
+    const rawBody = await request.text();
+    const integ = await getIntegrationByMode("cloud_api");
+    const signature = verifyMetaWebhookSignature({
+      rawBody,
+      header: request.headers.get("x-hub-signature-256"),
+      appSecret: integ?.cloud_app_secret,
+      label: "WhatsApp",
+    });
+    if (!signature.ok) {
+      console.error(signature.reason);
+      return NextResponse.json({ ok: false }, { status: signature.status });
+    }
+
+    const payload = JSON.parse(rawBody || "null");
     const entries = payload?.entry ?? [];
 
     for (const entry of entries) {

@@ -184,17 +184,17 @@ export default function TestimonialsAdmin() {
   }
 
   return (
-    <div className="p-8 max-w-[1000px]">
+    <div className="max-w-[1000px] p-4 sm:p-6 lg:p-8">
       <div className="mb-8">
         <p className="text-[#0A4FE8] text-sm font-semibold">Manage</p>
-        <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">Testimonials</h1>
+        <h1 className="text-[24px] font-bold tracking-tight text-[#0D1B39] sm:text-[28px]">Testimonials</h1>
       </div>
 
       {/* Add Form */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-8">
-        <h2 className="text-[15px] font-semibold text-[#0D1B39] mb-5">Add New Testimonial</h2>
+      <div className="mb-8 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
+        <h2 className="text-[15px] font-semibold text-[#0D1B39] mb-5">Add new testimonial</h2>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
             {preview ? (
               <img src={preview} alt="Preview" className="w-14 h-14 rounded-full object-cover border-2 border-blue-200" />
             ) : (
@@ -202,14 +202,14 @@ export default function TestimonialsAdmin() {
                 <Plus className="w-5 h-5" />
               </div>
             )}
-            <div className="flex-1">
-              <label className="block text-xs font-medium text-gray-500 mb-1.5">Client Photo (1:1)</label>
+            <div className="min-w-0 flex-1">
+              <label className="mb-1.5 block text-xs font-medium text-gray-500">Client photo (1:1)</label>
               <input type="file" accept="image/*" onChange={handleFileChange}
                 className="text-sm text-gray-600 file:mr-3 file:py-1.5 file:px-4 file:rounded-lg file:border file:border-gray-200 file:text-sm file:font-medium file:bg-gray-50 file:text-gray-700 hover:file:bg-gray-100 file:cursor-pointer file:transition" />
             </div>
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1.5">Client Name</label>
+            <label className="block text-xs font-medium text-gray-500 mb-1.5">Client name</label>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. John Doe"
               className="w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300 transition" />
           </div>
@@ -221,7 +221,7 @@ export default function TestimonialsAdmin() {
           <button type="submit" disabled={isLoading}
             className="flex items-center gap-2 px-6 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition disabled:opacity-50">
             {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-            {isLoading ? "Adding..." : "Add Testimonial"}
+            {isLoading ? "Adding..." : "Add testimonial"}
           </button>
         </form>
       </div>
@@ -234,13 +234,13 @@ export default function TestimonialsAdmin() {
 
       {/* List */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm">
-        <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-3">
+        <div className="flex items-center gap-3 border-b border-gray-100 px-4 py-4 sm:px-6">
           {testimonials.length > 0 && (
             <input type="checkbox" checked={selected.size === testimonials.length && testimonials.length > 0} onChange={toggleAll}
               className="w-4 h-4 rounded border-gray-300 text-[#0A4FE8] cursor-pointer" />
           )}
           <h2 className="text-[15px] font-semibold text-[#0D1B39]">
-            All Testimonials <span className="text-gray-400 font-normal">({testimonials.length})</span>
+            All testimonials <span className="text-gray-400 font-normal">({testimonials.length})</span>
           </h2>
         </div>
 
@@ -254,14 +254,14 @@ export default function TestimonialsAdmin() {
               <div key={t.id}>
                 {editId === t.id ? (
                   /* ── EDIT MODE ── */
-                  <div className="px-6 py-5 bg-blue-50/30 space-y-4">
+                  <div className="space-y-4 bg-blue-50/30 px-4 py-5 sm:px-6">
                     <div className="flex items-center justify-between">
-                      <p className="text-[13px] font-semibold text-[#0A4FE8]">Editing Testimonial</p>
+                      <p className="text-[13px] font-semibold text-[#0A4FE8]">Editing testimonial</p>
                       <button onClick={cancelEdit} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400"><X className="w-4 h-4" /></button>
                     </div>
 
                     {/* Picture */}
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                       {editPreview ? (
                         <img src={editPreview} alt="Preview" className="w-14 h-14 rounded-full object-cover border-2 border-blue-300" />
                       ) : (
@@ -269,8 +269,8 @@ export default function TestimonialsAdmin() {
                           {editName.charAt(0).toUpperCase() || "?"}
                         </div>
                       )}
-                      <div className="flex-1">
-                        <label className="block text-xs font-medium text-gray-500 mb-1.5">Update Photo</label>
+                      <div className="min-w-0 flex-1">
+                        <label className="mb-1.5 block text-xs font-medium text-gray-500">Update photo</label>
                         <input type="file" accept="image/*" onChange={handleEditFileChange}
                           className="text-sm text-gray-600 file:mr-3 file:py-1.5 file:px-4 file:rounded-lg file:border file:border-gray-200 file:text-sm file:font-medium file:bg-gray-50 file:text-gray-700 hover:file:bg-gray-100 file:cursor-pointer" />
                       </div>
@@ -291,11 +291,11 @@ export default function TestimonialsAdmin() {
                     </div>
 
                     {/* Actions */}
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <button onClick={handleSaveEdit} disabled={isSaving}
                         className="flex items-center gap-2 px-5 py-2 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition disabled:opacity-50">
                         {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                        {isSaving ? "Saving..." : "Save Changes"}
+                        {isSaving ? "Saving..." : "Save changes"}
                       </button>
                       <button onClick={cancelEdit} className="px-4 py-2 text-sm text-gray-500 border border-gray-200 rounded-xl hover:bg-gray-50 transition">
                         Cancel
@@ -304,7 +304,7 @@ export default function TestimonialsAdmin() {
                   </div>
                 ) : (
                   /* ── VIEW MODE ── */
-                  <div className="flex items-start gap-4 px-6 py-4 hover:bg-gray-50/50 transition">
+                  <div className="flex items-start gap-3 px-4 py-4 transition hover:bg-gray-50/50 sm:gap-4 sm:px-6">
                     <input type="checkbox" checked={selected.has(t.id)} onChange={() => toggleSelect(t.id)}
                       className="mt-1 w-4 h-4 rounded border-gray-300 text-[#0A4FE8] cursor-pointer flex-shrink-0" />
                     {t.picture_url ? (
@@ -316,17 +316,17 @@ export default function TestimonialsAdmin() {
                       </div>
                     )}
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm text-[#0D1B39]">{t.name}</p>
+                      <p className="break-words text-sm font-semibold text-[#0D1B39]">{t.name}</p>
                       <p className="text-gray-500 text-[13px] mt-0.5 line-clamp-2">{t.review}</p>
                       <p className="text-gray-300 text-[11px] mt-1.5">{new Date(t.created_at).toLocaleDateString()}</p>
                     </div>
                     <div className="flex items-center gap-1 flex-shrink-0">
                       <button onClick={() => startEdit(t)}
-                        className="p-2 rounded-lg text-gray-300 hover:text-[#0A4FE8] hover:bg-blue-50 transition">
+                        className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg p-2 text-gray-300 transition hover:bg-blue-50 hover:text-[#0A4FE8] sm:min-h-0 sm:min-w-0">
                         <Pencil className="w-4 h-4" />
                       </button>
                       <button onClick={() => handleDelete(t)}
-                        className="p-2 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition">
+                        className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg p-2 text-gray-300 transition hover:bg-red-50 hover:text-red-500 sm:min-h-0 sm:min-w-0">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>

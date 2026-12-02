@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { sendAdminAlert } from "@/lib/admin-alerts";
+import { publicFormGate } from "@/lib/security/public-form-gate";
 
 /**
  * Public order form.
@@ -10,6 +11,9 @@ import { sendAdminAlert } from "@/lib/admin-alerts";
  * both desk addresses immediately.
  */
 export async function POST(req: Request) {
+  const gate = await publicFormGate(req, { bucket: "form-order", limit: 6 });
+  if (!gate.ok) return gate.response;
+
   try {
     const body = (await req.json()) as Record<string, unknown>;
     const value = (...keys: string[]) => {

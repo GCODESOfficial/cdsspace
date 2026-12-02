@@ -46,6 +46,7 @@ export const BrandIntelligence = ({
             {/* Header */}
             <div className="relative flex items-center justify-center min-h-[80px] lg:min-h-[100px]">
                 <button
+                    aria-label="Go back"
                     onClick={onBack}
                     className="absolute left-0 top-0 lg:top-1 w-[32px] h-[32px] flex items-center justify-center hover:bg-brand-bg rounded-lg transition-colors cursor-pointer shrink-0 mt-1"
                 >
@@ -102,7 +103,7 @@ export const BrandIntelligence = ({
 
                     {/* Brand Assets */}
                     <div className="flex flex-col gap-[12px] lg:gap-[16px]">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                             <label className="text-brand-body text-[18px] font-semibold tracking-tight">Brand Assets (Logos, Images)</label>
                             <span className="text-brand-mute text-[14px] font-medium">{uploadedFiles.length} / 5</span>
                         </div>

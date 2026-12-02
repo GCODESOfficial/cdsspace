@@ -443,8 +443,8 @@ function AddOnEditor({ addon, currencies, autoConvert, onChange, onDelete }: {
     };
     return (
         <div className={`${solidCard} flex flex-col gap-2 p-3`}>
-            <div className="flex items-center gap-2">
-                <Input placeholder="Add-on name" value={addon.name} onChange={(v) => onChange({ ...addon, name: v })} />
+            <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-[160px] flex-1"><Input placeholder="Add-on name" value={addon.name} onChange={(v) => onChange({ ...addon, name: v })} /></div>
                 <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-gray-600">
                     <input type="checkbox" checked={isPolicy} onChange={(e) => setPolicy(e.target.checked)} /> Policy text
                 </label>
@@ -597,10 +597,12 @@ function PairRow({ a, b, aPlaceholder, bPlaceholder, onA, onB, onDelete }: {
     onA: (v: string) => void; onB: (v: string) => void; onDelete: () => void;
 }) {
     return (
-        <div className="flex items-start gap-2">
-            <div className="w-1/3"><Input placeholder={aPlaceholder} value={a} onChange={onA} /></div>
-            <div className="flex-1"><Textarea rows={2} placeholder={bPlaceholder} value={b} onChange={onB} /></div>
-            <button type="button" onClick={onDelete} className="rounded-lg border border-gray-200 p-2 text-red-600 hover:border-red-300"><Trash2 className="h-4 w-4" /></button>
+        <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-start">
+            <div className="w-full sm:w-1/3"><Input placeholder={aPlaceholder} value={a} onChange={onA} /></div>
+            <div className="flex items-start gap-2 sm:flex-1">
+                <div className="min-w-0 flex-1"><Textarea rows={2} placeholder={bPlaceholder} value={b} onChange={onB} /></div>
+                <button type="button" onClick={onDelete} className="shrink-0 rounded-lg border border-gray-200 p-2 text-red-600 hover:border-red-300"><Trash2 className="h-4 w-4" /></button>
+            </div>
         </div>
     );
 }

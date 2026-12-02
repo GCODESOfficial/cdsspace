@@ -89,10 +89,10 @@ export default function ContractorDetailPage({ params }: { params: Promise<{ id:
         {/* Profile */}
         <div className={`${glassCard} p-6`}>
           <div className="flex items-center gap-3 mb-4">
-            <div className="w-14 h-14 rounded-2xl bg-[#0A4FE8] grid place-items-center text-white text-xl font-bold shadow-lg shadow-blue-600/20">
+            <div className="w-14 h-14 shrink-0 rounded-2xl bg-[#0A4FE8] grid place-items-center text-white text-xl font-bold shadow-lg shadow-blue-600/20">
               {contractor.name.charAt(0).toUpperCase()}
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="font-semibold text-gray-900">{contractor.name}</h3>
               <p className="text-xs text-gray-500">Since {contractor.start_date ? new Date(contractor.start_date).toLocaleDateString() : "-"}</p>
             </div>
@@ -109,21 +109,21 @@ export default function ContractorDetailPage({ params }: { params: Promise<{ id:
 
         {/* Stats */}
         <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-5">
-          <StatCard icon={Handshake} label="Agreed Total" value={formatMoney(totalAgreed, displayCurrency)} accent="bg-[#0A4FE8]" />
+          <StatCard icon={Handshake} label="Agreed total" value={formatMoney(totalAgreed, displayCurrency)} accent="bg-[#0A4FE8]" />
           <StatCard icon={CheckCircle2} label="Paid" value={formatMoney(totalPaid, displayCurrency)} accent="from-emerald-500 to-teal-500" />
           <StatCard icon={Clock} label="Balance" value={formatMoney(balance, displayCurrency)} accent="from-amber-500 to-orange-500" />
         </div>
       </div>
 
       {/* Assignments */}
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-xl font-semibold text-gray-900">Project Assignments</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <h2 className="text-xl font-semibold text-gray-900">Project assignments</h2>
         <Dialog open={assignOpen} onOpenChange={setAssignOpen}>
           <DialogTrigger asChild>
-            <Button size="sm" className="rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30"><Plus className="w-4 h-4 mr-1" /> Assign Project</Button>
+            <Button size="sm" className="rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30"><Plus className="w-4 h-4 mr-1" /> Assign project</Button>
           </DialogTrigger>
           <DialogContent className="bg-white max-w-md rounded-2xl border-0 shadow-2xl p-7">
-            <ModalHeader icon={Briefcase} title="Assign to Project" subtitle="Set the agreed contractor amount" />
+            <ModalHeader icon={Briefcase} title="Assign to project" subtitle="Set the agreed contractor amount" />
             <div className="space-y-4 mt-2">
               <Field label="Project">
                 <Select value={assignForm.project_id} onValueChange={(v) => {
@@ -134,7 +134,7 @@ export default function ContractorDetailPage({ params }: { params: Promise<{ id:
                   <SelectContent>{projects.map((p) => <SelectItem key={p.id} value={p.id}>{p.name} - {p.client}</SelectItem>)}</SelectContent>
                 </Select>
               </Field>
-              <Field label={`Agreed Amount (${assignForm.currency})`}><Input type="number" className="h-11 rounded-xl" value={assignForm.agreed_amount} onChange={(e) => setAssignForm({ ...assignForm, agreed_amount: e.target.value })} /></Field>
+              <Field label={`Agreed amount (${assignForm.currency})`}><Input type="number" className="h-11 rounded-xl" value={assignForm.agreed_amount} onChange={(e) => setAssignForm({ ...assignForm, agreed_amount: e.target.value })} /></Field>
               <Field label="Notes"><Textarea className="rounded-xl" value={assignForm.notes} onChange={(e) => setAssignForm({ ...assignForm, notes: e.target.value })} /></Field>
             </div>
             <DialogFooter className="mt-5">
@@ -149,13 +149,13 @@ export default function ContractorDetailPage({ params }: { params: Promise<{ id:
       ) : (
         <div className="space-y-3 mb-8">
           {assignments.map((a) => (
-            <div key={a.id} className={`${glassCard} p-5 flex items-center justify-between`}>
-              <div>
+            <div key={a.id} className={`${glassCard} p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between`}>
+              <div className="min-w-0">
                 <div className="font-semibold text-gray-900">{a.project?.name ?? "Project"}</div>
                 <div className="text-xs text-gray-500">{a.project?.client}</div>
                 {a.notes && <div className="text-xs text-gray-500 mt-1">{a.notes}</div>}
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex shrink-0 items-center gap-3">
                 <div className="text-right">
                   <div className="text-xs text-gray-500">Agreed</div>
                   <div className="font-bold text-gray-900">{formatMoney(convertFinanceAmount(a.agreed_amount, a.currency, displayCurrency, rates), displayCurrency)}</div>
@@ -169,14 +169,14 @@ export default function ContractorDetailPage({ params }: { params: Promise<{ id:
       )}
 
       {/* Payments */}
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-xl font-semibold text-gray-900">Payments Made</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <h2 className="text-xl font-semibold text-gray-900">Payments made</h2>
         <Dialog open={payOpen} onOpenChange={setPayOpen}>
           <DialogTrigger asChild>
-            <Button size="sm" className="rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30"><Plus className="w-4 h-4 mr-1" /> Record Payment</Button>
+            <Button size="sm" className="rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30"><Plus className="w-4 h-4 mr-1" /> Record payment</Button>
           </DialogTrigger>
           <DialogContent className="bg-white max-w-md rounded-2xl border-0 shadow-2xl p-7">
-            <ModalHeader icon={Receipt} title="Record Payment" subtitle="Track payments made to this contractor" accent="from-emerald-500 to-teal-500" />
+            <ModalHeader icon={Receipt} title="Record payment" subtitle="Track payments made to this contractor" accent="from-emerald-500 to-teal-500" />
             <div className="space-y-4 mt-2">
               <Field label="Project (optional)">
                 <Select value={payForm.project_id || "_none"} onValueChange={(v) => setPayForm({ ...payForm, project_id: v === "_none" ? "" : v })}>
@@ -191,13 +191,13 @@ export default function ContractorDetailPage({ params }: { params: Promise<{ id:
                 <Field label="Amount"><Input type="number" className="h-11 rounded-xl" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} /></Field>
                 <Field label="Date"><Input type="date" className="h-11 rounded-xl" value={payForm.paid_on} onChange={(e) => setPayForm({ ...payForm, paid_on: e.target.value })} /></Field>
               </div>
-              <Field label="Payment Reference / ID"><Input className="h-11 rounded-xl" value={payForm.payment_ref} onChange={(e) => setPayForm({ ...payForm, payment_ref: e.target.value })} /></Field>
+              <Field label="Payment reference / ID"><Input className="h-11 rounded-xl" value={payForm.payment_ref} onChange={(e) => setPayForm({ ...payForm, payment_ref: e.target.value })} /></Field>
               <div>
-                <Label className="text-xs uppercase tracking-wide text-gray-500">Proof of Payment</Label>
+                <Label className="text-xs text-gray-500">Proof of payment</Label>
                 <input ref={proofRef} type="file" accept="image/*,application/pdf" hidden onChange={uploadProof} />
                 <div className="mt-1.5 flex items-center gap-3">
                   <Button type="button" variant="outline" className="rounded-xl" onClick={() => proofRef.current?.click()} disabled={uploading}>
-                    {uploading ? "Uploading…" : payForm.proof_url ? "Replace File" : "Upload File"}
+                    {uploading ? "Uploading…" : payForm.proof_url ? "Replace file" : "Upload file"}
                   </Button>
                   {payForm.proof_url && <a href={payForm.proof_url} target="_blank" rel="noreferrer" className="text-xs text-blue-600 underline">View</a>}
                 </div>
@@ -216,14 +216,14 @@ export default function ContractorDetailPage({ params }: { params: Promise<{ id:
       ) : (
         <div className="space-y-3">
           {payments.map((p) => (
-            <div key={p.id} className={`${glassCard} p-5 flex items-center justify-between`}>
-              <div>
+            <div key={p.id} className={`${glassCard} p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between`}>
+              <div className="min-w-0">
                 <div className="font-semibold text-gray-900">{formatMoney(convertFinanceAmount(p.amount, p.currency, displayCurrency, rates), displayCurrency)}</div>
                 {p.currency !== displayCurrency && <div className="text-[11px] text-gray-400">Original: {formatMoney(p.amount, p.currency)}</div>}
                 <div className="text-xs text-gray-500">Paid {new Date(p.paid_on).toLocaleDateString()}{p.payment_ref ? ` • Ref: ${p.payment_ref}` : ""}</div>
                 {p.notes && <div className="text-xs text-gray-500 mt-1">{p.notes}</div>}
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex shrink-0 items-center gap-3">
                 {p.proof_url && <a href={p.proof_url} target="_blank" rel="noreferrer" className="text-xs text-blue-600 underline">Proof</a>}
                 <button onClick={() => removePay(p.id)} className="w-9 h-9 rounded-lg hover:bg-red-50 grid place-items-center text-gray-400 hover:text-red-600"><Trash2 className="w-4 h-4" /></button>
               </div>
@@ -236,7 +236,7 @@ export default function ContractorDetailPage({ params }: { params: Promise<{ id:
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div><Label className="text-xs uppercase tracking-wide text-gray-500">{label}</Label><div className="mt-1.5">{children}</div></div>;
+  return <div><Label className="text-xs text-gray-500">{label}</Label><div className="mt-1.5">{children}</div></div>;
 }
 function Info({ icon: Icon, children }: { icon: React.ComponentType<{ className?: string }>; children: React.ReactNode }) {
   return <div className="flex items-start gap-2 text-sm text-gray-600"><Icon className="w-4 h-4 mt-0.5 text-gray-400 flex-shrink-0" /><span className="break-all">{children}</span></div>;

@@ -1,7 +1,7 @@
 import "server-only";
 
 import { chatComplete } from "@/lib/ai/openai";
-import { PROPOSAL_VOICE, WRITING_MODEL, cleanCopy, cleanDeep } from "@/lib/ai/cds-voice";
+import { PROPOSAL_EMAIL_RULE, PROPOSAL_VOICE, WRITING_MODEL, cleanCopy, cleanDeep } from "@/lib/ai/cds-voice";
 import { captureSiteVisuals, type SiteVisuals } from "@/lib/prospect-browser";
 import type { BrandFinding } from "@/lib/prospect-brand";
 import type { SiteResearch, WebSearchResult } from "@/lib/sales-growth-research";
@@ -105,9 +105,45 @@ function canUseAi() {
   return Boolean(process.env.OPENAI_API_KEY);
 }
 
+/**
+ * Whether this engagement is actually about building or reworking a website.
+ *
+ * The prompts are told not to drift into a website overhaul unless the brief
+ * really is one, so the additions below have to be gated on the same test.
+ * Offering accessibility controls on an identity project is the same drift,
+ * wearing a different hat.
+ */
+function isWebEngagement(focusArea: string): boolean {
+  return /\b(website|web\s?app|webapp|web platform|site)\b/i.test(focusArea)
+    && /\b(redesign|re-?design|rebuild|revamp|upgrade|overhaul|new site|build|development|modernis|moderniz)\w*/i.test(focusArea);
+}
+
+/**
+ * What a website engagement should offer beyond the pages themselves.
+ *
+ * Three things, and all three are offered rather than assumed, because each
+ * carries real cost and not every client wants them. They are written as
+ * what the client gains rather than what their current site lacks, which is
+ * the house rule for every proposal.
+ *
+ * Accessibility is first and is not optional in the same way as the others:
+ * it widens who can buy, and in several of the markets we sell into it is
+ * also the law. The chat and the agents are genuine options, and saying so
+ * is what keeps the price legible.
+ */
+const WEB_ENGAGEMENT_ADDITIONS = [
+  "This engagement is a website build or rework, so the scope includes three things beyond the pages, each written as a gain rather than as a fault in what they have.",
+  "First, advanced accessibility controls: adjustable text size and spacing, high contrast and dark modes, reduced motion, keyboard-only navigation, screen reader structure, and visible focus. Say what it is worth in plain terms, that it widens who can use and buy from the site and that it is a legal requirement in several of the markets they sell into, and never imply their current site excludes people.",
+  "Second, an AI chat assistant as an option: answering the questions their customers actually ask, around the clock, trained on their own services and prices, handing over to a person when it should. Offer it, price it separately, and say plainly when a business is too small to need it.",
+  "Third, and only where the work genuinely suits it, agentic features: parts of the site that carry out a task rather than displaying a page, such as taking a booking end to end, preparing a quotation, or chasing an abandoned order. Say that these can run on their own or with a person approving each step before it happens, and that the choice is theirs and reversible. Never present this as standard, and leave it out entirely where the client would not use it.",
+  "Keep all three in proportion. The website is the engagement; these are what make it worth more than the one it replaces.",
+].join(" ");
+
 export async function buildDealProposalContent(input: {
   brandName: string;
   focusArea: string;
+  /** What our team wants to recommend, written by the person raising this proposal. */
+  recommendations?: string;
   targetUrl: string;
   socialUrl: string;
   research: SiteResearch | null;
@@ -132,19 +168,49 @@ export async function buildDealProposalContent(input: {
   const system = [
     "You are the senior proposal strategist for CDS Space Branding Agency.",
     PROPOSAL_VOICE,
+    // The research reaches this prompt as evidence, and evidence of a gap
+    // reads as an accusation unless it is turned round. The proposal argues
+    // the gain; current_state says where they stand today and stops there.
+    "The supplied focus_area and research may describe shortcomings. Do not repeat them as shortcomings. Convert each one into the opportunity it represents and argue the proposal from what the client stands to gain.",
+    "current_state is one neutral paragraph on where the brand stands today and what it is positioned to do next. It is not an audit and it never lists faults.",
+    "opportunity, expected_impact and the deliverables carry the weight of the proposal: what becomes possible, what it is worth in terms the client already measures, and how soon it is reasonable to expect it.",
     "Return strict JSON with client_essence, executive_summary, current_state, opportunity, proposed_approach, deliverables[], market_metrics[], expected_impact[], timeline, next_step.",
     "client_essence comes first: two or three sentences on what this client stands for, who it serves, and what this engagement must protect or advance. Every other section must follow from it. It is never shown to the client.",
     "Each market_metrics item must contain label, value, context, source_url. Include a metric only when the supplied source snippet explicitly supports the exact number. Otherwise omit it.",
     "Use only the supplied public evidence. Never invent market size, growth rates, customers, results, awards, budgets, or relationships.",
     "Expected impact must be framed as a reasonable outcome, not a guarantee. State uncertainty where evidence is incomplete.",
     "Write a detailed but editable professional proposal with clear commercial reasoning and no hype.",
+    input.recommendations?.trim()
+      ? [
+          "our_recommendations carries what the CDS Space team wants to recommend to this client, written by the person raising the proposal. They have usually spoken to the client; treat it as evidence of equal standing with the research, not as a suggestion to consider.",
+          "Every recommendation must be argued somewhere in the proposal: in the approach, in the deliverables, or in the opportunity it opens.",
+          "Where a recommendation says the same thing as something the research found, merge the two into one item that makes the point once, in the clearest language of the two. Never state the same recommendation twice in different words.",
+          "Where a recommendation goes beyond the research, include it as ours and keep it modest: describe what it is and what it achieves, and never invent a result, a figure or a timeline for it.",
+          "Where a recommendation contradicts the evidence, follow the evidence and leave the recommendation out rather than arguing both.",
+        ].join(" ")
+      : "",
+
     "The focus_area is the primary source of truth for what the engagement actually is. Describe that project, its audience, deliverables, adoption, and business purpose.",
     "Do not default to a website overhaul, redesign, SEO, navigation, site performance, or digital transformation unless the focus_area or evidence makes that work central to the requested engagement.",
+    isWebEngagement(input.focusArea || "") ? WEB_ENGAGEMENT_ADDITIONS : "",
     "Prefer precise project language such as programme, campaign, identity system, product, communications initiative, operational system, or research engagement when that is what the evidence supports.",
-  ].join("\n");
+    // When research confirmed the site runs on PHP, the rebuild is a real,
+    // separately priced piece of work. It is the one item a client can verify
+    // for themselves, so it has to appear as its own deliverable rather than
+    // being folded into a general redesign.
+    /\bPHP\b/.test(input.focusArea)
+      ? [
+          "The focus_area records that the client's website runs on PHP. Carry that through: say so in current_state, and give it its own deliverable covering the immediate update and, as an option rather than a requirement, a rebuild on NestJS, a modern strongly typed server framework.",
+          "Be careful with the tone. PHP is a capable, widely used language and the client chose it or paid someone who did, so never call it insecure, outdated or a mistake, and never criticise whoever built or maintains the site. The recent advisory affected every version of PHP including current ones, so there is nothing for the client to feel caught out by.",
+          "Put the free, immediate recommendation first: apply the published fix. Present the rebuild second, as a way to carry less of this upkeep, not as the remedy for a danger they are in.",
+          "Say that the existing design, content and web addresses carry over, because this is the engine underneath rather than the brand on top.",
+        ].join(" ")
+      : "",
+  ].filter(Boolean).join("\n");
   const evidence = {
     brand_name: input.brandName,
     focus_area: input.focusArea,
+    our_recommendations: input.recommendations?.trim() || undefined,
     target_url: input.targetUrl,
     social_url: input.socialUrl,
     website: input.research ? {
@@ -524,6 +590,8 @@ function withScreenshots(text: string, visuals: SiteVisuals | null) {
 export async function buildProposalDeck(input: {
   brandName: string;
   focusArea: string;
+  /** What our team wants to recommend, written by the person raising this proposal. */
+  recommendations?: string;
   targetUrl: string;
   socialUrl: string;
   title: string;
@@ -536,29 +604,48 @@ export async function buildProposalDeck(input: {
   const system = [
     "You are the senior proposal strategist for CDS Space Branding Agency.",
     PROPOSAL_VOICE,
+    // The research reaches this prompt as evidence, and evidence of a gap
+    // reads as an accusation unless it is turned round. The proposal argues
+    // the gain; current_state says where they stand today and stops there.
+    "The supplied focus_area and research may describe shortcomings. Do not repeat them as shortcomings. Convert each one into the opportunity it represents and argue the proposal from what the client stands to gain.",
+    "current_state is one neutral paragraph on where the brand stands today and what it is positioned to do next. It is not an audit and it never lists faults.",
+    "opportunity, expected_impact and the deliverables carry the weight of the proposal: what becomes possible, what it is worth in terms the client already measures, and how soon it is reasonable to expect it.",
     "Write the client-specific narrative for a nine-slide landscape proposal deck.",
-    "Return strict JSON with these keys only, in this order: client_essence, cover, who_we_are, big_picture, rewind, opportunities, payoff, kickoff, cta.",
+    "Return strict JSON with these keys only, in this order: client_essence, cover, who_we_are, big_picture, rewind, opportunities, process, payoff, kickoff, cta.",
     "client_essence comes first: two or three sentences on what this client stands for, who it serves, and what this engagement must protect or advance. Every other section must follow from it. It is never shown to the client.",
     "cover: {title, subtitle, prepared_for}. subtitle is a single line of positioning for this client.",
     "who_we_are: {heading, body[]} - two short paragraphs. Keep CDS Space's identity as a full-service branding agency, but tilt the second paragraph toward the solution this client wants.",
     "big_picture: {heading, intro, outcomes[{title, detail}]} - the client's desired outcome, three outcomes.",
     "rewind: {heading, intro, problems[]} - the problem, stated plainly, three to five points, no blame.",
     "opportunities: {heading, intro, items[{title, detail, value}]} - money and ground currently being left on the table. If the evidence shows no obvious gap, articulate an opportunity the client could create. value is a short qualitative outcome label, never an invented figure.",
+    "process: {problems[], payoff[]} - the two client columns of the process table. problems: four to seven labels naming what is actually wrong for THIS company, drawn from the evidence. payoff: six to eight labels naming what THIS company gains. Each label is two to five words, title case off, no full stop.",
+    "The process columns must read as this company's situation and no one else's. Name their sector, their market, their channel or their operation where the evidence supports it. Never write generic agency lines such as 'inconsistent brand experience', 'fragmented systems', 'stronger brand recognition' or 'greater customer trust', which could sit in any proposal ever written.",
     "payoff: {heading, intro, items[]} - what the client gets for the investment, up to eight short items.",
     "kickoff: {heading, intro, steps[{title, detail}]} - exactly five steps, concluded in one to two meetings.",
     "cta: {heading, body} - invite them to schedule a meeting.",
     "Treat focus_area as the primary source of truth for the essence of this engagement. Identify the project's real purpose, intended audience, scope, deliverables, adoption needs, and business outcome before writing.",
     "Do not default to a website overhaul, website redesign, SEO, navigation, responsiveness, site performance, security, or digital transformation unless the focus_area or evidence clearly makes that work central to the project.",
+    isWebEngagement(input.focusArea || "") ? WEB_ENGAGEMENT_ADDITIONS : "",
     "Use the most accurate project noun supported by the brief, such as programme, campaign, identity system, communications initiative, product, operational system, research engagement, launch, or rollout. Do not call every engagement an overhaul.",
     "Make big_picture, opportunities, payoff, and kickoff describe the same specific engagement. Payoff items must be consequences of completing this project, not a canned list of website or branding benefits.",
     "When public website evidence is only background about the company, use it to understand the organisation; do not turn website observations into the proposal scope.",
     "Use only the supplied public evidence. Never invent market size, growth rates, revenue, customers, results, awards, or relationships. Never state a currency figure.",
     "Frame outcomes as reasonable expectations, not guarantees. No hype, no em dashes.",
-  ].join("\n");
+    input.recommendations?.trim()
+      ? [
+          "our_recommendations carries what the CDS Space team wants to recommend to this client, written by the person raising the proposal. They have usually spoken to the client; treat it as evidence of equal standing with the research, not as a suggestion to consider.",
+          "Every recommendation must be argued somewhere in the proposal: in the approach, in the deliverables, or in the opportunity it opens.",
+          "Where a recommendation says the same thing as something the research found, merge the two into one item that makes the point once, in the clearest language of the two. Never state the same recommendation twice in different words.",
+          "Where a recommendation goes beyond the research, include it as ours and keep it modest: describe what it is and what it achieves, and never invent a result, a figure or a timeline for it.",
+          "Where a recommendation contradicts the evidence, follow the evidence and leave the recommendation out rather than arguing both.",
+        ].join(" ")
+      : "",
+  ].filter(Boolean).join("\n");
 
   const evidence = {
     brand_name: input.brandName,
     focus_area: input.focusArea,
+    our_recommendations: input.recommendations?.trim() || undefined,
     target_url: input.targetUrl,
     social_url: input.socialUrl,
     website: input.research ? {
@@ -646,6 +733,8 @@ export function proposalRewriteSpec(path: string): ProposalRewriteSpec | null {
 export async function rewriteProposalField(input: {
   brandName: string;
   focusArea: string;
+  /** What our team recommended when this proposal was raised; a rewrite must not lose it. */
+  recommendations?: string;
   title: string;
   fieldPath: string;
   currentValue: string;
@@ -670,14 +759,19 @@ export async function rewriteProposalField(input: {
     "Preserve accurate, useful substance from the current value, but improve its specificity, clarity, and commercial relevance.",
     "Treat project_focus as the source of truth for the engagement. Communicate the project's real purpose, audience, scope, deliverables, adoption needs, and intended result.",
     "Do not default to a website overhaul, redesign, SEO, navigation, responsiveness, performance, or digital transformation unless project_focus or the deck clearly makes that work central.",
+    isWebEngagement(input.focusArea || "") ? WEB_ENGAGEMENT_ADDITIONS : "",
     "Do not call the work an overhaul unless the brief explicitly calls for an overhaul. Use the accurate project noun supported by the context.",
     "Do not invent facts, figures, deliverables, timelines, relationships, or guaranteed outcomes. Do not use hype or em dashes.",
     "Change this field only. Do not return commentary, alternatives, markdown, or any other proposal field.",
-  ].join("\n");
+    input.recommendations?.trim()
+      ? "our_recommendations is what our team put to this client when the proposal was raised. If this field already carries one of them, keep it: a rewrite may sharpen how it is said but may not drop it or contradict it."
+      : "",
+  ].filter(Boolean).join("\n");
   const context = {
     brand_name: input.brandName,
     proposal_title: input.title,
     project_focus: input.focusArea,
+    our_recommendations: input.recommendations?.trim() || undefined,
     field_path: input.fieldPath,
     current_value: input.currentValue,
     proposal_context: input.deck,
@@ -702,25 +796,51 @@ export async function rewriteProposalField(input: {
 /**
  * Writes the opening line for the proposal email, drawn from the deck the
  * client is about to read so the note and the proposal say the same thing.
- * Falls back to the big picture intro, which is what the sender already
- * gets when the field is left empty.
+ * It leads with reverse psychology (a polite takeaway: "this may not be for
+ * you") because a senior reader who is told they can ignore something is the
+ * one most likely to read on. Every claim still comes from the deck.
  */
-export async function buildProposalEmailOpening(input: {
+/**
+ * The opening lines and the subject, written together.
+ *
+ * They are one piece of work: a subject that promises something the first
+ * sentence does not deliver reads as bait, and an inbox learns that fast. One
+ * call writes both so they carry the same idea.
+ */
+export async function buildProposalEmail(input: {
   brandName: string;
   focusArea: string;
   deck: ProposalDeck;
-}): Promise<string> {
-  const fallback = input.deck.big_picture.intro;
+}): Promise<{ message: string; subject: string }> {
+  const fallback = {
+    message: reverseOpeningFallback(input.brandName, input.focusArea),
+    subject: subjectFallback(input.brandName),
+  };
   if (!canUseAi()) return fallback;
 
   const system = [
-    "You write the opening line of an email that delivers a branding proposal to a prospective client.",
+    "You write the opening lines of an email that delivers a branding proposal to a prospective client.",
+    "The reader may be a founder, CEO, director or board member who ignores almost every pitch. Your only job is to make them want to keep reading.",
     PROPOSAL_VOICE,
     "Return strict JSON: {\"message\": string}.",
-    "Two to three sentences, at most 60 words. Warm, direct, and specific to this client.",
-    "Ground every claim in the supplied deck. Never invent figures, results, timelines, or relationships.",
-    "Do not greet the reader, do not sign off, and do not repeat the proposal title - the email template already carries those.",
-    "Name the outcome the client cares about and point at the proposal. No hype, no em dashes.",
+    PROPOSAL_EMAIL_RULE,
+    "Use reverse psychology. Open with a calm takeaway that gives the reader permission to say no, for example suggesting this may not be a priority for them, that most companies in their position leave it alone, or that it is fine to set this email aside.",
+    "Then turn it: name one specific, concrete thing from the deck that this company stands to gain, worth enough that leaving it alone is the expensive choice, and leave a curiosity gap that only the proposal closes.",
+    "The first sentence is the takeaway and must be short, under 14 words, so it reads as a pattern interrupt in an inbox preview.",
+    "Three to four sentences, at most 65 words in all, ending on the one easy next step. Confident and respectful, never needy, never flattering, never insulting, never pushy.",
+    "Refer to the proposal as the proposal below, never as attached.",
+    "Ground every claim in the supplied deck. Never invent figures, results, timelines, competitors or relationships.",
+    "Do not greet the reader, do not sign off, and do not repeat the proposal title. The email template already carries those.",
+    "No hype words, no exclamation marks, no em dashes, no questions that can be answered with no.",
+    "Vary the wording every time; do not reuse a stock opening.",
+    // The subject is the only part most recipients ever read.
+    "Also return a subject line. It decides whether any of this is read at all.",
+    "The subject names something specific about THIS company that the reader did not expect anyone outside the business to have noticed. Concrete over clever: a detail from the deck, the thing it costs them, or the opening it creates.",
+    "Between four and nine words. No colons stacked with a label, no company name alone, no title case, no exclamation marks, no emoji, no all caps, no question that can be answered with no.",
+    "Never write a subject that could sit on any other company's email: not \"Proposal for X\", not \"A few observations\", not \"Partnership opportunity\", not \"Unlock your potential\", not \"Quick question\".",
+    "It must be true to the proposal. A subject the first sentence does not make good on is bait, and the reader will remember.",
+    "Write it as a person who has looked at their business would say it out loud, and make it the kind of line a founder would want said about their brand.",
+    'Return strict JSON: {"message": string, "subject": string}.',
   ].join("\n");
 
   const evidence = {
@@ -737,10 +857,260 @@ export async function buildProposalEmailOpening(input: {
   try {
     const { text } = await chatComplete(
       [{ role: "system", content: system }, { role: "user", content: JSON.stringify(evidence).slice(0, 12_000) }],
+      { response_format: { type: "json_object" }, model: WRITING_MODEL, temperature: 0.8, max_tokens: 400 },
+    );
+    const parsed = objectFrom(text);
+    const message = cleanCopy(String(parsed.message || "")).trim();
+    const subject = cleanCopy(String(parsed.subject || ""))
+      .replace(/^["'\u201c\u2018]+|["'\u201d\u2019]+$/g, "")
+      .replace(/\s+/g, " ")
+      .replace(/[.!]+$/, "")
+      .trim();
+    // A subject that came back as a label, or as the stock phrasing the brief
+    // bans, is worth less than the fallback.
+    // Sentence case, not the all-lowercase the model drifts to: the line has
+    // to read as written by a person at work, not as a chat message.
+    const cased = subject ? subject.charAt(0).toUpperCase() + subject.slice(1) : subject;
+    const usableSubject = cased.length >= 12 && cased.split(" ").length <= 12 && !/^proposal\b|^a proposal\b/i.test(cased)
+      ? cased.slice(0, 120)
+      : fallback.subject;
+    return {
+      message: message.slice(0, 1200) || fallback.message,
+      subject: usableSubject,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * The first email research wrote for a company, made ready to carry a proposal.
+ *
+ * It was written to stand alone, so it greets, signs off and closes by offering
+ * to send something. The proposal email has its own greeting and sign-off, and
+ * follows this text with the link, so those parts come out: left in, the
+ * reader is greeted twice and asked whether they would like what is directly
+ * below the question. Everything in between is kept as written. Null when
+ * nothing usable is left.
+ */
+export function firstEmailAsProposalMessage(text: string | null | undefined): string | null {
+  const lines = String(text || "").replace(/\r\n/g, "\n").trim().split("\n");
+  // On its own line, any common sign-off. Inside a running line, where older
+  // research wrote the whole email as one paragraph, only the unmistakable ones.
+  const signOff = lines.findIndex((line) => /^(best( regards| wishes)?|kind regards|warm regards|regards|sincerely|yours( sincerely| faithfully)?|many thanks|thanks|thank you|cheers)\b[^.?!]*[,.!]?\s*$/i.test(line.trim()));
+  const kept = (signOff >= 0 ? lines.slice(0, signOff) : lines).join("\n")
+    .replace(/\s*\b(best regards|kind regards|warm regards|yours sincerely|yours faithfully)\b[,.]?[^.?!]*$/i, "")
+    .replace(/^\s*(hello|hi|hey|dear|good (morning|afternoon|evening))\b[^.?!\n]{0,80}[,:!]\s*/i, "")
+    .trim();
+  // The closing offer, when the last sentence is a question.
+  const withoutOffer = kept.replace(/(^|[.!?\n]\s*)[^.!?\n]*\?\s*$/, "$1").trim();
+  const message = (withoutOffer.length >= 40 ? withoutOffer : kept).trim();
+  if (!message) return null;
+  if (message.length <= 1200) return message;
+  // Over the limit: end on a whole sentence rather than mid-thought.
+  const cut = message.slice(0, 1200);
+  return cut.slice(0, Math.max(cut.lastIndexOf(". "), cut.lastIndexOf(".\n")) + 1) || cut;
+}
+
+/**
+ * A plain, direct opening for a proposal whose company has no researched first
+ * email: what we noticed and what it means for them, with none of the
+ * reverse-psychology framing of the unconventional opener.
+ */
+export async function buildStraightforwardProposalEmail(input: {
+  brandName: string;
+  focusArea: string;
+  deck: ProposalDeck;
+}): Promise<{ message: string; subject: string }> {
+  const fallback = { message: input.deck.big_picture.intro, subject: subjectFallback(input.brandName) };
+  if (!canUseAi()) return fallback;
+  const system = [
+    "You write the opening of an email that delivers a branding proposal to a prospective client.",
+    PROPOSAL_VOICE,
+    PROPOSAL_EMAIL_RULE,
+    "Four to six sentences, at most 110 words: what stands out about this client, the single largest thing the proposal puts within reach and what it is worth to them, the one observation from the deck that makes it credible, then the next step.",
+    "Ground every claim in the supplied deck. Never invent figures, results, timelines, competitors or relationships.",
+    "Do not greet the reader, do not sign off, and do not repeat the proposal title. The email template already carries those. Refer to the proposal as the proposal below.",
+    "No hype words, no exclamation marks, no em dashes.",
+    "Also write a subject line of four to nine words in sentence case. It names what this company stands to gain, in their own terms, and never reads as a pitch or as a notice that something is wrong.",
+    'Return strict JSON: {"message": string, "subject": string}.',
+  ].join("\n");
+  const evidence = {
+    brand_name: input.brandName,
+    focus_area: input.focusArea,
+    cover: input.deck.cover,
+    big_picture: input.deck.big_picture,
+    rewind: input.deck.rewind,
+    opportunities: input.deck.opportunities,
+    payoff: input.deck.payoff,
+  };
+  try {
+    const { text } = await chatComplete(
+      [{ role: "system", content: system }, { role: "user", content: JSON.stringify(evidence).slice(0, 12_000) }],
       { response_format: { type: "json_object" }, model: WRITING_MODEL, temperature: 0.4, max_tokens: 400 },
     );
-    const message = cleanCopy(String(objectFrom(text).message || "")).trim();
-    return message.slice(0, 1200) || fallback;
+    const parsed = objectFrom(text);
+    return {
+      message: cleanCopy(String(parsed.message || "")).trim().slice(0, 1200) || fallback.message,
+      subject: cleanCopy(String(parsed.subject || "")).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim().slice(0, 120) || fallback.subject,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * The same proposal, written for a WhatsApp or DM thread.
+ *
+ * A message in a chat window is read in a different posture than an email: it
+ * is short, it is from a person, and it arrives without a subject line to
+ * earn the open. So this is not the email trimmed down. It greets, names one
+ * concrete thing we noticed, and leaves the link to do the rest. The link is
+ * added by the caller, never written here, so it is always the real one.
+ */
+export async function buildProposalDirectMessage(input: {
+  brandName: string;
+  focusArea: string;
+  deck: ProposalDeck;
+  senderName: string;
+}): Promise<string> {
+  const brand = String(input.brandName || "").trim() || "your team";
+  const fallback = `Hello ${brand} team, this is ${input.senderName} at CDS Space. We looked at your brand${input.focusArea ? ` and your ${String(input.focusArea).toLowerCase()}` : ""} and put together a short proposal on what we would change first. It is here if it is useful.`;
+  if (!canUseAi()) return fallback;
+
+  const system = [
+    "You write a first message sent to a company on WhatsApp or a social media DM, delivering a branding proposal.",
+    "It is read on a phone, in a chat window, from someone they have never met. It must read like a person typing, not like marketing.",
+    PROPOSAL_VOICE,
+    `Open by greeting the company by name and saying who is writing: ${input.senderName} at CDS Space.`,
+    "Then name one specific, concrete thing from the deck about their brand that a stranger would not have bothered to notice, and say in plain words what it is costing them or opening up for them.",
+    "Close by pointing at the proposal as something they can look at in their own time. Never ask for a call, never ask them to reply, never create urgency.",
+    "Three or four short sentences, at most 65 words in all. No bullet points, no headings, no bold, no emoji, no hashtags, no exclamation marks, no em dashes.",
+    "Do not write a link or a URL of any kind, and do not say attached. The link is added after you.",
+    "Do not sign off and do not add a name at the end. The greeting already says who is writing.",
+    "Ground every claim in the supplied deck. Never invent figures, results, timelines, competitors or relationships.",
+    "Vary the wording every time; do not reuse a stock opening.",
+    'Return strict JSON: {"message": string}.',
+  ].join("\n");
+
+  const evidence = {
+    brand_name: input.brandName,
+    focus_area: input.focusArea,
+    cover: input.deck.cover,
+    big_picture: input.deck.big_picture,
+    opportunities: input.deck.opportunities,
+    payoff: input.deck.payoff,
+  };
+
+  try {
+    const { text } = await chatComplete(
+      [{ role: "system", content: system }, { role: "user", content: JSON.stringify(evidence).slice(0, 12_000) }],
+      { response_format: { type: "json_object" }, model: WRITING_MODEL, temperature: 0.8, max_tokens: 300 },
+    );
+    const parsed = objectFrom(text);
+    // A model that slipped a link in anyway loses it: the caller owns the link.
+    const message = cleanCopy(String(parsed.message || ""))
+      .replace(/https?:\/\/\S+/gi, "")
+      .replace(/[ \t]{2,}/g, " ")
+      .trim();
+    return message.slice(0, 700) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Kept for callers that only need the opening. */
+export async function buildProposalEmailOpening(input: {
+  brandName: string;
+  focusArea: string;
+  deck: ProposalDeck;
+}): Promise<string> {
+  return (await buildProposalEmail(input)).message;
+}
+
+/**
+ * The subject when AI is unavailable.
+ *
+ * Still about them rather than about us, because "A proposal for X" tells the
+ * reader only that someone wants something.
+ */
+function subjectFallback(brandName: string) {
+  const brand = String(brandName || "").trim() || "your brand";
+  return `What we noticed about ${brand}`;
+}
+
+/** The opening used when AI is unavailable, in the same reverse-psychology shape. */
+function reverseOpeningFallback(brandName: string, focusArea: string): string {
+  const brand = String(brandName || "").trim() || "your company";
+  const area = String(focusArea || "").trim().toLowerCase();
+  return `This may not be a priority for ${brand} right now, and if so, feel free to set it aside. We looked closely${area ? ` at your ${area}` : ""} and found a few things most teams only notice once a competitor does. The details are in the proposal below.`;
+}
+
+/**
+ * Reads a pasted brief into the fields the proposal form needs.
+ *
+ * The deterministic reader in proposal-brief.ts has already pulled out
+ * everything the text states plainly: links, an email, a country, labelled
+ * sections. This runs after it, and only for the parts a regular expression
+ * cannot judge: which fragment is the company's name when nothing is
+ * labelled, what the business actually is, and the opportunity written out as
+ * a brief the deck can be generated from rather than a half sentence.
+ *
+ * It may not contradict the text. A website, social link or email found in
+ * the brief is kept as found, because the model's job here is reading, not
+ * sourcing, and a URL it improves is a URL it invented.
+ */
+export async function readProposalBrief(input: {
+  text: string;
+  parsed: {
+    brand_name: string; target_url: string; social_url: string; recipient_email: string;
+    location: string; sector: string; opportunity: string; solution: string; focus_area: string;
+  };
+}): Promise<{ brand_name: string; sector: string; location: string; focus_area: string; title: string }> {
+  const fallback = {
+    brand_name: input.parsed.brand_name,
+    sector: input.parsed.sector,
+    location: input.parsed.location,
+    focus_area: input.parsed.focus_area,
+    title: "",
+  };
+  const text = String(input.text || "").trim();
+  if (!text || !canUseAi()) return fallback;
+
+  const system = [
+    "You read a one-line sales brief about a company and return the fields a proposal is written from.",
+    "Everything you return must come from the brief. You may rephrase and join what it says; you may not add a fact it does not contain. No figures, no competitors, no history, no claims about their revenue or their customers.",
+    "brand_name: the company's own name as it would be written on their sign. Nothing else: no sector, no location, no description.",
+    "sector: what the business is, in a few words, as a reader would describe it.",
+    "location: the country or city the brief names, or an empty string.",
+    "focus_area: one paragraph, 60 to 110 words, describing what this company is, what is open to them, and what CDS Space would do about it. This is read by the writer that produces the proposal, so it must be specific about this company rather than about companies in general. Write it in plain prose, third person, no bullet points and no headings.",
+    "title: a short proposal title naming the company and the work, at most 70 characters.",
+    "Where the brief is thin, say less rather than inventing more.",
+    PROPOSAL_VOICE,
+    'Return strict JSON: {"brand_name": string, "sector": string, "location": string, "focus_area": string, "title": string}.',
+  ].join("\n");
+
+  const evidence = {
+    brief: text.slice(0, 4_000),
+    already_read: input.parsed,
+  };
+
+  try {
+    const { text: answer } = await chatComplete(
+      [{ role: "system", content: system }, { role: "user", content: JSON.stringify(evidence) }],
+      { response_format: { type: "json_object" }, model: WRITING_MODEL, temperature: 0.4, max_tokens: 600 },
+    );
+    const parsed = objectFrom(answer);
+    const brandName = cleanCopy(String(parsed.brand_name || "")).slice(0, 120).trim();
+    const focusArea = cleanCopy(String(parsed.focus_area || "")).slice(0, 1_600).trim();
+    return {
+      // A name the brief stated wins over one the model preferred.
+      brand_name: input.parsed.brand_name || brandName,
+      sector: input.parsed.sector || cleanCopy(String(parsed.sector || "")).slice(0, 120).trim(),
+      location: input.parsed.location || cleanCopy(String(parsed.location || "")).slice(0, 80).trim(),
+      focus_area: focusArea.length > 40 ? focusArea : fallback.focus_area,
+      title: cleanCopy(String(parsed.title || "")).slice(0, 90).trim(),
+    };
   } catch {
     return fallback;
   }

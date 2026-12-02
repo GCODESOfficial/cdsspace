@@ -91,6 +91,18 @@ const OFFICE_ZIP_EXTENSIONS = new Set(["docx", "docm", "xlsx", "xlsm", "pptx", "
 const DESIGN_ZIP_EXTENSIONS = new Set(["idml", "sketch", "xd"]);
 const DESIGN_ARCHIVE_EXTENSIONS = new Set(["7z", "rar", "gz", "tar"]);
 const DESIGN_TEXT_EXTENSIONS = new Set(["txt", "md", "markdown", "csv", "json", "vcf"]);
+/**
+ * Three dimensional work: product renders, packaging mock-ups, scenes.
+ *
+ * Verified the same way as any other binary asset, by its own signature where
+ * it has one. The text formats (obj, mtl, gltf, dae, ply, ascii stl) are
+ * checked for active content instead, because they are plain text that some
+ * viewers will happily execute parts of.
+ */
+const MODEL_TEXT_EXTENSIONS = new Set(["obj", "mtl", "gltf", "dae", "ply"]);
+const MODEL_BINARY_EXTENSIONS = new Set(["glb", "fbx", "stl", "3ds", "blend", "usd", "usdc", "usda", "abc"]);
+/** Model formats that are archives underneath, so the zip inspector sees them first. */
+const MODEL_ZIP_EXTENSIONS = new Set(["usdz"]);
 const DESIGN_OPAQUE_EXTENSIONS = new Set(["fig", "afdesign", "afphoto", "afpub"]);
 const DESIGN_BINARY_EXTENSIONS = new Set([
   "ai", "psd", "psb", "eps", "ps", "indd", "cdr",
@@ -99,6 +111,15 @@ const DESIGN_BINARY_EXTENSIONS = new Set([
   "mp4", "mov", "m4v", "webm", "mkv", "avi",
   "mp3", "wav", "m4a", "aac",
 ]);
+
+const MODEL_CONTENT_TYPES: Record<string, string> = {
+  glb: "model/gltf-binary", gltf: "model/gltf+json", usdz: "model/vnd.usdz+zip",
+  obj: "text/plain; charset=utf-8", mtl: "text/plain; charset=utf-8",
+  dae: "model/vnd.collada+xml", ply: "application/octet-stream", stl: "model/stl",
+  fbx: "application/octet-stream", "3ds": "application/octet-stream",
+  blend: "application/octet-stream", usd: "model/vnd.usd", usdc: "model/vnd.usd", usda: "model/vnd.usd",
+  abc: "application/octet-stream",
+};
 
 const VERIFIED_BINARY_CONTENT_TYPES: Record<string, string> = {
   tif: "image/tiff", tiff: "image/tiff", bmp: "image/bmp", heic: "image/heic", heif: "image/heif",
@@ -145,6 +166,30 @@ function validateSafeSvg(buffer: Buffer) {
   }
   if (/<script\b|<foreignObject\b|<iframe\b|<object\b|<embed\b|<!ENTITY\b|\son[a-z]+\s*=|javascript\s*:|@import\b|(?:href|xlink:href)\s*=\s*["'](?:https?:|\/\/|data:text\/html)/i.test(markup)) {
     throw new UploadSecurityError("Blocked: the SVG contains active or externally executable content.");
+  }
+}
+
+/**
+ * A model's own signature, where the format has one.
+ *
+ * Formats without a reliable magic number (fbx ascii, stl binary, 3ds) are
+ * accepted on the strength of the malware and active-content scans that have
+ * already run, rather than being refused for lacking a header they never had.
+ */
+function hasModelSignature(buffer: Buffer, ext: string) {
+  switch (ext) {
+    case "glb":
+      return startsWithAscii(buffer, "glTF");
+    case "usdz":
+      // A usdz is a zip archive holding the stage and its textures.
+      return buffer.length >= 2 && buffer[0] === 0x50 && buffer[1] === 0x4b;
+    case "fbx":
+      // Binary fbx announces itself; the ascii form is plain text.
+      return startsWithAscii(buffer, "Kaydara FBX Binary") || !buffer.includes(0);
+    case "blend":
+      return startsWithAscii(buffer, "BLENDER");
+    default:
+      return true;
   }
 }
 
@@ -228,10 +273,19 @@ function safeDesignAsset(buffer: Buffer, ext: string): SafeUpload {
     if (!hasDesignSignature(buffer, ext)) throw new UploadSecurityError(`The .${ext} delivery asset could not be verified.`);
     return { buffer, contentType: VERIFIED_BINARY_CONTENT_TYPES[ext] || "application/octet-stream", ext, kind: "document" };
   }
+  if (MODEL_TEXT_EXTENSIONS.has(ext)) {
+    const active = scanForActiveContent(buffer);
+    if (active) throw new UploadSecurityError(`Blocked: the model contains ${active}.`);
+    return { buffer, contentType: MODEL_CONTENT_TYPES[ext] || "text/plain; charset=utf-8", ext, kind: "document" };
+  }
+  if (MODEL_BINARY_EXTENSIONS.has(ext)) {
+    if (!hasModelSignature(buffer, ext)) throw new UploadSecurityError(`The .${ext} model could not be verified.`);
+    return { buffer, contentType: MODEL_CONTENT_TYPES[ext] || "application/octet-stream", ext, kind: "document" };
+  }
   if (DESIGN_OPAQUE_EXTENSIONS.has(ext)) {
     return { buffer, contentType: "application/octet-stream", ext, kind: "document" };
   }
-  throw new UploadSecurityError(`The .${ext || "unknown"} file type is not allowed for a client delivery.`);
+  throw new UploadSecurityError(`The .${ext || "unknown"} file type is not allowed here.`);
 }
 
 /** EICAR test string, assembled at runtime so this source file isn't itself flagged by scanners. */
@@ -296,14 +350,45 @@ function pdfObjectText(buffer: Buffer): string {
     name.replace(/#([0-9a-fA-F]{2})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))));
 }
 
-function validatePdfStructure(buffer: Buffer) {
+/**
+ * Things inside a PDF that run.
+ *
+ * /OpenAction and /AA are only triggers (they commonly just set the initial
+ * view); what they could fire is what is blocked here.
+ */
+const PDF_ACTIVE_CONTENT = /\/(?:JavaScript|JS|Launch|RichMedia|XFA)(?![A-Za-z0-9])/;
+
+/**
+ * An attachment carried inside a PDF.
+ *
+ * This is a different thing from active content and it is kept separate for
+ * that reason. An embedded file does nothing on its own: it is a payload that
+ * only matters when a person opens the document in a reader and double-clicks
+ * it. Plenty of ordinary documents carry one, because exporters put the
+ * source file, an ICC profile or an invoice's XML in there, so refusing every
+ * PDF that has one turns a routine export into a dead end.
+ *
+ * It stays blocked by default, because most of our PDFs are stored and handed
+ * to someone later. A caller that only reads a PDF and throws it away can say
+ * so, and then the payload has nobody to reach.
+ */
+const PDF_ATTACHMENT = /\/EmbeddedFiles?(?![A-Za-z0-9])/;
+
+function validatePdfStructure(buffer: Buffer, opts: { allowAttachments?: boolean } = {}) {
   const text = buffer.toString("latin1");
-  // PDF names are case-sensitive. /OpenAction and /AA are only triggers (they
-  // commonly just set the initial view); the dangerous action types they could
-  // fire - JavaScript, Launch, embedded media/files, XFA forms - are blocked.
-  const riskyToken = /\/(?:JavaScript|JS|Launch|RichMedia|EmbeddedFiles?|XFA)(?![A-Za-z0-9])/.exec(pdfObjectText(buffer));
+  const objects = pdfObjectText(buffer);
+  // PDF names are case-sensitive.
+  const riskyToken = PDF_ACTIVE_CONTENT.exec(objects);
   if (riskyToken) {
     throw new UploadSecurityError(`Blocked: the PDF contains active content (${riskyToken[0]}).`);
+  }
+  if (!opts.allowAttachments) {
+    const attachment = PDF_ATTACHMENT.exec(objects);
+    if (attachment) {
+      throw new UploadSecurityError(
+        "Blocked: this PDF carries an embedded attachment. Re-export it without attached files, or print it to a new PDF, then upload that.",
+      );
+    }
   }
   if (/\/Encrypt\b/.test(text)) {
     throw new UploadSecurityError("Encrypted PDFs cannot be security-scanned. Upload an unlocked copy.");
@@ -435,11 +520,11 @@ export function assertCleanBuffer(buffer: Buffer, opts: { activeContent?: boolea
  */
 export async function assertSecureBuffer(
   buffer: Buffer,
-  opts: { activeContent?: boolean; fileName?: string; maxExpandedBytes?: number } = {},
+  opts: { activeContent?: boolean; fileName?: string; maxExpandedBytes?: number; allowPdfAttachments?: boolean } = {},
 ) {
   if (opts.fileName) assertSafeFilename(opts.fileName);
   assertCleanBuffer(buffer, { activeContent: opts.activeContent !== false });
-  if (startsWithAscii(buffer, "%PDF-")) validatePdfStructure(buffer);
+  if (startsWithAscii(buffer, "%PDF-")) validatePdfStructure(buffer, { allowAttachments: opts.allowPdfAttachments });
   if (DOC_MAGIC[1].test(buffer)) {
     inspectZip(buffer, opts.maxExpandedBytes ?? Math.min(Math.max(buffer.length * 40, 100 * 1024 * 1024), 1024 * 1024 * 1024));
   }
@@ -481,15 +566,51 @@ export async function assertSafeImage(
   const maxInputPixels = opts.maxInputPixels ?? MAX_DIMENSION * MAX_DIMENSION;
   let meta: Metadata;
   try {
-    meta = await sharp(buffer, { animated: sniff.type === "image/gif", limitInputPixels: maxInputPixels }).metadata();
-  } catch {
-    throw new UploadSecurityError("The file is not a decodable image.");
+    // Read the header with no pixel ceiling. metadata() parses the header and
+    // does not decode pixels, so this is cheap and cannot be used as a bomb;
+    // the ceiling still applies to the re-encode below, where decoding really
+    // happens.
+    //
+    // The ceiling used to be applied here too, and that made every oversized
+    // image fail as "not a decodable image": sharp throws "Input image
+    // exceeds pixel limit" from metadata(), the catch threw it away, and the
+    // dimension check below - which exists to say exactly how big the image
+    // is and what the limit is - could never be reached for the images it was
+    // written for. A designer with a large export was told their file was
+    // corrupt.
+    meta = await sharp(buffer, { animated: sniff.type === "image/gif", limitInputPixels: false }).metadata();
+  } catch (error) {
+    // Say why. A genuinely broken or truncated file is a different problem
+    // from one that is merely too large, and the sender can only act on the
+    // difference if we tell them.
+    const reason = error instanceof Error && error.message ? error.message.replace(/\s+/g, " ").trim() : "";
+    throw new UploadSecurityError(
+      reason ? `The file could not be read as an image: ${reason}` : "The file is not a decodable image.",
+    );
   }
   if (!meta.width || !meta.height) throw new UploadSecurityError("The file is not a valid image.");
   const maxDimension = opts.maxDimension === undefined ? MAX_DIMENSION : opts.maxDimension;
   if (maxDimension !== null && (meta.width > maxDimension || meta.height > maxDimension)) {
-    throw new UploadSecurityError(`Image dimensions exceed ${maxDimension}px.`);
+    // Say which image, how big it is, and what the limit is. "Image
+    // dimensions exceed 5000px" on a page holding eight images tells the
+    // person neither which file to fix nor by how much.
+    const name = uploadName(file) || "This image";
+    const megabytes = buffer.length ? `${(buffer.length / 1048576).toFixed(1)}MB, ` : "";
+    throw new UploadSecurityError(
+      `${name} is ${meta.width} by ${meta.height} pixels (${megabytes}limit ${maxDimension}px on the longest edge). Resize it and try again.`,
+    );
   }
+  // Total pixels, checked in the open rather than inside sharp, for the same
+  // reason: a shape like 20000 by 9000 passes a per-edge limit but is still a
+  // decompression bomb, and the sender deserves to be told which it was.
+  if (meta.width * meta.height > maxInputPixels) {
+    const name = uploadName(file) || "This image";
+    const megapixels = (meta.width * meta.height) / 1_000_000;
+    throw new UploadSecurityError(
+      `${name} is ${meta.width} by ${meta.height} pixels (${megapixels.toFixed(0)} megapixels, limit ${Math.round(maxInputPixels / 1_000_000)}). Resize it and try again.`,
+    );
+  }
+
   const swapOrientation = Boolean(meta.orientation && meta.orientation >= 5 && meta.orientation <= 8);
   const width = swapOrientation ? meta.height : meta.width;
   const height = swapOrientation ? meta.width : meta.height;
@@ -539,7 +660,19 @@ export interface SafeUpload {
  */
 export async function assertSafeUpload(
   file: Blob | { arrayBuffer: () => Promise<ArrayBuffer>; type?: string; size?: number; name?: string },
-  opts: { allow: UploadFamily[]; maxBytes?: number; imageMaxDimension?: number | null; imageMaxInputPixels?: number; preserveImageBytes?: boolean },
+  opts: {
+    allow: UploadFamily[];
+    maxBytes?: number;
+    imageMaxDimension?: number | null;
+    imageMaxInputPixels?: number;
+    preserveImageBytes?: boolean;
+    /**
+     * Accept a PDF that carries an embedded attachment. Only for callers that
+     * read the file and discard it: if the PDF is stored, or handed to anyone
+     * afterwards, the attachment goes with it and this must stay off.
+     */
+    allowPdfAttachments?: boolean;
+  },
 ): Promise<SafeUpload> {
   const maxBytes = opts.maxBytes ?? 25 * 1024 * 1024;
   const buffer = Buffer.from(await file.arrayBuffer());
@@ -552,7 +685,11 @@ export async function assertSafeUpload(
   }
 
   assertSafeFilename(originalName);
-  await assertSecureBuffer(buffer, { fileName: originalName, activeContent: false });
+  await assertSecureBuffer(buffer, {
+    fileName: originalName,
+    activeContent: false,
+    allowPdfAttachments: opts.allowPdfAttachments,
+  });
 
   // Image branch: re-use the strict image pipeline (which itself re-encodes).
   if (opts.allow.includes("image") && IMAGE_MAGIC.some((m) => m.test(buffer))) {
@@ -632,6 +769,12 @@ export async function assertSafeUpload(
     const zip = inspectZip(buffer, Math.min(Math.max(maxBytes * 40, 100 * 1024 * 1024), 1024 * 1024 * 1024));
     if (doc.kind === "zip" && wantsDesign && DESIGN_ZIP_EXTENSIONS.has(originalExt)) {
       return { buffer, contentType: "application/octet-stream", ext: originalExt, kind: "document" };
+    }
+    // A usdz is a zip holding a stage and its textures, which is why it
+    // reaches the archive branch rather than the model one. Its contents are
+    // inspected like any other archive; only the extension is recognised here.
+    if (doc.kind === "zip" && wantsDesign && MODEL_ZIP_EXTENSIONS.has(originalExt)) {
+      return { buffer, contentType: MODEL_CONTENT_TYPES[originalExt] || "application/octet-stream", ext: originalExt, kind: "document" };
     }
     if (doc.kind === "zip" && wantsZip && originalExt === "zip") {
       return { buffer, contentType: "application/zip", ext: "zip", kind: "zip" };

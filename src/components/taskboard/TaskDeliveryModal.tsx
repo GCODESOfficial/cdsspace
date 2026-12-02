@@ -118,7 +118,10 @@ export function TaskDeliveryModal({
 
   async function submit(action: "save" | "send") {
     if (!deliveryId || busy) return;
-    if (action === "send" && !chosen.length && (status === "draft" || updating)) {
+    // A draft that was saved earlier already has its files on the server, so
+    // reopening it to press send must not insist they be chosen again.
+    const alreadySaved = !updating && (existing?.files.length || 0) > 0;
+    if (action === "send" && !chosen.length && !alreadySaved && (status === "draft" || updating)) {
       setError(updating ? "Add the new files before sending the update." : "Add at least one file before sending this for approval.");
       return;
     }
@@ -184,6 +187,20 @@ export function TaskDeliveryModal({
             <div className="grid min-h-40 place-items-center"><Loader2 className="h-5 w-5 animate-spin text-[#0A4FE8]" /></div>
           ) : (
             <div className="space-y-4">
+              {!updating && existing && existing.files.length > 0 && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <p className="text-xs font-semibold text-[#07133B]">Already in this draft <span className="font-normal text-slate-500">· {existing.files.length} {existing.files.length === 1 ? "file" : "files"}</span></p>
+                  <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto">
+                    {existing.files.map((file) => (
+                      <li key={file.id} className="flex items-center justify-between gap-2 text-[11.5px]">
+                        <span className="flex min-w-0 items-center gap-1.5 text-slate-600"><FileText className="h-3.5 w-3.5 shrink-0 text-slate-400" /><span className="truncate" title={file.relative_path || file.file_name}>{file.relative_path || file.file_name}</span></span>
+                        <span className="shrink-0 tabular-nums text-slate-400">{formatBytes(Number(file.file_size || 0))}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-[11.5px] text-slate-500">Anything you add below joins these. You can send this draft for approval as it stands.</p>
+                </div>
+              )}
               {updating && existing && (
                 <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
                   <p className="text-xs font-semibold text-[#07133B]">Current delivery <span className="font-normal text-slate-500">· version {existing.version} · {existing.files.length} {existing.files.length === 1 ? "file" : "files"}</span></p>

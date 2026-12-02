@@ -1,3 +1,4 @@
+import { contentDisposition } from "@/lib/content-disposition";
 import { NextRequest, NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
@@ -108,7 +109,7 @@ export async function GET(req: NextRequest, { params }: { params: Params }) {
     .slice(0, 160);
   const headers = new Headers({
     "Content-Type": "application/pdf",
-    "Content-Disposition": `${mode === "download" ? "attachment" : "inline"}; filename="${displayName}"`,
+    "Content-Disposition": contentDisposition(displayName, mode === "download" ? "attachment" : "inline"),
     "Cache-Control": publicLive
       ? "private, max-age=300, stale-while-revalidate=3600"
       : "private, no-store, max-age=0",

@@ -74,7 +74,7 @@ export function MarketerAuthForm() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F3F6FD] px-5 py-8 lg:grid lg:grid-cols-[1.05fr_.95fr] lg:gap-8 lg:p-8">
+    <div data-app-shell="auth" className="min-h-[100dvh] max-w-full overflow-x-clip bg-[#F3F6FD] px-5 py-8 lg:grid lg:grid-cols-[1.05fr_.95fr] lg:gap-8 lg:p-8">
       <section className="hidden overflow-hidden rounded-[16px] bg-[#0A4FE8] p-12 text-white lg:flex lg:flex-col">
         <Image src="/navbar/CDS Logo.svg" alt="CDS Space" width={82} height={40} className="brightness-0 invert" />
         <div className="my-auto max-w-[560px]">

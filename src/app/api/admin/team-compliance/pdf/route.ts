@@ -1,3 +1,4 @@
+import { contentDisposition } from "@/lib/content-disposition";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-api-auth";
 import { hasPermission } from "@/lib/admin-permissions";
@@ -87,7 +88,7 @@ export async function GET(req: NextRequest) {
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${sopManualFileName(selectionLabel)}"`,
+      "Content-Disposition": contentDisposition(sopManualFileName(selectionLabel), "attachment"),
       "Cache-Control": "private, no-store",
     },
   });

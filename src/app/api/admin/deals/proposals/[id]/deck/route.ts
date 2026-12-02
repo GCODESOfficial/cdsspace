@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-api-auth";
 import { glashMaybeOne } from "@/lib/glashdb/postgres";
-import { normalizeDeck, type ProposalDeck } from "@/lib/proposal-deck";
+import { normalizeDeck, proposalKind, type ProposalDeck } from "@/lib/proposal-deck";
 import { translateDeck } from "@/lib/proposal-translate";
 import { normalizeLang } from "@/lib/translate-server";
 
@@ -23,8 +23,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Invalid proposal." }, { status: 400 });
   const lang = normalizeLang(req.nextUrl.searchParams.get("lang"));
 
-  const proposal = await glashMaybeOne<{ brand_name: string; focus_area: string; title: string; deck: ProposalDeck }>(
-    `select brand_name, focus_area, title, deck from public.deal_proposals where id = $1`,
+  const proposal = await glashMaybeOne<{ brand_name: string; focus_area: string; title: string; deck: ProposalDeck; kind: string }>(
+    `select brand_name, focus_area, title, deck, kind from public.deal_proposals where id = $1`,
     [id],
   );
   if (!proposal) return NextResponse.json({ error: "Proposal not found." }, { status: 404 });
@@ -33,6 +33,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     brandName: proposal.brand_name,
     focusArea: proposal.focus_area,
     title: proposal.title,
+    kind: proposalKind(proposal.kind),
   });
   if (lang === "en") return NextResponse.json({ ok: true, lang, deck });
   return NextResponse.json({ ok: true, lang, deck: await translateDeck(deck, lang) });

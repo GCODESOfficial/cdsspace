@@ -31,11 +31,11 @@ import {
     isClientLoginLocked,
     maskClientEmail,
     normalizeClientEmail,
-    recordClientLoginFailure,
     sendClientLoginOtp,
     verifyBotProtection,
 } from '@/lib/client-login-security'
 import { BLOCKED_EMAIL_MESSAGE, isBlockedEmail } from '@/lib/security/email-blocklist'
+import { clearPasswordFailures, lockedMessage, passwordAttemptState, recordPasswordFailure } from '@/lib/security/password-attempts'
 
 export type LoginInput = {
     email: string;
@@ -112,6 +112,14 @@ async function startClientLoginTimed(email: string, password: string, formData: 
         consumeSecurityRateLimit({ bucket: 'client-login-identity', identifier: email, limit: 12, windowSeconds: 15 * 60, blockSeconds: 15 * 60 }),
         isClientLoginLocked(email),
     ]);
+    // The shared password policy: three attempts, twelve hours, three more.
+    // It replaces an indefinite lock that anyone who knew an address could
+    // trigger and only a reset could lift.
+    const attempts = { surface: 'client', identity: email, networkHash: context.ipHash };
+    const passwordLock = await passwordAttemptState(attempts);
+    if (!passwordLock.allowed) {
+        return { result: { error: lockedMessage(passwordLock), locked: true } }
+    }
     timer.step('checks');
     if (!human) return { result: { error: 'Security verification failed. Refresh the page and try again.' } }
     if (networkBlocked || identityBurstBlocked) {
@@ -136,11 +144,14 @@ async function startClientLoginTimed(email: string, password: string, formData: 
         if (/not (verified|confirmed)/i.test(error.message || '')) {
             return { result: { error: 'This email is not verified yet. Sign up again with the same email to receive a new verification code.', unverified: true } }
         }
-        const failure = await recordClientLoginFailure(email);
-        return { result: failure.locked
-            ? { error: 'Five unsuccessful attempts were reached. Reset your password to continue.', locked: true }
-            : { error: `Email or password is incorrect. ${failure.attemptsRemaining} attempts remaining.` } }
+        const after = await recordPasswordFailure(attempts);
+        if (!after.allowed) return { result: { error: lockedMessage(after), locked: true } }
+        return { result: { error: `Email or password is incorrect. ${after.attemptsRemaining} attempt${after.attemptsRemaining === 1 ? '' : 's'} remaining before a twelve hour wait, or reset your password now.` } }
     }
+
+    // The password was right, so the failures that came before it are
+    // forgotten: only wrong guesses add up.
+    await clearPasswordFailures(attempts);
 
     if (!data.user) {
         return { result: { error: 'Sign in completed without a user session. Please try again.' } }

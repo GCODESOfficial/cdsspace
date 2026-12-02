@@ -522,7 +522,7 @@ export default function ClientMailingsPage() {
     <div className="mx-auto w-full max-w-[1500px] space-y-6 p-4 sm:p-6 lg:p-8">
       <header className="rounded-[24px] bg-[#0A4FE8] p-6 text-white shadow-[0_20px_60px_rgba(10,79,232,.18)] lg:p-8">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div>
+          <div className="min-w-0">
             <p className="text-[12px] font-semibold text-blue-100">Sales Hub · Client mailings</p>
             <h1 className="mt-2 text-[28px] font-bold tracking-tight lg:text-[36px]">Create a branded client email</h1>
             <p className="mt-2 max-w-3xl text-[13px] leading-6 text-blue-50">Select specific clients or everyone, add new verified addresses, refine the message, include a campaign image, and deliver every email privately.</p>
@@ -537,7 +537,7 @@ export default function ClientMailingsPage() {
       <div className="grid gap-5 xl:grid-cols-[340px_minmax(0,1fr)_380px]">
         <section className="rounded-[22px] border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between gap-3">
-            <div><h2 className="text-[16px] font-bold text-[#0D1B39]">Choose recipients</h2><p className="mt-1 text-[11px] text-slate-500">Account holders and manual client leads with email are shown.</p></div>
+            <div className="min-w-0"><h2 className="text-[16px] font-bold text-[#0D1B39]">Choose recipients</h2><p className="mt-1 text-[11px] text-slate-500">Account holders and manual client leads with email are shown.</p></div>
             <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-[#0A4FE8]">{clients.length}</span>
           </div>
           <button type="button" onClick={() => setShowAddClient((current) => !current)} className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-blue-100 bg-white px-3 text-[11px] font-semibold text-[#0A4FE8] transition hover:bg-blue-50">
@@ -572,10 +572,10 @@ export default function ClientMailingsPage() {
 
         <section className="rounded-[22px] border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div><h2 className="flex items-center gap-2 text-[16px] font-bold text-[#0D1B39]"><PenLine className="h-4 w-4 text-[#0A4FE8]" />{editingScheduled ? "Edit scheduled email" : "Write the email"}</h2><p className="mt-1 text-[11px] text-slate-500">{editingScheduled ? "Content and recipient changes are saved automatically." : "The draft is saved automatically."}</p></div>
+            <div className="min-w-0 flex-1"><h2 className="flex items-center gap-2 text-[16px] font-bold text-[#0D1B39]"><PenLine className="h-4 w-4 text-[#0A4FE8]" />{editingScheduled ? "Edit scheduled email" : "Write the email"}</h2><p className="mt-1 text-[11px] text-slate-500">{editingScheduled ? "Content and recipient changes are saved automatically." : "The draft is saved automatically."}</p></div>
             <span className={`text-[11px] ${saveStatus === "error" ? "text-red-600" : "text-slate-500"}`}>{saveStatus === "saving" ? "Saving…" : saveStatus === "saved" ? editingScheduled ? "Changes saved" : "Draft saved" : saveStatus === "error" ? "Changes could not be saved" : ""}</span>
           </div>
-          {editingScheduled && <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-blue-100 bg-blue-50/60 p-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-start gap-2"><CalendarClock className="mt-0.5 h-4 w-4 text-[#0A4FE8]" /><div><p className="text-[11px] font-semibold text-[#0D1B39]">This mailing is currently scheduled</p><p className="mt-0.5 text-[10px] text-slate-500">Use Update schedule after changing its delivery time.</p></div></div><button type="button" onClick={() => { resetComposer(); void load(); }} className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-[10px] font-semibold text-slate-600">Return to my draft</button></div>}
+          {editingScheduled && <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-blue-100 bg-blue-50/60 p-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-start gap-2"><CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-[#0A4FE8]" /><div className="min-w-0"><p className="text-[11px] font-semibold text-[#0D1B39]">This mailing is currently scheduled</p><p className="mt-0.5 text-[10px] text-slate-500">Use Update schedule after changing its delivery time.</p></div></div><button type="button" onClick={() => { resetComposer(); void load(); }} className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-[10px] font-semibold text-slate-600">Return to my draft</button></div>}
           <label className="mt-5 block text-[11px] font-semibold text-[#0D1B39]">Subject</label>
           <input value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={200} placeholder="A clear reason to open this email" className="mt-1.5 h-12 w-full rounded-xl border border-slate-200 px-4 text-[13px] outline-none focus:border-[#0A4FE8]" />
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
@@ -589,7 +589,7 @@ export default function ClientMailingsPage() {
 
           <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div><p className="flex items-center gap-2 text-[12px] font-semibold text-[#0D1B39]"><ImageIcon className="h-4 w-4 text-[#0A4FE8]" />Cover or advert image</p><p className="mt-1 text-[10px] text-slate-500">PNG, JPEG, WebP or GIF, up to 8MB. The image is secured and embedded directly in each email.</p></div>
+              <div className="min-w-0 flex-1"><p className="flex items-center gap-2 text-[12px] font-semibold text-[#0D1B39]"><ImageIcon className="h-4 w-4 text-[#0A4FE8]" />Cover or advert image</p><p className="mt-1 text-[10px] text-slate-500">PNG, JPEG, WebP or GIF, up to 8MB. The image is secured and embedded directly in each email.</p></div>
               <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-blue-100 bg-white px-3 text-[11px] font-semibold text-[#0A4FE8]">{uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}{uploading ? "Uploading…" : coverPath ? "Replace image" : "Upload image"}</button>
               <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => void uploadCover(event.target.files?.[0] || null)} className="sr-only" />
             </div>
@@ -597,7 +597,7 @@ export default function ClientMailingsPage() {
           </div>
 
           <div className="mt-5 rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
-            <div className="flex items-start gap-2"><Clock3 className="mt-0.5 h-4 w-4 text-[#0A4FE8]" /><div><p className="text-[12px] font-semibold text-[#0D1B39]">Schedule delivery</p><p className="mt-0.5 text-[10px] leading-4 text-slate-500">Choose the date and time in West Africa Time (WAT). Delivery runs automatically and each address remains private.</p></div></div>
+            <div className="flex items-start gap-2"><Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-[#0A4FE8]" /><div className="min-w-0"><p className="text-[12px] font-semibold text-[#0D1B39]">Schedule delivery</p><p className="mt-0.5 text-[10px] leading-4 text-slate-500">Choose the date and time in West Africa Time (WAT). Delivery runs automatically and each address remains private.</p></div></div>
             <div className="mt-3 flex flex-col gap-2 sm:flex-row">
               <input type="datetime-local" value={scheduleAt} min={earliestScheduleValue()} onChange={(event) => setScheduleAt(event.target.value)} className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-[12px] text-[#0D1B39] outline-none focus:border-[#0A4FE8]" />
               <button type="button" disabled={sending || scheduling || uploading || Boolean(aiBusy)} onClick={() => void scheduleCampaign()} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-4 text-[11px] font-semibold text-[#0A4FE8] disabled:opacity-50">{scheduling ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />}{scheduling ? "Scheduling…" : editingScheduled ? "Update schedule" : "Schedule email"}</button>
@@ -620,7 +620,7 @@ export default function ClientMailingsPage() {
           </section>
 
           <section className="rounded-[22px] border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-[15px] font-bold text-[#0D1B39]"><CalendarClock className="h-4 w-4 text-[#0A4FE8]" />Scheduled mailings</h2><span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-[#0A4FE8]">{scheduledCampaigns.length}</span></div>
+            <div className="flex items-center justify-between gap-3"><h2 className="flex min-w-0 items-center gap-2 text-[15px] font-bold text-[#0D1B39]"><CalendarClock className="h-4 w-4 text-[#0A4FE8]" />Scheduled mailings</h2><span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-[#0A4FE8]">{scheduledCampaigns.length}</span></div>
             <div className="mt-3 space-y-2">
               {scheduledCampaigns.length === 0 ? <p className="rounded-xl bg-slate-50 p-4 text-center text-[11px] text-slate-400">Scheduled emails will appear here.</p> : scheduledCampaigns.map((campaign) => <div key={campaign.id} className={`rounded-xl border p-3 ${draftId === campaign.id ? "border-blue-200 bg-blue-50/50" : "border-slate-100"}`}>
                 <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="line-clamp-2 text-[11px] font-semibold text-[#0D1B39]">{campaign.subject}</p><p className="mt-1 flex items-center gap-1 text-[9px] text-slate-500"><Clock3 className="h-3 w-3" />{formatDate(campaign.scheduled_for)}</p></div><span className="shrink-0 rounded-full bg-blue-50 px-2 py-0.5 text-[9px] font-semibold text-[#0A4FE8]">Scheduled</span></div>
@@ -632,7 +632,7 @@ export default function ClientMailingsPage() {
           <section className="rounded-[22px] border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="text-[15px] font-bold text-[#0D1B39]">Recent mailings</h2>
             <div className="mt-3 space-y-2">
-              {campaigns.length === 0 ? <p className="rounded-xl bg-slate-50 p-4 text-center text-[11px] text-slate-400">Sent campaigns will appear here.</p> : campaigns.slice(0, 8).map((campaign) => <div key={campaign.id} className="rounded-xl border border-slate-100 p-3"><div className="flex items-start justify-between gap-3"><p className="line-clamp-2 text-[11px] font-semibold text-[#0D1B39]">{campaign.subject}</p><span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold ${campaign.failed_count ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>{campaign.failed_count ? "Needs attention" : "Sent"}</span></div><div className="mt-2 flex items-center justify-between text-[9px] text-slate-400"><span>{campaign.sent_count}/{campaign.recipient_count} delivered</span><span>{formatDate(campaign.sent_at)}</span></div></div>)}
+              {campaigns.length === 0 ? <p className="rounded-xl bg-slate-50 p-4 text-center text-[11px] text-slate-400">Sent campaigns will appear here.</p> : campaigns.slice(0, 8).map((campaign) => <div key={campaign.id} className="rounded-xl border border-slate-100 p-3"><div className="flex items-start justify-between gap-3"><p className="min-w-0 flex-1 line-clamp-2 text-[11px] font-semibold text-[#0D1B39]">{campaign.subject}</p><span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold ${campaign.failed_count ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>{campaign.failed_count ? "Needs attention" : "Sent"}</span></div><div className="mt-2 flex items-center justify-between text-[9px] text-slate-400"><span>{campaign.sent_count}/{campaign.recipient_count} delivered</span><span>{formatDate(campaign.sent_at)}</span></div></div>)}
             </div>
           </section>
         </aside>

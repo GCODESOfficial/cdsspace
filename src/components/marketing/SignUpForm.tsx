@@ -119,7 +119,7 @@ export const SignUpForm = ({
                             placeholder="Enter your full name"
                             disabled={isLoading}
                             style={{ borderRadius: "inherit" }}
-                            className="w-full bg-transparent outline-none text-brand-navy text-[13px] lg:text-[14px] 2xl:text-[15px] font-medium placeholder:text-brand-mute disabled:opacity-50"
+                            className="w-full bg-transparent outline-none text-brand-navy text-[16px] lg:text-[14px] 2xl:text-[15px] font-medium placeholder:text-brand-mute disabled:opacity-50"
                         />
                     </div>
                     {errors.fullName && <span className="text-red-500 text-[11px] lg:text-[12px] 2xl:text-[13px]">{errors.fullName.message}</span>}
@@ -136,7 +136,7 @@ export const SignUpForm = ({
                             readOnly={Boolean(clientInvite && invitedEmail)}
                             disabled={isLoading}
                             style={{ borderRadius: "inherit" }}
-                            className="w-full bg-transparent outline-none text-brand-navy text-[13px] lg:text-[14px] 2xl:text-[15px] font-medium placeholder:text-brand-mute disabled:opacity-50"
+                            className="w-full bg-transparent outline-none text-brand-navy text-[16px] lg:text-[14px] 2xl:text-[15px] font-medium placeholder:text-brand-mute disabled:opacity-50"
                         />
                     </div>
                     {errors.email && <span className="text-red-500 text-[11px] lg:text-[12px] 2xl:text-[13px]">{errors.email.message}</span>}
@@ -155,7 +155,7 @@ export const SignUpForm = ({
                             placeholder="Enter your company's name"
                             disabled={isLoading}
                             style={{ borderRadius: "inherit" }}
-                            className="w-full bg-transparent outline-none text-brand-navy text-[13px] lg:text-[14px] 2xl:text-[15px] font-medium placeholder:text-brand-mute disabled:opacity-50"
+                            className="w-full bg-transparent outline-none text-brand-navy text-[16px] lg:text-[14px] 2xl:text-[15px] font-medium placeholder:text-brand-mute disabled:opacity-50"
                         />
                     </div>
                 </div>
@@ -190,7 +190,7 @@ export const SignUpForm = ({
                             placeholder="Create a password"
                             disabled={isLoading}
                             style={{ borderRadius: "inherit" }}
-                            className="w-full bg-transparent outline-none text-brand-navy text-[13px] lg:text-[14px] 2xl:text-[15px] font-medium placeholder:text-brand-mute disabled:opacity-50"
+                            className="w-full bg-transparent outline-none text-brand-navy text-[16px] lg:text-[14px] 2xl:text-[15px] font-medium placeholder:text-brand-mute disabled:opacity-50"
                         />
                         <button
                             type="button"

@@ -102,11 +102,19 @@ export async function GET() {
 
   const recentProjects = projects.slice(0, 5);
 
+  // Requests of their own still waiting on an answer, for the header badge.
+  const openRequests = await glashQuery<{ total: number }>(
+    `select count(*)::int as total from public.team_requests
+      where team_member_id = $1::uuid and status in ('submitted', 'in_review', 'needs_info')`,
+    [session.id],
+  ).catch(() => []);
+
   return NextResponse.json({
     ok: true,
     data: {
       member: { full_name: session.full_name, role_title: session.role_title },
       stats: {
+        open_requests: Number(openRequests[0]?.total || 0),
         assigned_work: projects.length,
         unread_messages: unreadMessages.length,
         upcoming_meetings: upcomingMeetings.length,

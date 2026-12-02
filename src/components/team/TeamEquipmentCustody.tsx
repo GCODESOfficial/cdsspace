@@ -88,8 +88,8 @@ export function TeamEquipmentCustody() {
         <ul className="mt-5 flex flex-col gap-3">
           {agreements.map((item) => (
             <li key={item.id} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
+              <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
+                <div className="min-w-0 flex-1">
                   <p className="font-semibold text-brand-navy">{item.device_name}</p>
                   <p className="mt-0.5 font-mono text-[11px] text-brand-blue">{item.asset_tag}</p>
                   <p className="mt-1.5 text-[12px] text-brand-body">

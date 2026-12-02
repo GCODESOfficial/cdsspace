@@ -205,7 +205,7 @@ export default function AdminDashboard() {
 
 			{/* Quick Actions */}
 			<div className="mb-8">
-				<h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Quick Actions</h2>
+				<h2 className="text-sm font-semibold text-gray-400 mb-4">Quick actions</h2>
 				<div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:gap-3">
 					{can("dashboard.quick_actions") && <ActionPill icon={<Star className="w-4 h-4" />} label="Feature Brands" onClick={() => setIsBrandsModalOpen(true)} />}
 					{can("dashboard.quick_actions") && <ActionPill icon={<Megaphone className="w-4 h-4" />} label="Manage Ads" onClick={() => setIsAdModalOpen(true)} />}
@@ -370,7 +370,7 @@ function AccessInfoCard({ icon, label, value }: { icon: React.ReactNode; label: 
 	return (
 		<div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
 			<div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#0A4FE8]">{icon}</div>
-			<p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">{label}</p>
+			<p className="text-[11px] text-gray-400 font-semibold">{label}</p>
 			<p className="mt-1 text-lg font-bold text-[#0D1B39] leading-tight">{value}</p>
 		</div>
 	);
@@ -381,7 +381,7 @@ function ProfileRow({ icon, label, value }: { icon: React.ReactNode; label: stri
 		<div className="flex items-start gap-3">
 			<div className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-lg bg-gray-50 text-gray-400">{icon}</div>
 			<div className="min-w-0">
-				<p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">{label}</p>
+				<p className="text-[11px] text-gray-400 font-semibold">{label}</p>
 				<p className="mt-0.5 break-words text-sm font-medium text-[#0D1B39]">{value}</p>
 			</div>
 		</div>
@@ -407,7 +407,7 @@ function PermissionGroupCard({
 					{route && <p className="mt-0.5 text-xs text-gray-400">{route}</p>}
 				</div>
 				{hasFullGroup && (
-					<span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-emerald-700 ring-1 ring-emerald-100">
+					<span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-100">
 						<CheckCircle2 className="h-3.5 w-3.5" />
 						Full section
 					</span>

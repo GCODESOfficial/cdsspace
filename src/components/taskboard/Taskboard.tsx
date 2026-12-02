@@ -30,6 +30,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Circle,
+  Clock,
   Copy,
   File,
   FileText,
@@ -46,7 +47,7 @@ import {
   Send,
   Plus,
   RefreshCw,
-  Repeat,
+  RotateCw,
   ClipboardList,
   Trash2,
   Upload,
@@ -55,19 +56,10 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { appAlert, appConfirm } from "@/lib/app-notify";
+import { appAlert, appConfirm, appPrompt } from "@/lib/app-notify";
 import { TaskDeliveryModal } from "@/components/taskboard/TaskDeliveryModal";
 import { TASK_DELIVERY_TONES, taskDeliveryBadge, taskDeliveryWasSubmitted } from "@/lib/taskboard/delivery-status";
 import { PlatformMediaViewer } from "@/components/media/PlatformMediaViewer";
-import {
-  EVERY_DAY,
-  REPEAT_DAY_NAMES,
-  REPEAT_DAY_ORDER,
-  REPEAT_DAY_SHORT,
-  WEEKDAYS,
-  cleanRepeatDays,
-  repeatLabel,
-} from "@/lib/taskboard/repeat";
 import {
   TASKBOARD_COLORS,
   TASK_PRIORITIES,
@@ -81,6 +73,17 @@ import {
   type TaskboardPayload,
   type TaskboardTask,
 } from "@/lib/taskboard/types";
+import {
+  canCompleteDirectly,
+  canReviewTask,
+  repeatSummary,
+  reviewLabel,
+  TASK_REPEAT_RULES,
+  type TaskRepeatRule,
+} from "@/lib/taskboard/review";
+
+/** How many files one selection can attach to a task. */
+const MAX_FILES_PER_SELECTION = 30;
 
 interface Props {
   portal: "admin" | "team";
@@ -89,7 +92,11 @@ interface Props {
 type TaskCompletionPatch = Pick<
   TaskboardTask,
   "completed_at" | "completed_by_kind" | "completed_by_id" | "completed_by_name"
+  | "review_state" | "submitted_at" | "submitted_by_kind" | "submitted_by_id" | "submitted_by_name" | "review_note"
 >;
+
+/** The viewer, in the shape the completion rules read. */
+type BoardActor = { kind: "admin" | "team"; id: string; canManageBoard: boolean };
 
 type Modal =
   | { type: "board" }
@@ -222,6 +229,15 @@ export function Taskboard({ portal }: Props) {
     if (!res.ok || !json.ok) throw new Error(json.error || "Taskboard request failed.");
     return json;
   }, [data?.board?.id, portal]);
+
+  // Who the viewer is, in the shape the completion and review rules read. The
+  // server decides either way; this only keeps the board from offering a
+  // button that would be refused.
+  const actor = useMemo<BoardActor>(() => ({
+    kind: data?.viewer.kind || "team",
+    id: data?.viewer.id || "",
+    canManageBoard: Boolean(data?.viewer.can_manage),
+  }), [data?.viewer.kind, data?.viewer.id, data?.viewer.can_manage]);
 
   const updateTaskCompletion = useCallback((taskId: string, completion: TaskCompletionPatch) => {
     setLists((current) => current.map((list) => ({
@@ -553,6 +569,7 @@ export function Taskboard({ portal }: Props) {
                       .map((other) => ({ id: other.id, title: other.title }))}
                     portal={portal}
                     boardMembers={data.members}
+                    actor={actor}
                     canEdit={data.viewer.can_edit}
                     canManage={
                       data.viewer.can_manage
@@ -666,6 +683,7 @@ function TaskList({
   list,
   mergeTargets,
   boardMembers,
+  actor,
   canEdit,
   canManage,
   canReorder,
@@ -680,6 +698,7 @@ function TaskList({
   mergeTargets: Array<{ id: string; title: string }>;
   portal: "admin" | "team";
   boardMembers: TaskboardMember[];
+  actor: BoardActor;
   canEdit: boolean;
   canManage: boolean;
   canReorder: boolean;
@@ -916,6 +935,7 @@ function TaskList({
               key={task.id}
               task={task}
               boardMembers={boardMembers}
+              actor={actor}
               onOpen={() => onOpenTask(task)}
               onCompletionChange={(taskId, completion) => {
                 if (completion.completed_at) setAchievedOpen(false);
@@ -978,6 +998,7 @@ function TaskList({
                     key={task.id}
                     task={task}
                     boardMembers={boardMembers}
+                    actor={actor}
                     disableDrag
                     onOpen={() => onOpenTask(task)}
                     onCompletionChange={onTaskCompletionChange}
@@ -996,6 +1017,7 @@ function TaskList({
 
 function TaskCard({
   task,
+  actor,
   onOpen,
   onCompletionChange,
   onReload,
@@ -1004,6 +1026,7 @@ function TaskCard({
 }: {
   task: TaskboardTask;
   boardMembers: TaskboardMember[];
+  actor: BoardActor;
   onOpen: () => void;
   onCompletionChange: (taskId: string, completion: TaskCompletionPatch) => void;
   onReload: () => Promise<void>;
@@ -1011,6 +1034,12 @@ function TaskCard({
   disableDrag?: boolean;
 }) {
   const [completionSaving, setCompletionSaving] = useState(false);
+  const [reviewSaving, setReviewSaving] = useState("");
+  // Whoever raised the task closes it. Anyone else hands it in, and it waits
+  // here rather than disappearing into the completed pile unseen.
+  const mayClose = canCompleteDirectly(actor, task);
+  const mayReview = canReviewTask(actor, task);
+  const waiting = !task.completed_at && !!task.review_state;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: taskDndId(task.id),
     data: { type: "task", taskId: task.id, listId: task.list_id },
@@ -1021,18 +1050,27 @@ function TaskCard({
   async function toggleComplete(event: React.MouseEvent) {
     event.stopPropagation();
     if (completionSaving) return;
-    const completed = !task.completed_at;
+    const completed = !task.completed_at && !waiting;
     const previous: TaskCompletionPatch = {
       completed_at: task.completed_at,
       completed_by_kind: task.completed_by_kind,
       completed_by_id: task.completed_by_id,
       completed_by_name: task.completed_by_name,
+      review_state: task.review_state,
+      submitted_at: task.submitted_at,
+      submitted_by_kind: task.submitted_by_kind,
+      submitted_by_id: task.submitted_by_id,
+      submitted_by_name: task.submitted_by_name,
+      review_note: task.review_note,
     };
     onCompletionChange(task.id, {
-      completed_at: completed ? new Date().toISOString() : null,
-      completed_by_kind: completed ? task.completed_by_kind : null,
-      completed_by_id: completed ? task.completed_by_id : null,
-      completed_by_name: completed ? task.completed_by_name : null,
+      ...previous,
+      completed_at: completed && mayClose ? new Date().toISOString() : null,
+      completed_by_kind: completed && mayClose ? task.completed_by_kind : null,
+      completed_by_id: completed && mayClose ? task.completed_by_id : null,
+      completed_by_name: completed && mayClose ? task.completed_by_name : null,
+      review_state: completed ? (mayClose ? null : "submitted") : null,
+      review_note: completed ? null : task.review_note,
     });
     setCompletionSaving(true);
     try {
@@ -1041,22 +1079,56 @@ function TaskCard({
         completed,
       });
       const persisted = result?.task as (TaskCompletionPatch & { id?: string }) | undefined;
-      if (!persisted || persisted.id !== task.id || Boolean(persisted.completed_at) !== completed) {
+      const submitted = result?.submitted === true;
+      if (!persisted || persisted.id !== task.id || (!submitted && Boolean(persisted.completed_at) !== completed)) {
         throw new Error("The task completion state was not saved.");
       }
       onCompletionChange(task.id, persisted);
-      if (result?.next_task_id) {
-        // A repeating task raised its next round; load it onto the board.
-        toast.success(`Task moved to Achieved. It repeats (${repeatLabel(task.repeat_days)}), so the next one is on the list.`);
-        void onReload();
-      } else {
-        toast.success(completed ? "Task moved to Achieved." : "Task reopened.");
-      }
+      // A repeating task raises its successor on the server, so the board is
+      // reloaded to show it rather than waiting for the next visit.
+      if (result?.repeated) void onReload();
+      toast.success(
+        submitted
+          ? "Submitted for review. It stays here until the person who raised it approves it."
+          : completed ? "Task moved to Achieved." : "Task reopened.",
+      );
     } catch (error) {
       onCompletionChange(task.id, previous);
       toast.error(error instanceof Error ? error.message : "Could not update task.");
     } finally {
       setCompletionSaving(false);
+    }
+  }
+
+  /** Accept the work, start reviewing it, or send it back with a reason. */
+  async function decide(decision: "in_review" | "approve" | "changes", event: React.MouseEvent) {
+    event.stopPropagation();
+    if (reviewSaving) return;
+    let note: string | null = null;
+    if (decision === "changes") {
+      note = await appPrompt({
+        title: "Send it back",
+        message: `What needs changing on "${task.title}"?`,
+        defaultValue: task.review_note || "",
+        placeholder: "The part to redo, and what good looks like",
+        confirmLabel: "Send back",
+      });
+      if (note === null) return;
+    }
+    setReviewSaving(decision);
+    try {
+      const result = await post("set_task_review", { task_id: task.id, decision, note });
+      if (result?.task) onCompletionChange(task.id, result.task as TaskCompletionPatch);
+      if (result?.repeated) void onReload();
+      toast.success(
+        decision === "approve" ? "Approved and moved to Achieved."
+        : decision === "changes" ? "Sent back with your note."
+        : "Marked as under review.",
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update the review.");
+    } finally {
+      setReviewSaving("");
     }
   }
 
@@ -1069,13 +1141,16 @@ function TaskCard({
     >
       <div className="flex items-start gap-2">
         <button type="button" onClick={toggleComplete} disabled={completionSaving}
-          className="mt-0.5 shrink-0 text-slate-300 hover:text-emerald-600 disabled:cursor-wait disabled:opacity-60"
-          aria-label={task.completed_at ? "Reopen task" : "Complete task"}>
+          className={`mt-0.5 shrink-0 disabled:cursor-wait disabled:opacity-60 ${waiting ? "text-amber-500" : "text-slate-300 hover:text-emerald-600"}`}
+          title={waiting ? "Waiting on review" : mayClose ? "Mark this task complete" : "Submit this for review by whoever raised it"}
+          aria-label={task.completed_at ? "Reopen task" : waiting ? "Withdraw this submission" : mayClose ? "Complete task" : "Submit task for review"}>
           {completionSaving
             ? <Loader2 className="h-4.5 w-4.5 animate-spin text-[#0A4FE8]" />
             : task.completed_at
               ? <CheckCircle2 className="h-4.5 w-4.5 text-emerald-600" />
-              : <Circle className="h-4.5 w-4.5" />}
+              : waiting
+                ? <Clock className="h-4.5 w-4.5" />
+                : <Circle className="h-4.5 w-4.5" />}
         </button>
         <div className="min-w-0 flex-1">
           <p className={`text-[13px] font-semibold leading-5 ${task.completed_at ? "text-slate-400 line-through" : "text-[#0D1B39]"}`}>
@@ -1095,6 +1170,19 @@ function TaskCard({
         <span className={`rounded-md px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide ${priorityClass(task.priority)}`}>
           {task.priority}
         </span>
+        {task.review_state && !task.completed_at && (
+          <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+            task.review_state === "changes_requested" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"
+          }`}>
+            <Clock className="h-3 w-3" /> {reviewLabel(task.review_state)}
+          </span>
+        )}
+        {task.repeat_rule && (
+          <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#0A4FE8]"
+            title={repeatSummary({ rule: task.repeat_rule, interval: task.repeat_interval, days: task.repeat_days, until: task.repeat_until })}>
+            <RotateCw className="h-3 w-3" /> Repeats
+          </span>
+        )}
         {taskDeliveryBadge(task.delivery_status) && (
           <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${TASK_DELIVERY_TONES[taskDeliveryBadge(task.delivery_status)!.tone]}`}>
             <Package className="h-3 w-3" /> {taskDeliveryBadge(task.delivery_status)!.label}
@@ -1105,11 +1193,6 @@ function TaskCard({
             isOverdue(task) ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-500"
           }`}>
             <Calendar className="h-3 w-3" /> {friendlyDue(task.due_at)}
-          </span>
-        )}
-        {!task.completed_at && cleanRepeatDays(task.repeat_days) && (
-          <span title={`Repeats: ${repeatLabel(task.repeat_days)}`} className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#0A4FE8]">
-            <Repeat className="h-3 w-3" /> {repeatLabel(task.repeat_days)}
           </span>
         )}
         {task.attachments.length > 0 && (
@@ -1132,6 +1215,36 @@ function TaskCard({
           </span>
         )}
       </div>
+
+      {/* Submitted work says who handed it in, and gives the person who
+          raised it somewhere to accept it or send it back. */}
+      {waiting && (
+        <div className={`mt-2.5 rounded-lg border px-2.5 py-2 ${task.review_state === "changes_requested" ? "border-rose-100 bg-rose-50/60" : "border-amber-100 bg-amber-50/60"}`}>
+          <p className="text-[11px] leading-4 text-slate-600">
+            {task.review_state === "changes_requested"
+              ? <>Sent back{task.reviewed_by_name ? ` by ${task.reviewed_by_name}` : ""}{task.review_note ? `: ${task.review_note}` : "."}</>
+              : <>{task.submitted_by_name || "Someone"} marked this done{task.submitted_at ? ` on ${new Date(task.submitted_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}. {mayReview ? "It is waiting on you." : "Waiting on review."}</>}
+          </p>
+          {mayReview && task.review_state !== "changes_requested" && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <button type="button" onClick={(event) => decide("approve", event)} disabled={!!reviewSaving}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white disabled:opacity-60">
+                {reviewSaving === "approve" ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />} Approve
+              </button>
+              <button type="button" onClick={(event) => decide("changes", event)} disabled={!!reviewSaving}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 disabled:opacity-60">
+                {reviewSaving === "changes" ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCw className="h-3 w-3" />} Send back
+              </button>
+              {task.review_state === "submitted" && (
+                <button type="button" onClick={(event) => decide("in_review", event)} disabled={!!reviewSaving}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 disabled:opacity-60">
+                  {reviewSaving === "in_review" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Clock className="h-3 w-3" />} Under review
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </article>
   );
 }
@@ -1531,59 +1644,6 @@ function ActivityModal({ activity, onClose }: { activity: TaskboardPayload["acti
   );
 }
 
-/**
- * Alarm-style repeat: quick choices, then the days of the week. Completing a
- * repeating task brings the next one back on the next chosen day.
- */
-function RepeatPicker({ value, onChange }: { value: number[]; onChange: (days: number[]) => void }) {
-  const presets: Array<{ label: string; days: number[] }> = [
-    { label: "Never", days: [] },
-    { label: "Every day", days: EVERY_DAY },
-    { label: "Weekdays", days: WEEKDAYS },
-  ];
-  const matches = (days: number[]) => days.length === value.length && days.every((day) => value.includes(day));
-  const toggle = (day: number) =>
-    onChange(value.includes(day) ? value.filter((item) => item !== day) : [...value, day].sort((a, b) => a - b));
-  return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-      <div className="mb-2.5 flex items-center gap-2">
-        <Repeat className="h-4 w-4 text-[#0A4FE8]" />
-        <span className="text-[12px] font-semibold text-slate-600">Repeat</span>
-        <span className="ml-auto text-[12px] font-semibold text-[#0D1B39]">{repeatLabel(value)}</span>
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        {presets.map((preset) => (
-          <button key={preset.label} type="button" onClick={() => onChange(preset.days)} aria-pressed={matches(preset.days)}
-            className={`rounded-lg px-3 py-1.5 text-[11.5px] font-semibold transition ${
-              matches(preset.days) ? "bg-[#0A4FE8] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-[#0A4FE8]"
-            }`}>
-            {preset.label}
-          </button>
-        ))}
-      </div>
-      <div className="mt-2 grid grid-cols-7 gap-1">
-        {REPEAT_DAY_ORDER.map((day) => {
-          const on = value.includes(day);
-          return (
-            <button key={day} type="button" onClick={() => toggle(day)} aria-pressed={on}
-              aria-label={`Every ${REPEAT_DAY_NAMES[day]}`} title={`Every ${REPEAT_DAY_NAMES[day]}`}
-              className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
-                on ? "bg-[#0A4FE8] text-white" : "bg-white text-slate-500 ring-1 ring-slate-200 hover:text-[#0A4FE8]"
-              }`}>
-              {REPEAT_DAY_SHORT[day]}
-            </button>
-          );
-        })}
-      </div>
-      {value.length > 0 && (
-        <p className="mt-2 text-[10.5px] leading-4 text-slate-400">
-          When this task is completed, the next one comes back on the next chosen day.
-        </p>
-      )}
-    </div>
-  );
-}
-
 function TaskModal({ portal, task, members, boardMemberIds, lists, documents, canDuplicate, post, onClose, onChanged }: {
   portal: "admin" | "team";
   task: TaskboardTask;
@@ -1602,9 +1662,12 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
     priority: task.priority,
     list_id: task.list_id,
     due_at: dueInput(task.due_at),
-    repeat_days: cleanRepeatDays(task.repeat_days) || [],
     assignee_ids: task.assignees.map((member) => member.id),
     completed: !!task.completed_at,
+    repeat_rule: (task.repeat_rule || "") as TaskRepeatRule | "",
+    repeat_interval: task.repeat_interval || 1,
+    repeat_until: task.repeat_until ? task.repeat_until.slice(0, 10) : "",
+    repeat_days: task.repeat_days || [],
   });
   const [attachments, setAttachments] = useState<TaskboardAttachment[]>(task.attachments);
   const [comments, setComments] = useState<TaskboardComment[]>(task.comments || []);
@@ -1629,6 +1692,7 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
   const [deliveryOpen, setDeliveryOpen] = useState(false);
 
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
   const [link, setLink] = useState({ title: "", url: "" });
   const [selectedDoc, setSelectedDoc] = useState("");
 
@@ -1651,12 +1715,12 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
     if (!form.title.trim()) return toast.error("Task title is required.");
     setSaving(true);
     try {
-      const result = await post("update_task", {
+      await post("update_task", {
         task_id: task.id,
         ...form,
         due_at: form.due_at ? `${form.due_at}T17:00:00+01:00` : null,
       });
-      toast.success(result?.next_task_id ? "Task completed. The next one is on the list." : "Task updated.");
+      toast.success("Task updated.");
       await onChanged();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save task.");
@@ -1695,23 +1759,44 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
     }
   }
 
-  async function uploadFile(file: File) {
+  /**
+   * Attaches one file, or a whole selection. Each file is its own request and
+   * passes the server's checks on its own, so one refused file never loses the
+   * rest: what went wrong is listed by name at the end.
+   */
+  async function uploadFiles(selected: File[]) {
+    if (!selected.length) return;
+    const files = selected.slice(0, MAX_FILES_PER_SELECTION);
+    if (selected.length > files.length) toast.error(`Only the first ${MAX_FILES_PER_SELECTION} files were taken. Add the rest in another selection.`);
     setUploading(true);
-    try {
-      const formData = new FormData();
-      formData.set("portal", portal);
-      formData.set("task_id", task.id);
-      formData.set("file", file);
-      const res = await fetch("/api/taskboard/upload", { method: "POST", credentials: "include", body: formData });
-      const json = await res.json();
-      if (!res.ok || !json.ok) throw new Error(json.error || "Upload failed.");
-      setAttachments((current) => [...current, json.attachment]);
-      toast.success("File attached.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Upload failed.");
-    } finally {
-      setUploading(false);
-    }
+    setUploadProgress({ done: 0, total: files.length });
+    const failures: string[] = [];
+    let attached = 0;
+    const queue = [...files];
+    await Promise.all(Array.from({ length: Math.min(3, files.length) }, async () => {
+      for (;;) {
+        const file = queue.shift();
+        if (!file) return;
+        try {
+          const formData = new FormData();
+          formData.set("task_id", task.id);
+          formData.set("file", file);
+          const res = await fetch(`/api/taskboard/upload?portal=${portal}`, { method: "POST", credentials: "include", body: formData });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok || !json.ok) throw new Error(json.error || "Upload failed.");
+          attached += 1;
+          setAttachments((current) => [...current, json.attachment]);
+        } catch (error) {
+          failures.push(`${file.name}: ${error instanceof Error ? error.message : "Upload failed."}`);
+        } finally {
+          setUploadProgress((current) => current && { ...current, done: current.done + 1 });
+        }
+      }
+    }));
+    setUploading(false);
+    setUploadProgress(null);
+    if (attached) toast.success(attached === 1 ? "File attached." : `${attached} files attached.`);
+    for (const failure of failures) toast.error(failure);
   }
 
   // Paste an image (e.g. a screenshot from the clipboard) anywhere in the modal
@@ -1726,7 +1811,7 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
           const file = item.getAsFile();
           if (file) {
             event.preventDefault();
-            void uploadFile(file);
+            void uploadFiles([file]);
           }
           return;
         }
@@ -1815,16 +1900,92 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
               </select>
             </label>
           </div>
-          <RepeatPicker
-            value={form.repeat_days}
-            onChange={(repeatDays) => setForm((current) => ({ ...current, repeat_days: repeatDays }))}
-          />
+          {/* A repeating task raises the next one when this one is closed, so
+              a board left for a week comes back with one waiting, not seven. */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <label className="flex items-center gap-2">
+              <RotateCw className="h-3.5 w-3.5 text-[#0A4FE8]" />
+              <span className="text-[12.5px] font-semibold text-[#0D1B39]">Repeat this task</span>
+              <select
+                value={form.repeat_rule}
+                onChange={(event) => setForm({ ...form, repeat_rule: event.target.value as TaskRepeatRule | "" })}
+                className="ml-auto rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12px] text-[#0D1B39] outline-none focus:border-blue-300"
+              >
+                <option value="">Does not repeat</option>
+                {TASK_REPEAT_RULES.map((rule) => <option key={rule.value} value={rule.value}>{rule.label}</option>)}
+              </select>
+            </label>
+            {form.repeat_rule && (
+              <div className="mt-3 space-y-3">
+                {form.repeat_rule === "weekly" && (
+                  <div>
+                    <span className="mb-1.5 block text-[11px] text-slate-500">On these days</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label, day) => {
+                        const picked = form.repeat_days.includes(day);
+                        return (
+                          <button
+                            key={label}
+                            type="button"
+                            onClick={() => setForm({
+                              ...form,
+                              repeat_days: picked ? form.repeat_days.filter((entry) => entry !== day) : [...form.repeat_days, day].sort((a, b) => a - b),
+                            })}
+                            className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${picked ? "border-[#0A4FE8] bg-[#0A4FE8] text-white" : "border-slate-200 bg-white text-slate-600"}`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {form.repeat_rule !== "weekdays" && (
+                    <label>
+                      <span className="mb-1.5 block text-[11px] text-slate-500">
+                        Every {form.repeat_rule === "monthly" ? "n months" : form.repeat_rule === "weekly" ? "n weeks" : "n days"}
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={52}
+                        value={form.repeat_interval}
+                        onChange={(event) => setForm({ ...form, repeat_interval: Math.min(52, Math.max(1, Number(event.target.value) || 1)) })}
+                        className={fieldClass}
+                      />
+                    </label>
+                  )}
+                  <label>
+                    <span className="mb-1.5 block text-[11px] text-slate-500">Stop after <span className="text-slate-400">(optional)</span></span>
+                    <input type="date" value={form.repeat_until} onChange={(event) => setForm({ ...form, repeat_until: event.target.value })} className={fieldClass} />
+                  </label>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  {repeatSummary({ rule: form.repeat_rule, interval: form.repeat_interval, days: form.repeat_days, until: form.repeat_until || null })}. The next one is raised when this is completed or approved.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Work handed in by someone else, waiting on a decision. */}
+          {task.review_state && !task.completed_at && (
+            <div className={`rounded-xl border p-3 ${task.review_state === "changes_requested" ? "border-rose-100 bg-rose-50/60" : "border-amber-100 bg-amber-50/60"}`}>
+              <p className="text-[12.5px] font-semibold text-[#0D1B39]">{reviewLabel(task.review_state)}</p>
+              <p className="mt-0.5 text-[11.5px] leading-4 text-slate-600">
+                {task.review_state === "changes_requested"
+                  ? <>Sent back{task.reviewed_by_name ? ` by ${task.reviewed_by_name}` : ""}{task.review_note ? `: ${task.review_note}` : "."}</>
+                  : <>{task.submitted_by_name || "Someone"} submitted this{task.submitted_at ? ` on ${new Date(task.submitted_at).toLocaleString()}` : ""}. Approve or send it back from the card on the board.</>}
+              </p>
+            </div>
+          )}
+
           <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <input type="checkbox" checked={form.completed} onChange={(event) => setForm({ ...form, completed: event.target.checked })}
               className="h-4 w-4 rounded border-slate-300 text-emerald-600" />
             <span>
               <span className="block text-[12.5px] font-semibold text-[#0D1B39]">Mark task complete</span>
-              <span className="block text-[10.5px] text-slate-400">It remains visible and can be reopened.</span>
+              <span className="block text-[10.5px] text-slate-400">It remains visible and can be reopened. Only whoever raised the task, or a board manager, can close it here.</span>
             </span>
           </label>
           <div>
@@ -1873,11 +2034,11 @@ function TaskModal({ portal, task, members, boardMemberIds, lists, documents, ca
             <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Upload internal file</p>
             <label className="mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-blue-200 bg-blue-50/60 px-3 py-3 text-[11.5px] font-semibold text-[#0A4FE8] hover:bg-blue-50">
               {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              {uploading ? "Uploading…" : "Choose document or image"}
-              <input type="file" className="hidden" disabled={uploading} onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) void uploadFile(file);
+              {uploadProgress ? `Uploading ${uploadProgress.done} of ${uploadProgress.total}…` : "Choose documents or images"}
+              <input type="file" multiple className="hidden" disabled={uploading} onChange={(event) => {
+                const files = Array.from(event.target.files || []);
                 event.currentTarget.value = "";
+                void uploadFiles(files);
               }} />
             </label>
             <p className="mt-2 text-center text-[10.5px] text-slate-400">…or paste an image (Cmd/Ctrl + V) to attach it</p>

@@ -3,10 +3,14 @@ import "server-only";
 import jsPDF from "jspdf";
 import { installBrandFont } from "@/lib/pdf/pdf-fonts";
 import {
+  artFor,
+  PROCESS_COLUMN_LABELS,
   PROCESS_TABLE_COLORS,
   PROPOSAL_ART,
-  type ProposalArtKey,
+  proposalKind,
+  type ArtSlot,
   type ProposalDeck,
+  type ProposalKind,
 } from "@/lib/proposal-deck";
 import { renderProposalArt } from "@/lib/proposal-art";
 
@@ -17,6 +21,8 @@ export interface DealProposalDocument {
   target_url: string | null;
   created_at: string;
   deck: ProposalDeck;
+  /** Standard deck or Christmas offer. Decides the artwork and two column headings. */
+  kind?: ProposalKind | null;
 }
 
 const BLUE: [number, number, number] = [0, 80, 219];
@@ -46,6 +52,7 @@ export async function buildDealProposalPdf(
   // Mixed runs keep Neue Campton around characters the trial font lacks.
   installBrandFont(doc, { mixedRuns: true });
   const deck = proposal.deck;
+  const kind = proposalKind(proposal.kind);
 
   const setText = (color: [number, number, number], size: number, bold = false) => {
     doc.setFont("NeueCampton", bold ? "bold" : "normal");
@@ -133,17 +140,25 @@ export async function buildDealProposalPdf(
    * print and screen frame each illustration identically. Standalone artwork is
    * letterboxed inside its box the same way the web deck's `object-fit:
    * contain` does, so nothing is stretched. */
-  const ART_BOXES: Record<ProposalArtKey, { x: number; y: number; w: number; h: number }> = {
-    worldMap: { x: 0, y: HEIGHT * 0.3, w: WIDTH, h: HEIGHT * 0.7 },
-    flag: { x: WIDTH * 0.6, y: HEIGHT * 0.04, w: WIDTH * 0.4, h: HEIGHT * 0.78 },
-    people: { x: WIDTH * 0.66, y: HEIGHT * 0.12, w: WIDTH * 0.34, h: HEIGHT * 0.66 },
-    puzzle: { x: WIDTH * 0.66, y: 0, w: WIDTH * 0.34, h: HEIGHT * 0.78 },
-    keyhole: { x: WIDTH * 0.68, y: HEIGHT * 0.08, w: WIDTH * 0.32, h: HEIGHT * 0.76 },
+  const ART_BOXES: Record<ArtSlot, { x: number; y: number; w: number; h: number }> = {
+    // The standard cover art is a world map that spans the full width. The
+    // Christmas cover is a standalone figure, so it sits to the right of the
+    // title instead of running under it.
+    cover: kind === "xmas"
+      ? { x: WIDTH * 0.56, y: HEIGHT * 0.2, w: WIDTH * 0.4, h: HEIGHT * 0.66 }
+      : { x: 0, y: HEIGHT * 0.3, w: WIDTH, h: HEIGHT * 0.7 },
+    whoWeAre: { x: WIDTH * 0.6, y: HEIGHT * 0.04, w: WIDTH * 0.4, h: HEIGHT * 0.78 },
+    bigPicture: { x: WIDTH * 0.66, y: HEIGHT * 0.12, w: WIDTH * 0.34, h: HEIGHT * 0.66 },
+    opportunities: { x: WIDTH * 0.66, y: 0, w: WIDTH * 0.34, h: HEIGHT * 0.78 },
+    payoff: { x: WIDTH * 0.68, y: HEIGHT * 0.08, w: WIDTH * 0.32, h: HEIGHT * 0.76 },
   };
 
   /** The box the artwork actually occupies once it is letterboxed and centred. */
-  const fittedBox = (key: ProposalArtKey) => {
-    const box = ART_BOXES[key];
+  const fittedBox = (slot: ArtSlot) => {
+    const box = ART_BOXES[slot];
+    const key = artFor(kind, slot);
+    // A kind may leave a slot empty, and that page then prints without a figure.
+    if (!key) return box;
     const source = PROPOSAL_ART[key];
     if ("crop" in source) return box;
     const scale = Math.min(box.w / source.w, box.h / source.h);
@@ -154,14 +169,16 @@ export async function buildDealProposalPdf(
 
   // Rasterize every image up front so the drawing pass stays synchronous.
   const artEntries = await Promise.all(
-    (Object.keys(ART_BOXES) as ProposalArtKey[]).map(async (key) => {
-      const box = fittedBox(key);
-      return [key, await renderProposalArt(key, box.w, box.h)] as const;
+    (Object.keys(ART_BOXES) as ArtSlot[]).map(async (slot) => {
+      const key = artFor(kind, slot);
+      if (!key) return [slot, null] as const;
+      const box = fittedBox(slot);
+      return [slot, await renderProposalArt(key, box.w, box.h)] as const;
     }),
   );
   const artwork = new Map(artEntries);
 
-  const art = (key: ProposalArtKey) => {
+  const art = (key: ArtSlot) => {
     const bytes = artwork.get(key);
     if (!bytes) return;
     const box = fittedBox(key);
@@ -185,12 +202,18 @@ export async function buildDealProposalPdf(
   }
   if (!usedCoverImage) {
     slide(true);
-    art("worldMap");
+    art("cover");
     setText([255, 255, 255], 40, true);
     doc.setLineHeightFactor(1.08);
-    const titleLines = wrap(deck.cover.title, WIDTH - MARGIN * 2 - 150, 40, true);
+    // The standard cover art sits low and wide, so the text may use most of
+    // the slide. The Christmas figure stands to the right at full height, so
+    // the column has to stop before it or the subtitle runs across a gift box.
+    const coverTextWidth = kind === "xmas"
+      ? WIDTH * 0.52 - MARGIN
+      : WIDTH - MARGIN * 2 - 150;
+    const titleLines = wrap(deck.cover.title, coverTextWidth, 40, true);
     doc.text(titleLines, MARGIN, 120);
-    paragraph(deck.cover.subtitle, MARGIN, 130 + titleLines.length * 40 * 1.08, WIDTH - MARGIN * 2 - 150, { size: 17, color: [226, 236, 255] });
+    paragraph(deck.cover.subtitle, MARGIN, 130 + titleLines.length * 40 * 1.08, coverTextWidth, { size: 17, color: [226, 236, 255] });
     setText([255, 255, 255], 12, true);
     doc.text(`Prepared for ${deck.cover.prepared_for || proposal.brand_name}`, MARGIN, HEIGHT - 110);
     setText([210, 226, 255], 11);
@@ -204,7 +227,7 @@ export async function buildDealProposalPdf(
   // 2. Who We Are
   doc.addPage();
   slide(false);
-  art("flag");
+  art("whoWeAre");
   let y = heading(deck.who_we_are.heading) + 18;
   deck.who_we_are.body.forEach((entry) => {
     y = paragraph(entry, MARGIN, y, WIDTH - MARGIN * 2 - 220, { size: 12.5 }) + 12;
@@ -214,7 +237,7 @@ export async function buildDealProposalPdf(
   // 3. The Big Picture
   doc.addPage();
   slide(false);
-  art("people");
+  art("bigPicture");
   y = heading(deck.big_picture.heading) + 16;
   y = paragraph(deck.big_picture.intro, MARGIN, y, WIDTH - MARGIN * 2 - 200, { size: 12.5 }) + 16;
   deck.big_picture.outcomes.forEach((outcome) => {
@@ -225,18 +248,23 @@ export async function buildDealProposalPdf(
   });
   footer(3);
 
-  // 4. Rewind
-  doc.addPage();
-  slide(true);
-  art("puzzle");
-  y = heading(deck.rewind.heading, true) + 16;
-  y = paragraph(deck.rewind.intro, MARGIN, y, WIDTH - MARGIN * 2 - 240, { size: 13, color: [226, 236, 255] }) + 14;
-  bullets(deck.rewind.problems, MARGIN, y, WIDTH - MARGIN * 2 - 240, { size: 11.5, color: [240, 245, 255], dot: [255, 255, 255] });
-  footer(4, true);
+  /*
+   * The Rewind page, which read "Present Position" on a written proposal, used
+   * to sit here as page four.
+   *
+   * It was removed because readers were stopping on it: a dark page of what is
+   * wrong with them, placed before anything on offer. Its problems still feed
+   * the Problem column of the process table, so the argument survives beside
+   * the step that answers it. The attached PDF has to match the live proposal
+   * page for page, so it goes from here too.
+   */
 
-  // 5. The Opportunities
+  // 4. The Opportunities
   doc.addPage();
   slide(false);
+  // The artwork the removed page carried. The opportunities page had none of
+  // its own and is the page that took its place.
+  art("opportunities");
   y = heading(deck.opportunities.heading) + 14;
   y = paragraph(deck.opportunities.intro, MARGIN, y, WIDTH - MARGIN * 2 - 200, { size: 12 }) + 14;
   const cardWidth = (WIDTH - MARGIN * 2 - 12) / 2;
@@ -256,9 +284,9 @@ export async function buildDealProposalPdf(
       doc.text(item.value, cardX + 16, cardY + cardHeight - 14);
     }
   });
-  footer(5);
+  footer(4);
 
-  // 6. Our Process
+  // 5. Our Process
   doc.addPage();
   slide(false);
   setText(BLUE, 22, true);
@@ -270,9 +298,9 @@ export async function buildDealProposalPdf(
   // live text so it prints as sharply as the deck shows it.
   const hex = (value: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16)) as [number, number, number];
   const processColumns: Array<{ title: string; caption?: string; summary?: string; listLabel?: string; items: readonly string[]; output?: string }> = [
-    { title: "The Problem", items: deck.process.problems },
+    { title: PROCESS_COLUMN_LABELS[kind].first, items: deck.process.problems },
     ...deck.process.stages.map((stage) => ({ title: stage.step, caption: stage.caption, summary: stage.summary, listLabel: stage.list_label, items: stage.items, output: stage.output })),
-    { title: "The Payoff", items: deck.process.payoff },
+    { title: PROCESS_COLUMN_LABELS[kind].last, items: deck.process.payoff },
   ];
   const tableTop = 96;
   const headerHeight = 44;
@@ -332,21 +360,21 @@ export async function buildDealProposalPdf(
     }
   });
 
-  footer(6, false, deck.process.duration_note);
+  footer(5, false, deck.process.duration_note);
 
-  // 7. The Payoff
+  // 6. The Payoff
   doc.addPage();
   slide(true);
-  art("keyhole");
+  art("payoff");
   y = heading(deck.payoff.heading, true) + 14;
   y = paragraph(deck.payoff.intro, MARGIN, y, WIDTH - MARGIN * 2 - 240, { size: 12.5, color: [226, 236, 255] }) + 14;
   const payoffColumnWidth = (WIDTH - MARGIN * 2 - 240) / 2;
   const half = Math.ceil(deck.payoff.items.length / 2);
   bullets(deck.payoff.items.slice(0, half), MARGIN, y, payoffColumnWidth, { size: 11, color: [240, 245, 255], dot: [255, 255, 255] });
   bullets(deck.payoff.items.slice(half), MARGIN + payoffColumnWidth + 24, y, payoffColumnWidth, { size: 11, color: [240, 245, 255], dot: [255, 255, 255] });
-  footer(7, true);
+  footer(6, true);
 
-  // 8. Kickoff
+  // 7. Kickoff
   doc.addPage();
   slide(false);
   y = heading(deck.kickoff.heading) + 14;
@@ -366,20 +394,45 @@ export async function buildDealProposalPdf(
     doc.text(wrap(step.title, stepWidth - 28, 10.5, true).slice(0, 3), x + 14, y + 56);
     paragraph(step.detail, x + 14, y + 92, stepWidth - 28, { size: 8.5, color: index === 0 ? [226, 236, 255] : MUTED, leading: 1.35 });
   });
-  footer(8);
+  footer(7);
 
-  // 9. Call to action
+  // 8. Call to action
   doc.addPage();
   slide(true);
   y = heading(deck.cta.heading, true) + 14;
   y = paragraph(deck.cta.body, MARGIN, y, WIDTH - MARGIN * 2, { size: 13, color: [226, 236, 255] }) + 24;
+  // Both buttons are live links in the PDF, not pictures of buttons: a reader
+  // with the file open should be able to book or reply from it, and the one
+  // who wants to ask something first is the one a single "book a time" loses.
+  const BUTTON_W = 190;
+  const BUTTON_H = 40;
+  const replyX = MARGIN + 206;
+  const replyUrl = `mailto:${deck.cta.email}?subject=${encodeURIComponent(`Re: ${deck.cover.title}`)}`;
+
   doc.setFillColor(255, 255, 255);
-  doc.roundedRect(MARGIN, y, 190, 40, 20, 20, "F");
+  doc.roundedRect(MARGIN, y, BUTTON_W, BUTTON_H, 20, 20, "F");
   setText(BLUE, 12, true);
-  doc.text(deck.cta.primary_label, MARGIN + 95, y + 25, { align: "center" });
+  doc.text(deck.cta.primary_label, MARGIN + BUTTON_W / 2, y + 25, { align: "center" });
+
+  doc.setDrawColor(255, 255, 255);
+  doc.setLineWidth(1.2);
+  doc.roundedRect(replyX, y, BUTTON_W, BUTTON_H, 20, 20, "S");
+  setText([255, 255, 255], 12, true);
+  doc.text(deck.cta.secondary_label, replyX + BUTTON_W / 2, y + 25, { align: "center" });
+
+  // The whole pill is the link, not just the words inside it.
+  //
+  // textWithLink measures the text and makes only that a hotspot, so a button
+  // 190 points wide was clickable across the 100 points its label happened to
+  // occupy. Everything a reader would read as the button - the padding, the
+  // rounded ends - did nothing, and a reader who pressed there and got no
+  // response concluded the button was decorative and stopped trying.
+  doc.link(MARGIN, y, BUTTON_W, BUTTON_H, { url: deck.cta.primary_url });
+  doc.link(replyX, y, BUTTON_W, BUTTON_H, { url: replyUrl });
+
   setText([219, 232, 255], 11);
   doc.textWithLink(deck.cta.primary_url, MARGIN, y + 70, { url: deck.cta.primary_url });
-  doc.text(deck.cta.email, MARGIN, y + 88);
+  doc.textWithLink(deck.cta.email, MARGIN, y + 88, { url: `mailto:${deck.cta.email}` });
   // The closing slide runs without footer chrome - the call to action already
   // carries the URL, and the deck ends here so the page count adds nothing.
 

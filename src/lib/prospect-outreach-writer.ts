@@ -13,6 +13,7 @@ import {
   friendlyCompanyName,
 } from "@/lib/ai/cds-voice";
 import { outreachGuidanceFor } from "@/lib/prospect-country-norms";
+import { stackPitch } from "@/lib/prospect-stack-pitch";
 
 export { friendlyCompanyName };
 
@@ -39,6 +40,10 @@ export interface OutreachCompany {
   website_findings?: string[];
   pain_points?: string[];
   brand_findings?: string[];
+  /** What the site is built with, as our own checker read it. */
+  website_stack?: string | null;
+  website_stack_platform?: string | null;
+  website_stack_confidence?: string | null;
 }
 
 export interface FirstEmail {
@@ -92,8 +97,15 @@ export async function writeFirstEmail(input: {
       : "",
     company.website_findings?.length ? `Website review notes:\n- ${company.website_findings.slice(0, 8).join("\n- ")}` : "",
     company.brand_findings?.length ? `Brand consistency notes:\n- ${company.brand_findings.slice(0, 6).join("\n- ")}` : "",
+    company.website_stack === "php" && company.website_stack_confidence === "confirmed"
+      ? `What the website is built on: ${company.website_stack_platform ? `${company.website_stack_platform}, running on PHP` : "PHP"}, read from the live site.`
+      : "",
     input.strengths?.length ? `What they already do well:\n- ${input.strengths.slice(0, 6).join("\n- ")}` : "",
   ].filter(Boolean).join("\n");
+
+  // A site our checker confirmed as PHP is a rebuild we can quote for, so the
+  // email has to raise it rather than leave the strongest reason to reply out.
+  const pitch = stackPitch(company);
 
   // How a stranger properly introduces themselves where this company sits,
   // plus anything our team has taught the writer about that country.
@@ -112,10 +124,19 @@ export async function writeFirstEmail(input: {
     "purpose: what its website and channels need to achieve for a business like this.",
     "material_findings: the findings that genuinely affect that purpose, each in a few words. Leave out the rest.",
     "observation: the single most useful observation, phrased as an opportunity.",
+    pitch
+      ? [
+          "security: two or three sentences, written as a colleague passing on something useful rather than as a warning or a pitch. Say what the site is built on, that it is a sound choice, that a critical issue was published recently affecting every version of it and a fix is already out, dating it exactly as the supplied wording does, and that it is worth making sure whoever looks after the site has applied it. Then, briefly and as an option rather than advice, that we rebuild sites like this on a modern system that needs less of this attention, with their design and content kept as they are.",
+          `Base it on this and do not overstate it: ${pitch.emailPoint}`,
+          "Write it the way you would say it to a founder who is not technical. You may name what the site is built on, but do not use the words framework, plugin, codebase or source code.",
+          "Never criticise PHP as a language, never suggest the site is insecure or has been broken into, and never imply the people who built or maintain it were careless. The issue affected every version, including current ones, so there is nothing for them to feel caught out by. Do not include a link.",
+          "Place it with the observation, not as a separate warning, and keep the email inside its word count by giving less room to the smaller findings.",
+        ].join(" ")
+      : "",
     "standing: the sentences that make clear this is not a judgement on whoever built what they have, but care enough to bring global brand communication standards to them, with CDS Space as living proof of that standard.",
     "why_it_matters: one sentence linking it to their purpose.",
     "subject and body: the email itself.",
-    'Return only JSON: {"essence":"","purpose":"","material_findings":[],"observation":"","why_it_matters":"","standing":"","subject":"","body":""}',
+    `Return only JSON: {"essence":"","purpose":"","material_findings":[],"observation":"",${pitch ? '"security":"",' : ""}"why_it_matters":"","standing":"","subject":"","body":""}`,
   ].filter(Boolean).join("\n");
 
   const ask = async (extra?: string) => {

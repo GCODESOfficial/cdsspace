@@ -61,14 +61,16 @@ export const Step1_Dimensions = ({ formData, products, currency, updateFormData,
                 });
               }}
               className={cn(
-                "group flex w-full items-center gap-4 rounded-[18px] border-2 p-4 text-left transition sm:p-5",
+                "group flex w-full flex-col gap-3 rounded-[18px] border-2 p-4 text-left transition sm:flex-row sm:items-center sm:gap-4 sm:p-5",
                 active ? "border-[#0A4FE8] bg-blue-50/70 shadow-sm" : "border-slate-200 bg-white hover:border-blue-200 hover:bg-blue-50/30",
                 !priced && "cursor-not-allowed opacity-55",
               )}
             >
-              <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full border-2", active ? "border-[#0A4FE8] bg-[#0A4FE8] text-white" : "border-slate-200 text-transparent")}><Check className="h-4 w-4" /></span>
-              <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold text-[#0D1B39]">{product.name}</span><span className="mt-1 block text-[11px] text-slate-500">{bannerSizeLabel(product)} · {bannerSizeInchesLabel(product)}{description ? ` · ${description}` : ""}</span></span>
-              <span className="shrink-0 text-right"><span className="block text-[14px] font-bold text-[#0A4FE8]">{priced ? formatMoney(price, currency) : "Not priced"}</span><span className="text-[10px] text-slate-400">{priced ? "Starting from" : "Per banner"}</span></span>
+              <span className="flex min-w-0 flex-1 items-center gap-4">
+                <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full border-2", active ? "border-[#0A4FE8] bg-[#0A4FE8] text-white" : "border-slate-200 text-transparent")}><Check className="h-4 w-4" /></span>
+                <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold text-[#0D1B39]">{product.name}</span><span className="mt-1 block text-[11px] text-slate-500">{bannerSizeLabel(product)} · {bannerSizeInchesLabel(product)}{description ? ` · ${description}` : ""}</span></span>
+              </span>
+              <span className="shrink-0 text-left sm:text-right"><span className="block text-[14px] font-bold text-[#0A4FE8]">{priced ? formatMoney(price, currency) : "Not priced"}</span><span className="text-[10px] text-slate-400">{priced ? "Starting from" : "Per banner"}</span></span>
             </button>
           );
         })}
@@ -76,11 +78,13 @@ export const Step1_Dimensions = ({ formData, products, currency, updateFormData,
         <button
           type="button"
           onClick={() => updateFormData({ productId: "", isCustom: true, size: customWidth && customHeight ? customBannerSizeLabel(customWidth, customHeight, formData.dimensionUnit) : "" })}
-          className={cn("group flex w-full items-center gap-4 rounded-[18px] border-2 p-4 text-left transition sm:p-5", formData.isCustom ? "border-[#0A4FE8] bg-blue-50/70 shadow-sm" : "border-slate-200 bg-white hover:border-blue-200 hover:bg-blue-50/30")}
+          className={cn("group flex w-full flex-col gap-3 rounded-[18px] border-2 p-4 text-left transition sm:flex-row sm:items-center sm:gap-4 sm:p-5", formData.isCustom ? "border-[#0A4FE8] bg-blue-50/70 shadow-sm" : "border-slate-200 bg-white hover:border-blue-200 hover:bg-blue-50/30")}
         >
-          <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full border-2", formData.isCustom ? "border-[#0A4FE8] bg-[#0A4FE8] text-white" : "border-slate-200 text-slate-400")}><Maximize2 className="h-4 w-4" /></span>
-          <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold text-[#0D1B39]">Custom banner</span><span className="mt-1 block text-[11px] text-slate-500">Choose your unit and exact width and height. CDS Space will prepare a quotation after reviewing the specification.</span></span>
-          <span className="shrink-0 text-right"><span className="block text-[13px] font-bold text-[#0A4FE8]">Request quote</span><span className="text-[10px] text-slate-400">No upfront price</span></span>
+          <span className="flex min-w-0 flex-1 items-center gap-4">
+            <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full border-2", formData.isCustom ? "border-[#0A4FE8] bg-[#0A4FE8] text-white" : "border-slate-200 text-slate-400")}><Maximize2 className="h-4 w-4" /></span>
+            <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold text-[#0D1B39]">Custom banner</span><span className="mt-1 block text-[11px] text-slate-500">Choose your unit and exact width and height. CDS Space will prepare a quotation after reviewing the specification.</span></span>
+          </span>
+          <span className="shrink-0 text-left sm:text-right"><span className="block text-[13px] font-bold text-[#0A4FE8]">Request quote</span><span className="text-[10px] text-slate-400">No upfront price</span></span>
         </button>
       </div>
 

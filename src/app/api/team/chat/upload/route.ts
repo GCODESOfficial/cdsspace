@@ -1,9 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from "next/server";
+import { CHAT_ATTACHMENT_BUCKET } from "@/lib/chat-attachments";
 import { getGlashDbAdmin } from "@/lib/glashdb";
 import { getChatViewer } from "@/lib/team-chat-auth";
 import { validateChatUpload } from "@/lib/chat-upload-limits";
 import { canViewTeamThread, isAttachmentRestrictedThread } from "@/lib/team-chat-server";
+import { viewerIsSuperAdmin } from "@/lib/team-chat-auth";
 import { assertSafeUpload, UploadSecurityError } from "@/lib/upload-security";
 
 export const runtime = "nodejs";
@@ -29,7 +31,13 @@ export async function POST(req: Request) {
       if (!(await canViewTeamThread(viewer, threadId))) {
         return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
       }
-      if (await isAttachmentRestrictedThread(threadId) && !file.type.startsWith("image/") && !file.type.startsWith("audio/")) {
+      // Admins are exempt. "Keep documents in managed group spaces" is a rule
+      // for team members; applying it to the person who manages those spaces
+      // meant a super admin could not send a PDF in any of the direct threads
+      // that predate the includes_admin flag being set.
+      const restricted = !viewerIsSuperAdmin(viewer)
+        && await isAttachmentRestrictedThread(threadId);
+      if (restricted && !file.type.startsWith("image/") && !file.type.startsWith("audio/")) {
         return NextResponse.json(
           { ok: false, error: "Documents and videos belong in a department or project group chat. Photos and voice notes can be sent directly in this chat." },
           { status: 403 },
@@ -37,7 +45,8 @@ export async function POST(req: Request) {
       }
     }
 
-    // Authoritative size/type enforcement (images 6MB, videos 150MB) - the
+    // Authoritative size/type enforcement (images and documents 20-25MB,
+    // videos 150MB) - the
     // client checks too, but never trust the client. 413 = Payload Too Large.
     const check = validateChatUpload(file.size, file.type || "", file.name);
     if (!check.ok) {
@@ -58,8 +67,9 @@ export async function POST(req: Request) {
     const fileName = `${crypto.randomUUID()}.${safe.ext}`;
     const filePath = `chat-attachments/${fileName}`;
 
+    // Private bucket: reachable only through /api/chat/attachments.
     const { data: upload, error: uploadError } = await db.storage
-      .from("media")
+      .from(CHAT_ATTACHMENT_BUCKET)
       .upload(filePath, safe.buffer, {
         contentType: safe.contentType,
         upsert: false,
@@ -68,7 +78,7 @@ export async function POST(req: Request) {
     if (uploadError) throw uploadError;
 
     const { data: { publicUrl } } = db.storage
-      .from("media")
+      .from(CHAT_ATTACHMENT_BUCKET)
       .getPublicUrl(filePath);
 
     return NextResponse.json({ ok: true, publicUrl });

@@ -308,13 +308,13 @@ export function RichDocEditor({ value, onChange, theme = "light", placeholder = 
 
       {/* Image-selected floating actions */}
       {selectedImage && (
-        <div className="mb-3 inline-flex items-center gap-1 rounded-xl bg-white border border-gray-100 shadow-sm px-2 py-1.5 text-[11.5px]">
+        <div className="mb-3 flex flex-wrap items-center gap-1 rounded-xl bg-white border border-gray-100 shadow-sm px-2 py-1.5 text-[11.5px] sm:inline-flex sm:flex-nowrap">
           <span className="px-1 text-gray-400">Image</span>
-          <button onClick={() => setImageAlign("left")} className="p-1.5 rounded hover:bg-gray-50"><AlignLeft className="w-3.5 h-3.5 text-gray-500" /></button>
-          <button onClick={() => setImageAlign("center")} className="p-1.5 rounded hover:bg-gray-50"><AlignCenter className="w-3.5 h-3.5 text-gray-500" /></button>
-          <button onClick={() => setImageAlign("right")} className="p-1.5 rounded hover:bg-gray-50"><AlignRight className="w-3.5 h-3.5 text-gray-500" /></button>
+          <button onClick={() => setImageAlign("left")} className="grid h-10 w-10 place-items-center rounded hover:bg-gray-50 sm:h-auto sm:w-auto sm:p-1.5"><AlignLeft className="w-3.5 h-3.5 text-gray-500" /></button>
+          <button onClick={() => setImageAlign("center")} className="grid h-10 w-10 place-items-center rounded hover:bg-gray-50 sm:h-auto sm:w-auto sm:p-1.5"><AlignCenter className="w-3.5 h-3.5 text-gray-500" /></button>
+          <button onClick={() => setImageAlign("right")} className="grid h-10 w-10 place-items-center rounded hover:bg-gray-50 sm:h-auto sm:w-auto sm:p-1.5"><AlignRight className="w-3.5 h-3.5 text-gray-500" /></button>
           <div className="w-px h-4 bg-gray-100 mx-1" />
-          <button onClick={removeSelectedImage} className="px-2 py-1 rounded text-rose-600 hover:bg-rose-50">Remove</button>
+          <button onClick={removeSelectedImage} className="grid h-10 place-items-center rounded px-2 text-rose-600 hover:bg-rose-50 sm:h-auto sm:py-1">Remove</button>
         </div>
       )}
 
@@ -377,7 +377,7 @@ function TBtn({ icon, onClick, title, dark }: { icon: React.ReactNode; onClick: 
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       title={title}
-      className={`w-8 h-8 flex items-center justify-center rounded-md transition ${
+      className={`w-10 h-10 sm:w-8 sm:h-8 shrink-0 flex items-center justify-center rounded-md transition ${
         dark ? "text-white/80 hover:bg-white/10" : "text-gray-600 hover:bg-gray-100"
       }`}
     >
@@ -387,7 +387,7 @@ function TBtn({ icon, onClick, title, dark }: { icon: React.ReactNode; onClick: 
 }
 
 function Divider({ dark }: { dark: boolean }) {
-  return <div className={`w-px h-5 mx-0.5 ${dark ? "bg-white/10" : "bg-gray-200"}`} />;
+  return <div className={`w-px h-5 mx-0.5 shrink-0 ${dark ? "bg-white/10" : "bg-gray-200"}`} />;
 }
 
 function ResizeHandles({ img, onBeginResize }: { img: HTMLImageElement; onBeginResize: (e: React.PointerEvent, c: "se" | "sw" | "ne" | "nw") => void }) {

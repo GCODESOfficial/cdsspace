@@ -86,6 +86,7 @@ export const CollaborationLead = ({
             {/* Header with Back Button */}
             <div className="relative flex items-center justify-center min-h-[80px] lg:min-h-[100px]">
                 <button
+                    aria-label="Go back"
                     onClick={onBack}
                     className="absolute left-0 top-0 lg:top-1 w-[32px] h-[32px] flex items-center justify-center hover:bg-brand-bg rounded-lg transition-colors cursor-pointer shrink-0 mt-1"
                 >
@@ -157,18 +158,19 @@ export const CollaborationLead = ({
                 </div>
 
                 {/* Request Design Evolution: Optional First Brief */}
-                <div className="bg-brand-bg p-[24px] lg:p-[32px] rounded-[24px] flex flex-col gap-[24px]">
-                    <div className="flex items-center justify-between">
-                        <div className="flex flex-col gap-[8px]">
+                <div className="bg-brand-bg p-5 sm:p-[24px] lg:p-[32px] rounded-[24px] flex flex-col gap-[24px]">
+                    <div className="flex items-center justify-between gap-4">
+                        <div className="flex min-w-0 flex-1 flex-col gap-[8px]">
                             <h3 className="text-brand-navy text-[20px] font-semibold tracking-tight leading-tight">Request your first design</h3>
                             <p className="text-brand-body text-[14px] font-medium opacity-70">
                                 Optional: Describe your first project now to jumpstart your subscription.
                             </p>
                         </div>
                         <button
+                            aria-label={showFirstRequest ? "Hide the first design request fields" : "Add a first design request"}
                             onClick={() => setShowFirstRequest(!showFirstRequest)}
                             className={cn(
-                                "w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer",
+                                "w-10 h-10 shrink-0 rounded-full flex items-center justify-center transition-all cursor-pointer",
                                 showFirstRequest ? "bg-white text-brand-blue border border-brand-stroke" : "bg-brand-blue text-white"
                             )}
                         >
@@ -216,13 +218,13 @@ export const CollaborationLead = ({
                 </div>
 
                 {/* Referral Section */}
-                <div className="bg-brand-bg p-[32px] rounded-[24px] flex flex-col gap-[20px]">
-                    <div className="flex items-center justify-between gap-[16px]">
-                        <div className="flex items-center gap-[24px]">
-                            <div className="w-[64px] h-[64px] bg-[#EEF2FF] rounded-[16px] flex items-center justify-center shrink-0">
+                <div className="bg-brand-bg p-5 sm:p-[32px] rounded-[24px] flex flex-col gap-[20px]">
+                    <div className="flex items-center justify-between gap-4">
+                        <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-[24px]">
+                            <div className="w-12 h-12 sm:w-[64px] sm:h-[64px] bg-[#EEF2FF] rounded-[16px] flex items-center justify-center shrink-0">
                                 <Gift className="text-[#4F46E5]" size={32} strokeWidth={1.5} />
                             </div>
-                            <div className="flex flex-col gap-[8px]">
+                            <div className="flex min-w-0 flex-col gap-[8px]">
                                 <h3 className="text-brand-navy text-[20px] font-semibold tracking-[-0.2px]">Were you referred?</h3>
                                 <p className="text-brand-body text-[14px] font-medium tracking-[-0.14px]">Enter your referral code for a bonus</p>
                             </div>
@@ -230,9 +232,11 @@ export const CollaborationLead = ({
 
                         {/* Figma Style Toggle */}
                         <button
+                            aria-label="I was referred by someone"
+                            aria-pressed={isReferred}
                             onClick={() => onUpdateIsReferred(!isReferred)}
                             className={cn(
-                                "w-[66px] h-[36px] rounded-full p-[3px] transition-all duration-300 relative cursor-pointer",
+                                "w-[66px] h-[36px] shrink-0 rounded-full p-[3px] transition-all duration-300 relative cursor-pointer",
                                 isReferred ? "bg-[#1c4ed1]" : "bg-[#DFE1E7]"
                             )}
                         >
@@ -279,7 +283,7 @@ export const CollaborationLead = ({
                 </div>
 
                 {/* Portfolio Section (Mobile/Tablet Only - Hidden on LG+ as it's in the sidebar) */}
-                <div className="lg:hidden bg-white p-[24px] lg:p-[32px] rounded-[24px] border border-brand-stroke/50 shadow-sm">
+                <div className="lg:hidden bg-white p-5 sm:p-[24px] lg:p-[32px] rounded-[24px] border border-brand-stroke/50 shadow-sm">
                     <PortfolioViewer />
                 </div>
 

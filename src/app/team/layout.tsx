@@ -8,8 +8,10 @@ import { TeamSidebar } from "@/components/team/TeamSidebar";
 import { NotificationBell } from "@/components/team/NotificationBell";
 import { LanguageSwitcher } from "@/components/team/LanguageSwitcher";
 import { WorkTracker } from "@/components/team/WorkTracker";
+import { ScreenCapture } from "@/components/team/ScreenCapture";
 import { IncomingCallRinger } from "@/components/team/IncomingCallRinger";
 import { DashboardAutoSave } from "@/components/autosave/DashboardAutoSave";
+import { BiodataGate } from "@/components/team/BiodataGate";
 
 interface Member {
   id: string;
@@ -201,6 +203,7 @@ function TeamLayoutInner({ children }: { children: React.ReactNode }) {
     <div data-app-shell="team" className="flex min-h-[100dvh] max-w-full items-start overflow-x-clip bg-brand-bg">
       <DashboardAutoSave scope="team" />
       <WorkTracker />
+      <ScreenCapture />
       <IncomingCallRinger />
       <TeamSidebar member={member} onLogout={handleLogout} mobileOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
 
@@ -294,7 +297,7 @@ function TeamLayoutInner({ children }: { children: React.ReactNode }) {
                 </button>
               </div>
             </div>
-          ) : children}
+          ) : <BiodataGate>{children}</BiodataGate>}
         </main>
       </div>
     </div>

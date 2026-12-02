@@ -1,5 +1,28 @@
-import { Pool, type PoolClient, type QueryResultRow } from "pg";
+import { Pool, types as pgTypes, type PoolClient, type QueryResultRow } from "pg";
 import { getGlashDbDatabaseUrl, getGlashDbDirectUrl } from "@/lib/glashdb/env";
+
+/**
+ * A `date` column comes back as the text it is, not as a moment in time.
+ *
+ * By default the driver turns a `date` into a JS Date at local midnight. A
+ * birth date of 1994-04-12 then becomes 1994-04-11T23:00:00Z here in Lagos,
+ * so anything calling toISOString() on it celebrates the wrong day, and
+ * String(value).slice(0, 10) gives "Tue Apr 12", which no "YYYY-MM-DD" parser
+ * accepts. The birthday reminder returned null for every member because of
+ * exactly that, and birthday-card.ts carries a hand-written workaround for
+ * the same cause.
+ *
+ * A date with no time is a calendar date, not an instant, and it has no
+ * timezone to be converted between. Handing it over as "1994-04-12" is both
+ * the truthful answer and the one the rest of this codebase already assumes:
+ * it slices and splits these values as text throughout, and casts ::text in
+ * the queries where somebody remembered. This makes the ones that forgot
+ * correct too.
+ *
+ * Timestamps are untouched. Those really are instants and the Date is right.
+ */
+const POSTGRES_DATE_OID = 1082;
+pgTypes.setTypeParser(POSTGRES_DATE_OID, (value: string) => value);
 
 declare global {
   var glashPostgresPool: Pool | undefined;
@@ -65,10 +88,21 @@ function isConnectionFailure(error: unknown) {
   // PostgreSQL class 08 is a connection exception. 53300 is the common
   // "too many connections" response from a direct endpoint, where retrying
   // through the pooled DATABASE_URL is exactly the safe recovery path.
-  return code.startsWith("08") || [
+  if (code.startsWith("08") || [
     "ENOTFOUND", "ECONNREFUSED", "ETIMEDOUT", "EHOSTUNREACH", "ECONNRESET", "EPIPE",
     "53300", "57P01", "57P02", "57P03",
-  ].includes(code);
+  ].includes(code)) return true;
+
+  // pg raises its own timeouts as a plain Error with no code at all: giving up
+  // on `connectionTimeoutMillis`, and a client that was terminated while the
+  // connection was still being established. These are the most common way a
+  // cold or unreachable endpoint fails, so leaving them unclassified meant the
+  // pooled fallback was never tried for exactly the case it exists for, and a
+  // slow direct endpoint took sign-in down with it.
+  const message = String((error as { message?: unknown } | null)?.message || "").toLowerCase();
+  return message.includes("connection terminated due to connection timeout")
+    || message.includes("timeout exceeded when trying to connect")
+    || message.includes("connection terminated unexpectedly");
 }
 
 /**

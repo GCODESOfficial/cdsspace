@@ -103,50 +103,50 @@ export default function ProjectDetail({ params }: { params: Promise<{ id: string
     <FinanceShell
       title={project.name}
       subtitle={`${project.client} • ${currency}`}
-      back={{ href: "/admin/finance/projects", label: "All Projects" }}
+      back={{ href: "/admin/finance/projects", label: "All projects" }}
       actions={
         <>
           <Button variant="outline" onClick={removeProject} className="h-11 px-4 rounded-xl text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700">
-            Delete Project
+            Delete project
           </Button>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
               <Button onClick={openNew} className="h-11 px-5 rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30">
-                <Plus className="w-4 h-4 mr-1.5" /> Add Milestone
+                <Plus className="w-4 h-4 mr-1.5" /> Add milestone
               </Button>
             </DialogTrigger>
             <DialogContent className="bg-white max-w-xl rounded-2xl border-0 shadow-2xl p-7 max-h-[92vh] overflow-y-auto">
-              <ModalHeader icon={Clock} title={editing ? "Edit Milestone" : "Add Milestone"} subtitle="Define scope, budget and payment basis" />
+              <ModalHeader icon={Clock} title={editing ? "Edit milestone" : "Add milestone"} subtitle="Define scope, budget and payment basis" />
               <div className="space-y-4 mt-2">
                 <Field label="Description"><Input className="h-11 rounded-xl" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="What needs to be done?" /></Field>
                 <div className="grid grid-cols-2 gap-4">
                   <Field label="Budget"><Input type="number" className="h-11 rounded-xl" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} /></Field>
-                  <Field label="Assigned To"><Input className="h-11 rounded-xl" value={form.assigned_to} onChange={(e) => setForm({ ...form, assigned_to: e.target.value })} /></Field>
+                  <Field label="Assigned to"><Input className="h-11 rounded-xl" value={form.assigned_to} onChange={(e) => setForm({ ...form, assigned_to: e.target.value })} /></Field>
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Field label="Start"><Input type="date" className="h-11 rounded-xl" value={form.duration_start} onChange={(e) => setForm({ ...form, duration_start: e.target.value })} /></Field>
                   <Field label="End"><Input type="date" className="h-11 rounded-xl" value={form.duration_end} onChange={(e) => setForm({ ...form, duration_end: e.target.value })} /></Field>
                 </div>
-                <Field label="Payment Basis">
+                <Field label="Payment basis">
                   <Select value={form.payment_basis} onValueChange={(v) => setForm({ ...form, payment_basis: v as "milestone" | "monthly" })}>
                     <SelectTrigger className="h-11 rounded-xl"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="milestone">Per Milestone</SelectItem>
+                      <SelectItem value="milestone">Per milestone</SelectItem>
                       <SelectItem value="monthly">Monthly</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
                 {form.payment_basis === "monthly" && (
-                  <Field label="Monthly Amount"><Input type="number" className="h-11 rounded-xl" value={form.monthly_amount} onChange={(e) => setForm({ ...form, monthly_amount: e.target.value })} /></Field>
+                  <Field label="Monthly amount"><Input type="number" className="h-11 rounded-xl" value={form.monthly_amount} onChange={(e) => setForm({ ...form, monthly_amount: e.target.value })} /></Field>
                 )}
                 <div className="grid grid-cols-2 gap-4">
-                  <Field label="Paid Amount"><Input type="number" className="h-11 rounded-xl" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} /></Field>
+                  <Field label="Paid amount"><Input type="number" className="h-11 rounded-xl" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} /></Field>
                   <Field label="Status">
                     <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v as FinanceMilestone["status"] })}>
                       <SelectTrigger className="h-11 rounded-xl"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="pending">Pending</SelectItem>
-                        <SelectItem value="in_progress">In Progress</SelectItem>
+                        <SelectItem value="in_progress">In progress</SelectItem>
                         <SelectItem value="completed">Completed</SelectItem>
                         <SelectItem value="paid">Paid</SelectItem>
                       </SelectContent>
@@ -165,7 +165,7 @@ export default function ProjectDetail({ params }: { params: Promise<{ id: string
     >
       {/* Stat row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
-        <BigStat icon={Wallet} label="Total Budget" value={formatMoney(totalBudget, currency)} accent="bg-[#0A4FE8]" />
+        <BigStat icon={Wallet} label="Total budget" value={formatMoney(totalBudget, currency)} accent="bg-[#0A4FE8]" />
         <BigStat icon={TrendingUp} label="Paid" value={formatMoney(totalPaid, currency)} accent="from-emerald-500 to-teal-500" sub={`${progress}% complete`} />
         <BigStat icon={Clock} label="Balance" value={formatMoney(balance, currency)} accent="from-amber-500 to-orange-500" />
       </div>
@@ -173,7 +173,7 @@ export default function ProjectDetail({ params }: { params: Promise<{ id: string
       {/* Progress bar */}
       <div className={`${glassCard} p-6 mb-8`}>
         <div className="flex justify-between text-sm mb-2">
-          <span className="text-gray-600 font-medium">Project Progress</span>
+          <span className="text-gray-600 font-medium">Project progress</span>
           <span className="text-gray-900 font-semibold">{progress}%</span>
         </div>
         <div className="h-2.5 bg-gray-100 rounded-full overflow-hidden">
@@ -198,15 +198,16 @@ export default function ProjectDetail({ params }: { params: Promise<{ id: string
             const mProgress = Number(m.budget) > 0 ? Math.min(100, Math.round((Number(m.paid_amount) / Number(m.budget)) * 100)) : 0;
             return (
               <div key={m.id} className={`${glassCard} p-5`}>
-                <div className="flex items-start gap-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+                  <div className="flex min-w-0 flex-1 items-start gap-4">
                   <div className="w-10 h-10 rounded-xl bg-[#0A4FE8] grid place-items-center text-white font-semibold flex-shrink-0 shadow-lg shadow-blue-600/20">
                     {i + 1}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h4 className="font-semibold text-gray-900">{m.description}</h4>
-                      <span className={`text-[10px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-full ${STATUS_PILL[m.status]}`}>{m.status.replace("_", " ")}</span>
-                      <span className="text-[10px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-full bg-slate-50 text-slate-600 ring-1 ring-slate-200">{m.payment_basis}</span>
+                      <span className={`text-[10px] capitalize font-semibold px-2.5 py-1 rounded-full ${STATUS_PILL[m.status]}`}>{m.status.replace("_", " ")}</span>
+                      <span className="text-[10px] capitalize font-semibold px-2.5 py-1 rounded-full bg-slate-50 text-slate-600 ring-1 ring-slate-200">{m.payment_basis}</span>
                     </div>
                     {m.assigned_to && <p className="text-xs text-gray-500 mt-1">Assigned to {m.assigned_to}</p>}
                     <div className="flex flex-wrap gap-x-6 gap-y-1 mt-3 text-sm">
@@ -220,6 +221,7 @@ export default function ProjectDetail({ params }: { params: Promise<{ id: string
                     <div className="mt-3 h-1.5 bg-gray-100 rounded-full overflow-hidden">
                       <div className="h-full bg-[#0A4FE8] rounded-full" style={{ width: `${mProgress}%` }} />
                     </div>
+                  </div>
                   </div>
                   <div className="flex gap-1 flex-shrink-0">
                     <button onClick={() => openEdit(m)} className="w-9 h-9 rounded-xl hover:bg-blue-50 grid place-items-center text-gray-500 hover:text-blue-600 transition"><Edit2 className="w-4 h-4" /></button>
@@ -247,7 +249,7 @@ export default function ProjectDetail({ params }: { params: Promise<{ id: string
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <Label className="text-xs uppercase tracking-wide text-gray-500">{label}</Label>
+      <Label className="text-xs text-gray-500">{label}</Label>
       <div className="mt-1.5">{children}</div>
     </div>
   );
@@ -261,7 +263,7 @@ function BigStat({ icon: Icon, label, value, accent, sub }: { icon: React.Compon
           <Icon className="w-6 h-6 text-white" />
         </div>
       </div>
-      <div className="text-xs uppercase tracking-wider text-gray-500">{label}</div>
+      <div className="text-xs text-gray-500">{label}</div>
       <div className="text-2xl font-bold text-gray-900 mt-1">{value}</div>
       {sub && <div className="text-xs text-gray-500 mt-1">{sub}</div>}
     </div>

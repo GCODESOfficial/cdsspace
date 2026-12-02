@@ -1,0 +1,37 @@
+name: Work tracking retention
+
+# glashdb has no built-in scheduler, so this GitHub Actions workflow is the
+# external cron. Screen captures are kept for the current week only and wiped
+# as the new week starts, which is a promise made to every member before they
+# accept the policy. It runs hourly rather than weekly so a missed Sunday is an
+# hour late rather than a week late, and the purge is a no-op the rest of the
+# time.
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the cron secret is configured
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          # Without this the curl below sends "Authorization: Bearer " and the
+          # site answers 401, which reads as a broken endpoint rather than a
+          # missing secret. It went unnoticed for five weeks that way.
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::CRON_SECRET is not set for this repository, so this job cannot authenticate."
+            echo "Add it under Settings > Secrets and variables > Actions, matching the CRON_SECRET on the server."
+            echo "Note this repository has two remotes: the secret must live in the one these runs belong to."
+            exit 1
+          fi
+          echo "CRON_SECRET is present (${#CRON_SECRET} characters). Value never printed."
+      - name: Report on and wipe expired work tracking captures
+        run: |
+          curl -fsS --max-time 240 -X GET "https://cdsspace.pro/api/cron/work-tracking-retention" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            -w "\nHTTP %{http_code}\n"

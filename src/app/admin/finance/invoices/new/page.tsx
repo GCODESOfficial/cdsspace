@@ -16,7 +16,7 @@ import {
 } from "@/lib/finance/types";
 import { Truck, Rocket, Zap, Clock as ClockIcon, Eye } from "lucide-react";
 import DeliverySurchargeModal from "@/components/finance/DeliverySurchargeModal";
-import { appAlert, appConfirm, appPrompt } from "@/lib/app-notify";
+import { appAlert, appConfirm, appPrompt, appToast } from "@/lib/app-notify";
 import { AIAssistButton } from "@/components/ai/AIAssistButton";
 import Link from "next/link";
 import { DraftRecoveryBanner, useDraftRecovery } from "@/lib/use-draft-recovery";
@@ -40,7 +40,14 @@ export default function NewInvoicePage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const editDraftId = searchParams.get("draft");
-  const [hydrating, setHydrating] = useState<boolean>(!!editDraftId);
+  // Duplicating opens this form loaded with another invoice's details. The
+  // difference from ?draft= is the whole point: nothing is attached to the
+  // original, so saving raises a new invoice and every field, the client name
+  // included, can be changed first.
+  const copyFromId = searchParams.get("from");
+  const sourceId = editDraftId || copyFromId;
+  const isCopy = Boolean(copyFromId) && !editDraftId;
+  const [hydrating, setHydrating] = useState<boolean>(!!sourceId);
   const [projects, setProjects] = useState<ProjectLite[]>([]);
   const [milestones, setMilestones] = useState<MilestoneLite[]>([]);
   const [priceItems, setPriceItems] = useState<FinancePriceItem[]>([]);
@@ -59,8 +66,9 @@ export default function NewInvoicePage() {
   const [saving, setSaving] = useState(false);
   const [draftId, setDraftId] = useState<string | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const draft = useDraftRecovery<any>("invoice", { skip: !!editDraftId });
+  const draft = useDraftRecovery<any>("invoice", { skip: !!sourceId });
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
+  const [discarding, setDiscarding] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autosaveInFlightRef = useRef<Promise<string | null> | null>(null);
@@ -188,11 +196,11 @@ export default function NewInvoicePage() {
   // "Generate Invoice" flow from brand briefs). This takes priority over the
   // localStorage recovery so a specific invoice is always the source of truth.
   useEffect(() => {
-    if (!editDraftId) return;
+    if (!sourceId) return;
     let cancelled = false;
     (async () => {
       try {
-        const r = await fetch(`/api/admin/finance/invoices/${editDraftId}`);
+        const r = await fetch(`/api/admin/finance/invoices/${sourceId}`);
         if (!r.ok) {
           setHydrating(false);
           return;
@@ -200,7 +208,7 @@ export default function NewInvoicePage() {
         const d = await r.json();
         if (cancelled || !d?.invoice) return;
         const inv = d.invoice;
-        if (inv.status === "paid") {
+        if (inv.status === "paid" && !isCopy) {
           const role = await fetch("/api/admin-check", { cache: "no-store" })
             .then((response) => (response.ok ? response.json() : null))
             .then((data) => data?.role)
@@ -224,8 +232,8 @@ export default function NewInvoicePage() {
           address: inv.client_address || "",
         });
         setCurrency((inv.currency as Currency) || "NGN");
-        setIssueDate(inv.issue_date || new Date().toISOString().slice(0, 10));
-        setDueDate(inv.due_date || "");
+        setIssueDate(isCopy ? new Date().toISOString().slice(0, 10) : (inv.issue_date || new Date().toISOString().slice(0, 10)));
+        setDueDate(isCopy ? "" : (inv.due_date || ""));
         setTaxRate(String(inv.tax_rate ?? "0"));
         setDiscount(String(inv.discount ?? "0"));
         setNotes(inv.notes || "");
@@ -251,7 +259,7 @@ export default function NewInvoicePage() {
             })),
           );
         }
-        setDraftId(inv.id);
+        if (!isCopy) setDraftId(inv.id);
       } catch (e) {
         console.error("Failed to hydrate draft", e);
       } finally {
@@ -259,7 +267,7 @@ export default function NewInvoicePage() {
       }
     })();
     return () => { cancelled = true; };
-  }, [editDraftId]);
+  }, [sourceId, isCopy]);
 
   // A new invoice always opens blank. Any autosaved work is offered through the
   // banner instead of being applied silently - restoring it automatically also
@@ -380,6 +388,55 @@ export default function NewInvoicePage() {
   const taxAmt = (subtotal - Number(discount || 0)) * (Number(taxRate || 0) / 100);
   const total = subtotal - Number(discount || 0) + taxAmt;
 
+  /**
+   * Throws this invoice away before it is issued.
+   *
+   * The form saves as you type, so an abandoned invoice does not vanish on its
+   * own: it sits in Drafts until somebody deletes it. This removes the draft
+   * row, the autosaved recovery copy, and nothing else. The server refuses if
+   * the invoice turns out to have been issued or paid in the meantime, so the
+   * button can never take away a real invoice.
+   */
+  const discard = async () => {
+    if (discarding || saving) return;
+    const confirmed = await appConfirm({
+      title: "Discard this invoice?",
+      message: draftId
+        ? "The draft and everything typed into it will be deleted. This cannot be undone."
+        : "Everything typed into this invoice will be cleared. This cannot be undone.",
+      confirmLabel: "Discard",
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    setDiscarding(true);
+    try {
+      // Let any autosave already in flight finish, so it cannot recreate the
+      // draft a moment after it has been deleted.
+      const inFlight = await (autosaveInFlightRef.current || Promise.resolve(null));
+      const idToRemove = draftId || inFlight;
+      if (idToRemove) {
+        const response = await fetch(`/api/admin/finance/invoices/${idToRemove}`, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ discard: true }),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          setDiscarding(false);
+          await appAlert(payload.error || "This invoice could not be discarded.");
+          return;
+        }
+      }
+      draft.clear();
+      appToast({ message: "Invoice discarded.", kind: "success" });
+      router.replace("/admin/finance/invoices");
+    } catch (error) {
+      setDiscarding(false);
+      await appAlert(error instanceof Error ? error.message : "This invoice could not be discarded.");
+    }
+  };
+
   const save = async () => {
     const cleanItems = rows
       .filter((r) => r.name.trim())
@@ -477,9 +534,9 @@ export default function NewInvoicePage() {
       title="New invoice"
       back={{ href: "/admin/finance/invoices", label: "Invoices" }}
       actions={
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
           <div className="text-right hidden sm:block">
-            <p className="text-[10px] uppercase tracking-wider text-gray-400 font-bold">Status</p>
+            <p className="text-[10px] text-gray-400 font-bold">Status</p>
             <div className="flex items-center gap-1.5 justify-end">
               <div className={`w-1.5 h-1.5 rounded-full ${isOffline ? "bg-amber-500 animate-pulse" : "bg-emerald-500"}`} />
               <p className="text-xs font-semibold text-gray-600">
@@ -487,7 +544,18 @@ export default function NewInvoicePage() {
               </p>
             </div>
           </div>
-          <Button onClick={save} disabled={saving} className="h-11 px-6 rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30">
+          {/* Leaving without saving still leaves the autosaved draft behind,
+              so there has to be a way to say "forget this one". */}
+          <Button
+            onClick={discard}
+            disabled={saving || discarding}
+            variant="outline"
+            className="h-11 rounded-xl border-slate-200 px-4 text-slate-600 hover:border-rose-300 hover:text-rose-600"
+          >
+            <Trash2 className="mr-1.5 h-4 w-4" />
+            {discarding ? "Discarding…" : "Discard"}
+          </Button>
+          <Button onClick={save} disabled={saving || discarding} className="h-11 px-6 rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30">
             {saving ? "Saving…" : "Save invoice"}
           </Button>
         </div>
@@ -529,9 +597,9 @@ export default function NewInvoicePage() {
           </div>
 
           <div className={`${glassCard} p-6`}>
-            <h3 className="font-semibold text-gray-900 mb-4">Bill To</h3>
+            <h3 className="font-semibold text-gray-900 mb-4">Bill to</h3>
             <div className="space-y-4">
-              <Field label="Client Name">
+              <Field label="Client name">
                 <div className="relative">
                   <Input
                     className="h-11 rounded-xl"
@@ -584,7 +652,7 @@ export default function NewInvoicePage() {
                   )}
                 </div>
               </Field>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Field label="Email"><Input className="h-11 rounded-xl" value={client.email} onChange={(e) => setClient({ ...client, email: e.target.value })} /></Field>
                 <Field label="Address"><Input className="h-11 rounded-xl" value={client.address} onChange={(e) => setClient({ ...client, address: e.target.value })} /></Field>
               </div>
@@ -594,7 +662,7 @@ export default function NewInvoicePage() {
           <div className={`${glassCard} p-6`}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-semibold text-gray-900">Items</h3>
-              <Button onClick={addRow} variant="outline" size="sm" className="rounded-xl"><Plus className="w-4 h-4 mr-1" /> Add Item</Button>
+              <Button onClick={addRow} variant="outline" size="sm" className="rounded-xl"><Plus className="w-4 h-4 mr-1" /> Add item</Button>
             </div>
             <p className="text-xs text-gray-500 mb-3">Type a name to search the price list, or enter a new item - new items are auto-saved to your price list.</p>
             <div className="space-y-3">
@@ -630,7 +698,7 @@ export default function NewInvoicePage() {
                       </div>
                     </div>
                     {/* Qty / unit / amount / delete - wraps on mobile, stays tight on desktop */}
-                    <div className="flex items-start gap-2 md:flex-none md:w-auto">
+                    <div className="flex flex-wrap items-start gap-2 md:flex-nowrap md:flex-none md:w-auto">
                       <input
                         type="number"
                         value={r.quantity}
@@ -645,7 +713,7 @@ export default function NewInvoicePage() {
                         className="w-24 md:w-28 h-10 px-3 rounded-lg border border-gray-200 text-sm bg-white shrink-0"
                         placeholder="Unit price"
                       />
-                      <div className="min-w-[110px] md:min-w-[130px] text-right text-sm font-semibold pt-2.5 whitespace-nowrap shrink-0 tabular-nums">
+                      <div className="order-last w-full min-w-0 text-right text-sm font-semibold pt-2.5 tabular-nums md:order-none md:w-auto md:min-w-[130px] md:whitespace-nowrap md:shrink-0">
                         {formatMoney(Number(r.quantity || 0) * Number(r.unit_price || 0), currency)}
                       </div>
                       <button
@@ -686,7 +754,7 @@ export default function NewInvoicePage() {
           {/* Payment terms & delivery */}
           <div className={`${glassCard} p-6`}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-gray-900">Payment Terms & Delivery</h3>
+              <h3 className="font-semibold text-gray-900">Payment terms and delivery</h3>
               <button
                 type="button"
                 onClick={() => {
@@ -701,19 +769,19 @@ export default function NewInvoicePage() {
             </div>
 
             <div className="space-y-4">
-              <Field label="Payment Terms">
+              <Field label="Payment terms">
                 <Input className="h-11 rounded-xl" value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)} placeholder="e.g. 100% Upfront Payment. Payment is not Refundable" />
               </Field>
-              <Field label="No. of Revisions / Policy">
+              <Field label="Number of revisions or policy">
                 <Input className="h-11 rounded-xl" value={revisionsNote} onChange={(e) => setRevisionsNote(e.target.value)} placeholder="e.g. Designs are subject to Free 2 Revisions" />
               </Field>
-              <Field label="Service Hours">
+              <Field label="Service hours">
                 <Input className="h-11 rounded-xl" value={workingHours} onChange={(e) => setWorkingHours(e.target.value)} placeholder="Monday to Friday" />
               </Field>
 
               <div>
-                <Label className="text-xs uppercase tracking-wide text-gray-500">Delivery Speed</Label>
-                <div className="mt-1.5 grid grid-cols-2 md:grid-cols-4 gap-2">
+                <Label className="text-xs text-gray-500">Delivery speed</Label>
+                <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
                   {DELIVERY_SPEEDS.map((s) => {
                     const Icon = s.value === "flash" ? Zap : s.value === "super_express" ? Rocket : s.value === "express" ? ClockIcon : Truck;
                     const active = deliverySpeed === s.value;
@@ -739,7 +807,7 @@ export default function NewInvoicePage() {
                 </div>
               </div>
 
-              <Field label="Delivery Period (manual)">
+              <Field label="Delivery period (manual)">
                 <Input
                   className="h-11 rounded-xl"
                   value={deliveryPeriod}
@@ -763,8 +831,8 @@ export default function NewInvoicePage() {
                 </Select>
               </Field>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Issue Date"><Input type="date" className="h-11 rounded-xl" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></Field>
-                <Field label="Due Date"><Input type="date" className="h-11 rounded-xl" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
+                <Field label="Issue date"><Input type="date" className="h-11 rounded-xl" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></Field>
+                <Field label="Due date"><Input type="date" className="h-11 rounded-xl" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Tax %"><Input type="number" className="h-11 rounded-xl" value={taxRate} onChange={(e) => setTaxRate(e.target.value)} /></Field>
@@ -801,7 +869,7 @@ export default function NewInvoicePage() {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <Label className="text-xs uppercase tracking-wide text-gray-500">{label}</Label>
+      <Label className="text-xs text-gray-500">{label}</Label>
       <div className="mt-1.5">{children}</div>
     </div>
   );

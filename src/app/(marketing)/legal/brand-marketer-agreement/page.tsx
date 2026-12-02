@@ -5,6 +5,9 @@ export const metadata = {
   title: "Brand Marketer Agreement - CDS Space",
   description: "The terms governing the CDS Space Brand Marketer Programme, referral attribution, commission and payouts.",
   alternates: { canonical: "https://cdsspace.pro/legal/brand-marketer-agreement" },
+  openGraph: { title: "CDS Space Brand Marketer agreement", description: "The terms of the Brand Marketer Programme: how referrals, commission and payouts work.", url: "https://cdsspace.pro/legal/brand-marketer-agreement", siteName: "CDS Space", type: "article" },
+  twitter: { card: "summary_large_image", title: "CDS Space Brand Marketer agreement", description: "The terms of the Brand Marketer Programme: how referrals, commission and payouts work." },
+
   robots: { index: true, follow: true },
 };
 

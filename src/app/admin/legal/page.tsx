@@ -116,7 +116,7 @@ export default function LegalDocsListPage() {
     return (
         <div className="max-w-[1400px] p-4 sm:p-6 xl:p-8">
             <header className="mb-8">
-                <h1 className="mb-2 text-[28px] font-bold text-[#0D1B39]">Legal documents</h1>
+                <h1 className="mb-2 text-2xl sm:text-[28px] font-bold text-[#0D1B39]">Legal documents</h1>
                 <p className="text-gray-500 text-sm">
                     Edit and publish CDS Space legal documents. Download any document as PDF or Word (.docx),
                     edit Word files offline, and upload a revision to publish it.
@@ -131,7 +131,7 @@ export default function LegalDocsListPage() {
                         <Link
                             key={slug}
                             href={`/admin/legal/${slug}`}
-                            className="group block bg-white border border-gray-200 rounded-2xl p-6 hover:border-[#0A4FE8] hover:shadow-[0_8px_24px_rgba(10,79,232,0.08)] transition-all"
+                            className="group block bg-white border border-gray-200 rounded-2xl p-5 sm:p-6 hover:border-[#0A4FE8] hover:shadow-[0_8px_24px_rgba(10,79,232,0.08)] transition-all"
                         >
                             <div className="flex items-start justify-between mb-4">
                                 <div className="w-11 h-11 rounded-xl bg-[#EEF3FF] flex items-center justify-center text-[#0A4FE8]">
@@ -143,7 +143,7 @@ export default function LegalDocsListPage() {
                             <h3 className="text-lg font-semibold text-[#0D1B39] mb-1.5">{label}</h3>
                             <p className="text-sm text-gray-500 leading-relaxed mb-5">{description}</p>
 
-                            <div className="flex items-center gap-4 pt-4 border-t border-gray-100 text-xs text-gray-500">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-4 border-t border-gray-100 text-xs text-gray-500">
                                 {loading ? (
                                     <span className="flex items-center gap-1.5">
                                         <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading…
@@ -176,12 +176,12 @@ export default function LegalDocsListPage() {
             </div>
 
             <section className="mt-10 overflow-hidden rounded-2xl border border-gray-200 bg-white">
-                <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-6 py-5">
-                    <div className="flex items-start gap-3">
+                <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-4 py-5 sm:px-6">
+                    <div className="flex min-w-0 items-start gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF3FF] text-[#0A4FE8]">
                             <FileSignature className="h-5 w-5" />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                             <h2 className="font-semibold text-[#0D1B39]">Signed user agreements</h2>
                             <p className="mt-1 text-xs text-gray-500">
                                 One-time dashboard acceptance records tied to each authenticated user ID.
@@ -189,7 +189,7 @@ export default function LegalDocsListPage() {
                         </div>
                     </div>
                     {!agreementsLoading && !agreementsError && (
-                        <span className="rounded-full bg-[#EEF3FF] px-2.5 py-1 text-xs font-semibold text-[#0A4FE8]">
+                        <span className="shrink-0 rounded-full bg-[#EEF3FF] px-2.5 py-1 text-xs font-semibold text-[#0A4FE8]">
                             {agreements.length}
                         </span>
                     )}
@@ -206,7 +206,7 @@ export default function LegalDocsListPage() {
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[920px] text-left">
-                            <thead className="bg-gray-50 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+                            <thead className="bg-gray-50 text-[11px] font-semibold text-gray-500">
                                 <tr>
                                     <th className="px-6 py-3">User details</th>
                                     <th className="px-5 py-3">User ID</th>
@@ -245,18 +245,18 @@ export default function LegalDocsListPage() {
             </section>
 
             <section className="mt-6 overflow-hidden rounded-2xl border border-gray-200 bg-white">
-                <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-6 py-5">
-                    <div className="flex items-start gap-3">
+                <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-4 py-5 sm:px-6">
+                    <div className="flex min-w-0 items-start gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
                             <BadgePercent className="h-5 w-5" />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                             <h2 className="font-semibold text-[#0D1B39]">Signed marketer agreements</h2>
                             <p className="mt-1 text-xs text-gray-500">Terms, privacy and marketer-programme acceptance tied to the marketer ID and code.</p>
                         </div>
                     </div>
                     {!agreementsLoading && !agreementsError && (
-                        <span className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700">{marketerAgreements.length}</span>
+                        <span className="shrink-0 rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700">{marketerAgreements.length}</span>
                     )}
                 </div>
                 {agreementsLoading ? (
@@ -266,7 +266,7 @@ export default function LegalDocsListPage() {
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[920px] text-left">
-                            <thead className="bg-gray-50 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+                            <thead className="bg-gray-50 text-[11px] font-semibold text-gray-500">
                                 <tr><th className="px-6 py-3">Marketer</th><th className="px-5 py-3">ID and code</th><th className="px-5 py-3">Accepted versions</th><th className="px-5 py-3">Signed date and time</th></tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">

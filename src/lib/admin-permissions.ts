@@ -183,6 +183,23 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
 
   // ─────────────── Public-facing funnels ───────────────
   {
+    key: "developer",
+    label: "Developer API",
+    route: "/admin/developer",
+    permissions: [
+      {
+        key: "developer.view",
+        label: "View API requests",
+        description: "See who has asked to build on the CDS Space tools",
+      },
+      {
+        key: "developer.manage",
+        label: "Manage",
+        description: "Set the plan, issue a key, and revoke one",
+      },
+    ],
+  },
+  {
     key: "consultations",
     label: "Consultations",
     route: "/admin/consultations",
@@ -1170,6 +1187,23 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
+    key: "team_biodata",
+    label: "Biodata",
+    route: "/admin/hrm/biodata",
+    permissions: [
+      {
+        key: "team_biodata.view",
+        label: "View biodata records",
+        description: "See who has completed their biodata, and read a member's origin, references, emergency contacts and health notes",
+      },
+      {
+        key: "team_biodata.manage",
+        label: "Chase and manage biodata",
+        description: "Remind members, extend a deadline, and read identification numbers in full",
+      },
+    ],
+  },
+  {
     key: "hr_compliance",
     label: "HR Compliance",
     route: "/admin/hrm/compliance",
@@ -1188,6 +1222,40 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
         key: "hr_compliance.financial",
         label: "View financial records",
         description: "View bank details, salary history, payroll, and bank statements",
+      },
+    ],
+  },
+  {
+    key: "price_agent",
+    label: "Price Agent",
+    route: "/admin/price-agent",
+    permissions: [
+      {
+        key: "price_agent.use",
+        label: "Ask what things cost",
+        description: "Look up prices across the price list, pricelists, merch, banners and rate cards, and ask for a price that does not exist yet",
+      },
+      {
+        key: "price_agent.manage",
+        label: "Set rates and answer price requests",
+        description: "Change the rates charged by area, and decide the price when somebody asks for one",
+      },
+    ],
+  },
+  {
+    key: "team_requests",
+    label: "Team requests",
+    route: "/admin/team-requests",
+    permissions: [
+      {
+        key: "team_requests.view",
+        label: "View requests",
+        description: "See what team members have asked for and the answers given",
+      },
+      {
+        key: "team_requests.review",
+        label: "Decide requests",
+        description: "Approve or decline requests, and ask the member for more before deciding",
       },
     ],
   },
@@ -1615,6 +1683,7 @@ const PERMISSION_SECTION_DEFINITIONS: Array<{
   groupKeys: string[];
 }> = [
   { key: "dashboard", label: "Dashboard", groupKeys: ["dashboard"] },
+  { key: "price_agent", label: "Price Agent", groupKeys: ["price_agent"] },
   { key: "chat", label: "Chat", groupKeys: ["team_chat"] },
   { key: "web_content", label: "Web Content", groupKeys: ["upload_works", "faqs", "portfolio"] },
   { key: "deals", label: "Deals", groupKeys: ["deals"] },
@@ -1624,6 +1693,7 @@ const PERMISSION_SECTION_DEFINITIONS: Array<{
     groupKeys: [
       "messages",
       "consultations",
+      "developer",
       "clients_mailings",
       "brand_briefs",
       "clients_banners",
@@ -1681,6 +1751,7 @@ const PERMISSION_SECTION_DEFINITIONS: Array<{
       "applicants",
       "team_members",
       "hr_compliance",
+      "team_requests",
       "timebook",
       "work_tracking",
       "team_reports",
@@ -1825,6 +1896,7 @@ export function getPermissionForRoute(pathname: string): string | null {
   if (pathname.startsWith("/admin/ai-system")) return "workspace.ai_system";
   if (pathname.startsWith("/admin/equipment-inventory"))
     return "equipment_inventory";
+  if (pathname.startsWith("/admin/developer")) return "developer";
   if (pathname.startsWith("/admin/protect-docs")) return "workspace";
   if (pathname.startsWith("/admin/cmeet")) return "workspace";
   if (pathname.startsWith("/admin/cdocs")) return "workspace";
@@ -1935,6 +2007,8 @@ export function getPermissionForRoute(pathname: string): string | null {
   if (pathname.startsWith("/admin/screening")) return "applicants";
   if (pathname.startsWith("/admin/hrm/roles")) return "applicants";
   if (pathname.startsWith("/admin/hrm/certifications")) return "applicants";
+  if (pathname.startsWith("/admin/price-agent")) return "price_agent";
+  if (pathname.startsWith("/admin/team-requests")) return "team_requests";
   if (pathname.startsWith("/admin/hrm/compliance")) return "hr_compliance";
   if (pathname.startsWith("/admin/hrm")) return "applicants";
 

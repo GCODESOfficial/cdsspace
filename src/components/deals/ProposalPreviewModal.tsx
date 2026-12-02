@@ -9,6 +9,8 @@
 import { useEffect, useState } from "react";
 import { FileText, Loader2, X } from "lucide-react";
 
+import { FindEmailButton } from "@/components/email/FindEmailButton";
+
 type Seed = {
   brand_name: string;
   target_url: string;
@@ -23,10 +25,12 @@ export function ProposalPreviewModal({ source, label, onClose, onGenerated }: {
   source: Record<string, string>;
   label: string;
   onClose: () => void;
-  onGenerated: (proposalId: string) => void;
+  /** The proposal, and anything worth knowing about how it was written. */
+  onGenerated: (proposalId: string, notice?: string) => void;
 }) {
   const [seed, setSeed] = useState<Seed | null>(null);
   const [title, setTitle] = useState("");
+  const [recommendations, setRecommendations] = useState("");
   const [error, setError] = useState("");
   const [generating, setGenerating] = useState(false);
 
@@ -66,6 +70,7 @@ export function ProposalPreviewModal({ source, label, onClose, onGenerated }: {
           social_url: seed.social_url,
           recipient_email: seed.recipient_email,
           focus_area: seed.focus_area,
+          ...(recommendations.trim() ? { recommendations: recommendations.trim() } : {}),
           ...(title.trim() ? { title: title.trim() } : {}),
         }),
       });
@@ -73,11 +78,30 @@ export function ProposalPreviewModal({ source, label, onClose, onGenerated }: {
       if (!response.ok) throw new Error(json.error || "The proposal could not be generated.");
       const id = typeof json.proposal?.id === "string" ? json.proposal.id : "";
       if (!id) throw new Error("The proposal finished without an ID.");
-      onGenerated(id);
+      // The note has been used; it lives on the proposal now.
+      try { window.localStorage.removeItem(draftKey); } catch { /* nothing to clean up */ }
+      onGenerated(id, typeof json.notice === "string" ? json.notice : "");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The proposal could not be generated.");
       setGenerating(false);
     }
+  };
+
+  const draftKey = `cds.proposal-recommendations.${JSON.stringify(source)}`;
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(draftKey);
+      if (saved) setRecommendations(saved);
+    } catch { /* a blocked store only costs this convenience */ }
+  }, [draftKey]);
+
+  const setRecommendationsDraft = (value: string) => {
+    setRecommendations(value);
+    try {
+      if (value.trim()) window.localStorage.setItem(draftKey, value);
+      else window.localStorage.removeItem(draftKey);
+    } catch { /* as above */ }
   };
 
   const set = (key: keyof Seed, value: string) => setSeed((current) => current ? { ...current, [key]: value } : current);
@@ -102,7 +126,21 @@ export function ProposalPreviewModal({ source, label, onClose, onGenerated }: {
               <label><span className="mb-1.5 block text-xs font-semibold text-slate-600">Proposal title <span className="font-normal text-slate-400">(optional)</span></span><input value={title} onChange={(event) => setTitle(event.target.value)} disabled={generating} placeholder="Written for you if left blank" className={input} /></label>
               <label><span className="mb-1.5 block text-xs font-semibold text-slate-600">Website</span><input type="url" value={seed.target_url} onChange={(event) => set("target_url", event.target.value)} disabled={generating} placeholder="https://" className={input} /></label>
               <label><span className="mb-1.5 block text-xs font-semibold text-slate-600">Social link</span><input type="url" value={seed.social_url} onChange={(event) => set("social_url", event.target.value)} disabled={generating} placeholder="https://" className={input} /></label>
-              <label className="sm:col-span-2"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Send to</span><input type="email" value={seed.recipient_email} onChange={(event) => set("recipient_email", event.target.value)} disabled={generating} placeholder="Recipient email (optional)" className={input} /></label>
+              <div className="sm:col-span-2">
+                <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Send to</span><input type="email" value={seed.recipient_email} onChange={(event) => set("recipient_email", event.target.value)} disabled={generating} placeholder="Recipient email (optional)" className={input} /></label>
+                {/* A proposal with nowhere to send it is the common case here,
+                    so the search sits beside the field rather than on another
+                    page. The chosen address replaces what is in the box. */}
+                <FindEmailButton
+                  className="mt-2"
+                  domain={seed.target_url}
+                  companyName={seed.brand_name}
+                  socials={[seed.social_url]}
+                  known={seed.recipient_email ? [seed.recipient_email] : []}
+                  onPick={(email) => set("recipient_email", email)}
+                  label="Find an address"
+                />
+              </div>
               <label className="sm:col-span-2">
                 <span className="mb-1.5 flex items-baseline justify-between gap-2 text-xs font-semibold text-slate-600">
                   What the proposal argues
@@ -110,6 +148,24 @@ export function ProposalPreviewModal({ source, label, onClose, onGenerated }: {
                 </span>
                 <span className="mb-1.5 block text-xs text-slate-400">Drawn from the research and your notes. Remove anything misleading and add what you know.</span>
                 <textarea rows={12} value={seed.focus_area} onChange={(event) => set("focus_area", event.target.value)} disabled={generating} maxLength={seed.focus_max} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm leading-6 outline-none focus:border-[#0A4FE8] disabled:bg-slate-50" />
+              </label>
+              <label className="sm:col-span-2">
+                <span className="mb-1.5 flex items-baseline justify-between gap-2 text-xs font-semibold text-slate-600">
+                  What we recommend <span className="font-normal text-slate-400">(optional)</span>
+                  <span className={`font-normal ${recommendations.length > 4000 ? "text-rose-600" : "text-slate-400"}`}>{recommendations.length.toLocaleString()} / 4,000</span>
+                </span>
+                <span className="mb-1.5 block text-xs text-slate-400">
+                  The solutions you want to put to this client, in your own words. They are argued alongside what the research found, and where one says the same thing as a finding the two are merged rather than repeated.
+                </span>
+                <textarea
+                  rows={6}
+                  value={recommendations}
+                  onChange={(event) => setRecommendationsDraft(event.target.value)}
+                  disabled={generating}
+                  maxLength={4000}
+                  placeholder="For example: rebuild the site on a modern framework, one identity system across the three brands, a quarterly content plan for their LinkedIn."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm leading-6 outline-none focus:border-[#0A4FE8] disabled:bg-slate-50"
+                />
               </label>
               <p className="text-xs text-slate-400 sm:col-span-2">When you generate, the public website is also read again and market sources are searched, so the proposal reflects the site as it is today.</p>
             </div>

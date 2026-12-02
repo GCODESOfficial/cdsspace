@@ -439,12 +439,12 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
         </>
       }
     >
-      <div className={`${glassCard} p-5 mb-6 flex items-center justify-between gap-4`}>
-        <div className="flex-1 min-w-0">
-          <div className="text-[10px] uppercase tracking-wider text-gray-500 mb-1">Public share link</div>
+      <div className={`${glassCard} p-5 mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between`}>
+        <div className="min-w-0 flex-1">
+          <div className="text-[10px] text-gray-500 mb-1">Public share link</div>
           <div className="text-sm font-mono text-gray-700 truncate">{publicUrl}</div>
         </div>
-        <div className="flex gap-2 items-center">
+        <div className="flex flex-wrap gap-2 items-center">
           <Button
             variant="outline"
             size="sm"
@@ -510,9 +510,9 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
 
       {historyOpen && (
         <div className={`${glassCard} p-5 mb-6`}>
-          <div className="flex items-center justify-between gap-3 mb-4">
+          <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 className="font-semibold text-gray-900">Edit History</h3>
+              <h3 className="font-semibold text-gray-900">Edit history</h3>
               <p className="text-xs text-gray-500 mt-0.5">Shared activity for admins with invoice access.</p>
             </div>
             <Button variant="outline" size="sm" className="rounded-lg" onClick={loadVersions} disabled={historyLoading}>
@@ -532,8 +532,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
               {versions.map((version) => {
                 const canRestore = Boolean(version.before_data?.invoice);
                 return (
-                  <div key={version.id} className="p-4 flex items-center justify-between gap-4">
-                    <div className="min-w-0">
+                  <div key={version.id} className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                    <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-gray-900">{versionActionLabel(version.action)}</p>
                       <p className="text-xs text-gray-500 mt-0.5">
                         {version.actor_name || "System"} · {new Date(version.created_at).toLocaleString()}
@@ -566,15 +566,15 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
 
       {(paymentSubmissions.length > 0 || receipt) && (
         <section className={`${glassCard} mb-6 p-5`}>
-          <div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="flex items-center gap-2 font-semibold text-gray-900"><Banknote className="h-4 w-4 text-blue-600" />Payment review</h3><p className="mt-1 text-xs text-gray-500">Only admins with payment confirmation clearance can approve a transfer and start linked work.</p></div>{receipt && <Link href={`/receipt/${receipt.public_token}`} target="_blank" rel="noreferrer" className="rounded-lg bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-700">Open receipt</Link>}</div>
-          <div className="space-y-3">{paymentSubmissions.map((submission) => <div key={submission.id} className="rounded-2xl border border-slate-100 bg-white/80 p-4"><div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider ${submission.status === "confirmed" ? "bg-emerald-50 text-emerald-700" : submission.status === "rejected" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"}`}>{submission.status}</span><span className="text-sm font-black text-[#0D1B39]">{formatMoney(submission.amount, submission.currency)}</span></div><p className="mt-2 text-xs text-slate-500">Submitted {new Date(submission.submitted_at).toLocaleString()}{submission.transfer_reference ? ` · Ref: ${submission.transfer_reference}` : ""}</p>{submission.proof_file_name && <p className="mt-1 text-[11px] font-semibold text-slate-600">Proof: {submission.proof_file_name}</p>}</div><div className="flex shrink-0 flex-wrap gap-2">{submission.proof_url && <a href={submission.proof_url} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-lg border border-blue-100 px-3 text-[11px] font-bold text-blue-700">View proof</a>}{submission.status === "pending" && submission.method === "paystack" && <span className="inline-flex h-9 items-center rounded-lg bg-blue-50 px-3 text-[11px] font-bold text-blue-700">Awaiting provider verification</span>}{submission.status === "pending" && submission.method !== "paystack" && <><button onClick={() => reviewPayment(submission, "reject")} disabled={reviewingPayment === submission.id} className="h-9 rounded-lg border border-red-100 px-3 text-[11px] font-bold text-red-600">Reject</button><button onClick={() => reviewPayment(submission, "confirm")} disabled={reviewingPayment === submission.id} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-[11px] font-bold text-white disabled:opacity-60">{reviewingPayment === submission.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}Confirm payment</button></>}</div></div></div>)}</div>
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0 flex-1"><h3 className="flex items-center gap-2 font-semibold text-gray-900"><Banknote className="h-4 w-4 text-blue-600" />Payment review</h3><p className="mt-1 text-xs text-gray-500">Only admins with payment confirmation clearance can approve a transfer and start linked work.</p></div>{receipt && <Link href={`/receipt/${receipt.public_token}`} target="_blank" rel="noreferrer" className="rounded-lg bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-700">Open receipt</Link>}</div>
+          <div className="space-y-3">{paymentSubmissions.map((submission) => <div key={submission.id} className="rounded-2xl border border-slate-100 bg-white/80 p-4"><div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-[9px] font-bold capitalize ${submission.status === "confirmed" ? "bg-emerald-50 text-emerald-700" : submission.status === "rejected" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"}`}>{submission.status}</span><span className="text-sm font-black text-[#0D1B39]">{formatMoney(submission.amount, submission.currency)}</span></div><p className="mt-2 text-xs text-slate-500">Submitted {new Date(submission.submitted_at).toLocaleString()}{submission.transfer_reference ? ` · Ref: ${submission.transfer_reference}` : ""}</p>{submission.proof_file_name && <p className="mt-1 text-[11px] font-semibold text-slate-600">Proof: {submission.proof_file_name}</p>}</div><div className="flex shrink-0 flex-wrap gap-2">{submission.proof_url && <a href={submission.proof_url} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-lg border border-blue-100 px-3 text-[11px] font-bold text-blue-700">View proof</a>}{submission.status === "pending" && submission.method === "paystack" && <span className="inline-flex h-9 items-center rounded-lg bg-blue-50 px-3 text-[11px] font-bold text-blue-700">Awaiting provider verification</span>}{submission.status === "pending" && submission.method !== "paystack" && <><button onClick={() => reviewPayment(submission, "reject")} disabled={reviewingPayment === submission.id} className="h-9 rounded-lg border border-red-100 px-3 text-[11px] font-bold text-red-600">Reject</button><button onClick={() => reviewPayment(submission, "confirm")} disabled={reviewingPayment === submission.id} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-[11px] font-bold text-white disabled:opacity-60">{reviewingPayment === submission.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}Confirm payment</button></>}</div></div></div>)}</div>
         </section>
       )}
 
       {/* Payment terms & delivery editor */}
       <div className={`${glassCard} p-5 mb-6`}>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-semibold text-gray-900">Payment Terms & Delivery</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h3 className="font-semibold text-gray-900">Payment terms and delivery</h3>
           {locked && <span className="text-[11px] text-gray-500">Locked because this invoice is paid</span>}
           {savedTerms && (
             <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700"><Check className="w-3 h-3" /> Saved</span>
@@ -582,7 +582,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <Label className="text-[11px] uppercase tracking-wide text-gray-500">Payment Terms</Label>
+            <Label className="text-[11px] text-gray-500">Payment terms</Label>
             <Input
               className="h-11 rounded-xl mt-1.5"
               defaultValue={invoice.payment_terms || ""}
@@ -591,7 +591,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             />
           </div>
           <div>
-            <Label className="text-[11px] uppercase tracking-wide text-gray-500">No. of Revisions</Label>
+            <Label className="text-[11px] text-gray-500">Number of revisions</Label>
             <Input
               className="h-11 rounded-xl mt-1.5"
               defaultValue={invoice.revisions_note || ""}
@@ -600,7 +600,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             />
           </div>
           <div className="md:col-span-2">
-            <Label className="text-[11px] uppercase tracking-wide text-gray-500">Service Hours</Label>
+            <Label className="text-[11px] text-gray-500">Service hours</Label>
             <Input
               className="h-11 rounded-xl mt-1.5"
               defaultValue={invoice.working_hours || ""}
@@ -609,8 +609,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             />
           </div>
           <div className="md:col-span-2">
-            <Label className="text-[11px] uppercase tracking-wide text-gray-500">Delivery Speed</Label>
-            <div className="mt-1.5 grid grid-cols-2 md:grid-cols-4 gap-2">
+            <Label className="text-[11px] text-gray-500">Delivery speed</Label>
+            <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
               {DELIVERY_SPEEDS.map((s) => {
                 const Icon = s.value === "flash" ? Zap : s.value === "super_express" ? Rocket : s.value === "express" ? ClockIcon : Truck;
                 const active = (invoice.delivery_speed || "standard") === s.value;
@@ -637,7 +637,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             </div>
           </div>
           <div className="md:col-span-2">
-            <Label className="text-[11px] uppercase tracking-wide text-gray-500">{bannerOrder && !bannerOrder.is_custom ? "Production Period (fixed)" : "Delivery Period (manual)"}</Label>
+            <Label className="text-[11px] text-gray-500">{bannerOrder && !bannerOrder.is_custom ? "Production period (fixed)" : "Delivery period (manual)"}</Label>
             <Input
               className="h-11 rounded-xl mt-1.5"
               defaultValue={invoice.delivery_period || ""}

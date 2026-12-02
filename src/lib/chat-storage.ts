@@ -2,17 +2,18 @@
 import "server-only";
 
 import { getGlashDbAdmin } from "@/lib/glashdb";
+import { chatAttachmentLocation } from "@/lib/chat-attachments";
 
-/** Permanently remove a CDS chat attachment without accepting arbitrary paths. */
+/**
+ * Permanently remove a CDS chat attachment without accepting arbitrary paths.
+ *
+ * The location is resolved the same way the reader resolves it, so a file in
+ * the private bucket and an older one in `media` are both deleted from where
+ * they actually are rather than from where they used to be kept.
+ */
 export async function purgeChatAttachment(publicUrl: string | null | undefined) {
-  if (!publicUrl) return;
-  let pathname = "";
-  try { pathname = new URL(publicUrl).pathname; } catch { return; }
-  const marker = "/storage/v1/object/public/media/";
-  const index = pathname.indexOf(marker);
-  if (index < 0) return;
-  const path = decodeURIComponent(pathname.slice(index + marker.length));
-  if (!path.startsWith("chat-attachments/") || path.includes("..")) return;
+  const located = chatAttachmentLocation(publicUrl);
+  if (!located) return;
   const db = getGlashDbAdmin() as any;
-  if (db?.storage) await db.storage.from("media").remove([path]);
+  if (db?.storage) await db.storage.from(located.bucket).remove([located.path]);
 }

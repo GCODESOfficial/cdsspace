@@ -364,12 +364,12 @@ export function MonthlyAttendanceReport({
 
       <div className="grid gap-3 border-b border-slate-100 bg-slate-50/70 p-4 sm:grid-cols-2 lg:grid-cols-[190px_minmax(240px,1fr)_auto_auto] lg:items-end sm:p-5">
         <label>
-          <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Payroll month</span>
+          <span className="mb-1.5 block text-[10px] font-bold text-slate-400">Payroll month</span>
           <input type="month" value={month} max={currentMonth()} onChange={(event) => setMonth(event.target.value)}
             className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-[#0D1B39] outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100" />
         </label>
         <label>
-          <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Team member</span>
+          <span className="mb-1.5 block text-[10px] font-bold text-slate-400">Team member</span>
           <select value={memberId} onChange={(event) => setMemberId(event.target.value)}
             className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-[#0D1B39] outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100">
             <option value="">Everyone</option>
@@ -450,7 +450,7 @@ export function MonthlyAttendanceReport({
 
           <div className="mt-5 hidden overflow-x-auto rounded-2xl border border-slate-100 md:block">
             <table className="w-full min-w-[1320px] text-left">
-              <thead className="bg-[#07143F] text-[10px] uppercase tracking-wider text-white">
+              <thead className="bg-[#07143F] text-[10px] text-white">
                 <tr>
                   <th className="px-4 py-3.5">Team member</th>
                   <th className="px-3 py-3.5 text-center">Workdays</th>
@@ -528,7 +528,7 @@ function ReportStat({
       <div className={`mb-2 grid h-8 w-8 place-items-center rounded-xl ${tone === "rose" ? "bg-rose-50 text-rose-600" : "bg-blue-50 text-[#0A4FE8]"}`}>
         <Icon className="h-4 w-4" />
       </div>
-      <p className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
+      <p className="text-[9.5px] font-bold text-slate-400">{label}</p>
       <p className="mt-1 text-xl font-bold text-[#0D1B39]">{value}</p>
     </div>
   );
@@ -566,7 +566,7 @@ function NumberCell({
 
 function PayrollStatus({ row }: { row: MonthlyAttendanceRow }) {
   return (
-    <span className={`inline-flex rounded-full px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-wide ring-1 ${statusClass(row.payroll_status)}`}>
+    <span className={`inline-flex rounded-full px-2.5 py-1 text-[9.5px] font-bold ring-1 ${statusClass(row.payroll_status)}`}>
       {statusLabel(row.payroll_status)}
     </span>
   );
@@ -576,7 +576,7 @@ function MobileMetric({ label, value, alert = false }: { label: string; value: n
   return (
     <div className={`rounded-xl px-2 py-2.5 ${alert ? "bg-rose-50" : "bg-white"}`}>
       <p className={`text-base font-bold ${alert ? "text-rose-700" : "text-[#0D1B39]"}`}>{value}</p>
-      <p className="mt-0.5 text-[8.5px] font-bold uppercase tracking-wide text-slate-400">{label}</p>
+      <p className="mt-0.5 text-[8.5px] font-bold text-slate-400">{label}</p>
     </div>
   );
 }

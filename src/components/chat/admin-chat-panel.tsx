@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { appAlert, appConfirm, appPrompt } from "@/lib/app-notify";
 import { validateChatUpload } from "@/lib/chat-upload-limits";
+import { ChatDropOverlay, useChatFileDrop } from "@/components/chat/useChatFileDrop";
 import { buildCMeetPath } from "@/lib/cmeet-links";
 import {
   MessageSquare,
@@ -851,6 +852,15 @@ export function AdminChatPanel() {
   };
 
   /** Sends a batch of attachments in the order they were chosen. */
+  /**
+   * Files dropped onto the open conversation take the same path as the
+   * paperclip, so the size caps and the type checks apply either way.
+   */
+  const fileDrop = useChatFileDrop(
+    (files) => { void uploadDocuments(files); },
+    Boolean(selectedRoom) && !uploading,
+  );
+
   const uploadDocuments = async (files: File[]) => {
     for (const file of files) {
       // One failure stops the batch rather than carrying on silently: the
@@ -1500,6 +1510,8 @@ export function AdminChatPanel() {
             )}
 
             {/* Messages Area */}
+            <div className="relative flex min-h-0 flex-1 flex-col" {...fileDrop.dropProps}>
+              {fileDrop.dragging && <ChatDropOverlay dark />}
             <div ref={messagesScrollRef} onScroll={handleMessagesScroll} dir="ltr" className="flex-1 space-y-1 overflow-y-auto px-4 py-4 sm:px-5">
               {isLoadingMessages ? (
                 <div className="flex items-center justify-center h-full text-gray-400 text-sm">
@@ -1709,6 +1721,7 @@ export function AdminChatPanel() {
                 ))
               )}
               <div ref={messagesEndRef} />
+            </div>
             </div>
 
             {!isAtLatest && (

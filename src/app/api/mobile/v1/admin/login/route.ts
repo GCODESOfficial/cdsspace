@@ -4,6 +4,8 @@ import { adminMobileJson, authenticateAdminLogin, issueAdminMobileToken, seriali
 import { clientRequestContext, consumeSecurityRateLimit } from "@/lib/client-login-security";
 import { insertActivityLog } from "@/lib/activity-log";
 import { BLOCKED_EMAIL_MESSAGE, isBlockedEmail } from "@/lib/security/email-blocklist";
+import { isSuperAdminIdentity } from "@/lib/super-admin-identity";
+import { clearPasswordFailures, lockedMessage, passwordAttemptState, recordPasswordFailure } from "@/lib/security/password-attempts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,12 +28,55 @@ export async function POST(req: NextRequest) {
   ]);
   if (networkBlocked || identityBlocked) return fail("Too many sign-in attempts. Wait a while and try again.", 429);
 
-  const result = await authenticateAdminLogin(email, password, {
-    source: "admin_login_mobile",
-    userAgent: req.headers.get("user-agent") || null,
-    ipAddress: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
-  });
-  if (!result.ok) return fail(result.status === 401 ? "Invalid email or password" : result.error, result.status);
+  // The same counter the browser sign-in uses, keyed on the same surface, so
+  // the three-guess limit cannot be sidestepped by moving to the app.
+  const attempts = { surface: "admin", identity: email, networkHash: context.ipHash };
+  // Sub admins can now reset themselves with an emailed code. The super admin
+  // password lives in the environment, so no email can change it: that one
+  // account is told the truth instead of being offered a code that cannot work.
+  const resetRoute = isSuperAdminIdentity({ email }) ? "administrator" as const : "self" as const;
+  const canReset = resetRoute === "self";
+  const lock = await passwordAttemptState(attempts);
+  if (!lock.allowed) {
+    return adminMobileJson(
+      { ok: false, error: lockedMessage(lock, resetRoute), lockedForSeconds: lock.retryAfterSeconds, canResetPassword: canReset },
+      429,
+    );
+  }
+
+  // A check that could not run is an outage, not a wrong password. The app
+  // shows the message it is given, so it must not be told the details were
+  // rejected when they were never looked at.
+  let result;
+  try {
+    result = await authenticateAdminLogin(email, password, {
+      source: "admin_login_mobile",
+      userAgent: req.headers.get("user-agent") || null,
+      ipAddress: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
+    });
+  } catch (error) {
+    console.error("[admin-login-mobile] sign-in check failed:", error instanceof Error ? error.message : error);
+    return fail("We could not reach the sign-in service. Your details were not checked. Please try again in a moment.", 503);
+  }
+  if (!result.ok) {
+    // Only a wrong password spends an attempt. A blocked account or an outage
+    // is not a guess, and must not push somebody towards a twelve-hour lock.
+    if (result.status === 401) {
+      const spent = await recordPasswordFailure(attempts);
+      if (!spent.allowed) {
+        return adminMobileJson(
+          { ok: false, error: lockedMessage(spent, resetRoute), lockedForSeconds: spent.retryAfterSeconds, canResetPassword: canReset },
+          429,
+        );
+      }
+      return adminMobileJson(
+        { ok: false, error: "Invalid email or password", attemptsRemaining: spent.attemptsRemaining },
+        401,
+      );
+    }
+    return fail(result.error, result.status);
+  }
+  await clearPasswordFailures(attempts);
 
   // The web second step does not apply here: the app signs the super admin
   // in under its own configuration, and the token it gets works only as the

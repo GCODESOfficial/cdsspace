@@ -23,6 +23,7 @@ import { appAlert, appConfirm } from "@/lib/app-notify";
 import { UniversalShareButton } from "@/components/share/UniversalShareButton";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
 import { buildCMeetPath } from "@/lib/cmeet-links";
+import { CallTimer } from "@/components/cmeet/CallTimer";
 import {
   CMEET_LANGUAGES,
   CMeetTranslationSidecar,
@@ -412,6 +413,8 @@ export default function MeetRoomPage() {
 
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   // Whether anyone from support is coming, for a client who called in.
+  // Server clock minus this device's, so every participant's call timer agrees.
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [support, setSupport] = useState<{
     waitingForStaff: boolean;
     ringingSeconds: number;
@@ -542,8 +545,11 @@ export default function MeetRoomPage() {
     inAppRef.current = embeddedRef.current && inMobileApp();
     setInApp(inAppRef.current);
     (async () => {
+      const requestedAt = Date.now();
       const r = await fetch(`/api/cmeet/${code}`, { cache: "no-store" });
       const j = await r.json().catch(() => ({}));
+      const serverDate = Date.parse(r.headers.get("date") || "");
+      if (Number.isFinite(serverDate)) setServerOffsetMs(serverDate - (requestedAt + Date.now()) / 2);
       if (r.ok && j.ok) {
         setMeeting(j.meeting);
         setSupport(j.support ?? null);
@@ -1905,6 +1911,7 @@ export default function MeetRoomPage() {
             />
           )}
         </div>
+        <CallTimer startedAt={meeting.started_at} serverOffsetMs={serverOffsetMs} isDark={isDark} inApp={inApp} />
         <div className={`flex items-center gap-1 ${isDark ? "text-white/65" : "text-slate-600"}`} aria-label={`${microphonesOn} of ${participantTotal} microphones on${meeting.audio_only ? "" : `, ${camerasOn} of ${participantTotal} cameras on`}`}>
           <span className={`inline-flex h-8 items-center gap-1 rounded-xl border px-1.5 text-[10px] sm:px-2 ${isDark ? "border-white/10 bg-white/[0.06]" : "border-[#DDE5F2] bg-white"}`} title={`${microphonesOn} of ${participantTotal} microphones on`}>
             <Mic className="h-3.5 w-3.5" /> {microphonesOn}/{participantTotal}

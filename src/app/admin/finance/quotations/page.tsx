@@ -239,15 +239,15 @@ export default function QuotationsPage() {
       actions={
         <Link href="/admin/finance/quotations/new">
           <Button className="h-11 px-5 rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30">
-            <Plus className="w-4 h-4 mr-1.5" /> New Quotation
+            <Plus className="w-4 h-4 mr-1.5" /> New quotation
           </Button>
         </Link>
       }
     >
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
-        <StatCard icon={FileText} label="Total Quotations" value={String(rows.length)} accent="bg-[#0A4FE8]" />
+        <StatCard icon={FileText} label="Total quotations" value={String(rows.length)} accent="bg-[#0A4FE8]" />
         <StatCard icon={CheckCircle2} label="Accepted" value={String(totals.accepted)} accent="from-emerald-500 to-teal-500" />
-        <StatCard icon={FileText} label={`Estimated Pipeline · ${displayCurrency}`} value={formatMoney(totals.estimate, displayCurrency)} accent="from-amber-500 to-orange-500" />
+        <StatCard icon={FileText} label={`Estimated pipeline · ${displayCurrency}`} value={formatMoney(totals.estimate, displayCurrency)} accent="from-amber-500 to-orange-500" />
       </div>
 
       <div className={`${glassCard} p-4 mb-6 flex items-center gap-3`}>
@@ -268,32 +268,32 @@ export default function QuotationsPage() {
       ) : (
         <>
           {selected.size > 0 && (
-            <div className={`${glassCard} p-3 mb-4 flex items-center gap-3 border border-blue-200 bg-blue-50/60`}>
+            <div className={`${glassCard} p-3 mb-4 flex flex-col gap-3 border border-blue-200 bg-blue-50/60 sm:flex-row sm:items-center`}>
               <div className="flex items-center gap-2 px-2">
                 <span className="w-7 h-7 rounded-lg bg-blue-600 text-white text-xs font-bold grid place-items-center">{selected.size}</span>
                 <span className="text-sm font-medium text-gray-700">selected</span>
               </div>
-              <div className="flex items-center gap-2 ml-auto flex-wrap">
-                <button disabled={working} onClick={() => bulkPatch("sent")} className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100 transition disabled:opacity-50 inline-flex items-center gap-1.5">
-                  <Send className="w-3.5 h-3.5" /> Mark Sent
+              <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                <button disabled={working} onClick={() => bulkPatch("sent")} className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100 transition disabled:opacity-50 inline-flex items-center gap-1.5">
+                  <Send className="w-3.5 h-3.5" /> Mark sent
                 </button>
-                <button disabled={working} onClick={() => bulkPatch("accepted")} className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100 transition disabled:opacity-50 inline-flex items-center gap-1.5">
+                <button disabled={working} onClick={() => bulkPatch("accepted")} className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100 transition disabled:opacity-50 inline-flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5" /> Accept
                 </button>
-                <button disabled={working} onClick={() => bulkPatch("cancelled")} className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-slate-50 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100 transition disabled:opacity-50">
+                <button disabled={working} onClick={() => bulkPatch("cancelled")} className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-slate-50 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100 transition disabled:opacity-50">
                   Cancel
                 </button>
-                <div className="w-[1px] h-6 bg-gray-200 mx-1" />
-                <button disabled={working} onClick={bulkDuplicate} className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50 inline-flex items-center gap-1.5">
+                <div className="hidden w-[1px] h-6 bg-gray-200 mx-1 sm:block" />
+                <button disabled={working} onClick={bulkDuplicate} className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50 inline-flex items-center gap-1.5">
                   <Copy className="w-3.5 h-3.5" /> Duplicate
                 </button>
-                <button disabled={working} onClick={bulkEmail} className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50 inline-flex items-center gap-1.5">
+                <button disabled={working} onClick={bulkEmail} className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50 inline-flex items-center gap-1.5">
                   <Mail className="w-3.5 h-3.5" /> Email
                 </button>
-                <button disabled={working} onClick={bulkShare} className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50 inline-flex items-center gap-1.5">
-                  <Share2 className="w-3.5 h-3.5" /> Copy Messages
+                <button disabled={working} onClick={bulkShare} className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50 inline-flex items-center gap-1.5">
+                  <Share2 className="w-3.5 h-3.5" /> Copy messages
                 </button>
-                <button disabled={working} onClick={bulkDelete} className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-red-50 text-red-700 ring-1 ring-red-200 hover:bg-red-100 transition disabled:opacity-50 inline-flex items-center gap-1.5">
+                <button disabled={working} onClick={bulkDelete} className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-red-50 text-red-700 ring-1 ring-red-200 hover:bg-red-100 transition disabled:opacity-50 inline-flex items-center gap-1.5">
                   <Trash2 className="w-3.5 h-3.5" /> Delete
                 </button>
                 <button onClick={clearSelection} className="w-8 h-8 rounded-lg hover:bg-white/70 grid place-items-center text-gray-500 hover:text-gray-800">
@@ -304,9 +304,10 @@ export default function QuotationsPage() {
           )}
 
           <div className={`${glassCard} overflow-hidden`}>
-            <table className="w-full text-sm">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[1040px] text-sm">
               <thead className="bg-white/50">
-                <tr className="text-left text-[11px] uppercase tracking-wider text-gray-500">
+                <tr className="text-left text-[11px] font-semibold text-gray-500">
                   <th className="pl-5 pr-2 py-4 w-10">
                     <input
                       type="checkbox"
@@ -343,23 +344,23 @@ export default function QuotationsPage() {
                       <td className="px-5 py-4 text-gray-500">{formatFinanceDate(r.issue_date)}</td>
                       <td className="px-5 py-4 font-semibold">{formatMoney(convertFinanceAmount(r.total, r.currency, displayCurrency, rates), displayCurrency)}{r.currency !== displayCurrency && <small className="block text-[9px] font-medium text-gray-400">Original: {formatMoney(r.total, r.currency)}</small>}</td>
                       <td className="px-5 py-4">
-                        <span className={`text-[10px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-full ${STATUS[r.status] ?? STATUS.draft}`}>{r.status}</span>
+                        <span className={`text-[10px] capitalize font-semibold px-2.5 py-1 rounded-full ${STATUS[r.status] ?? STATUS.draft}`}>{r.status}</span>
                       </td>
                       <td className="px-5 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
                           {r.status !== "cancelled" && (
                             <button
                               onClick={() => convertQuotation(r)}
-                              className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100 transition"
+                              className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100 transition"
                             >
-                              {r.converted_invoice_id ? "Open Invoice" : "Convert"}
+                              {r.converted_invoice_id ? "Open invoice" : "Convert"}
                             </button>
                           )}
                           <button
                             onClick={() => emailQuotation(r.id)}
                             disabled={emailingId === r.id}
                             title="Email to client"
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50"
                           >
                             {emailingId === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />} Email
                           </button>
@@ -371,6 +372,7 @@ export default function QuotationsPage() {
                 })}
               </tbody>
             </table>
+            </div>
           </div>
           <ActivityPanel page="finance/quotations" title="Quotation activity" />
         </>

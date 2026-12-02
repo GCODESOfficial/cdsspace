@@ -348,12 +348,12 @@ export default function SubAdminsPage() {
   return (
     <div className="p-8 max-w-[1000px]">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
-        <div>
+      <div className="flex flex-col gap-4 mb-8 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
           <p className="text-[#0A4FE8] text-sm font-semibold">Manage</p>
           <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">Sub-Admins</h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={openCreateRole}
             className="flex items-center gap-2 px-5 py-2.5 bg-white text-[#0A4FE8] text-sm font-semibold rounded-xl border border-[#0A4FE8]/30 hover:bg-blue-50 transition"
@@ -371,8 +371,8 @@ export default function SubAdminsPage() {
 
       {/* Roles panel */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm mb-6">
-        <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-          <div>
+        <div className="px-6 py-4 border-b border-gray-100 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
             <h2 className="text-[15px] font-semibold text-[#0D1B39]">
               Roles <span className="text-gray-400 font-normal">({roles.length})</span>
             </h2>
@@ -382,7 +382,7 @@ export default function SubAdminsPage() {
           </div>
           <button
             onClick={openCreateRole}
-            className="text-[12px] font-semibold text-[#0A4FE8] hover:underline flex items-center gap-1"
+            className="text-[12px] font-semibold text-[#0A4FE8] hover:underline flex shrink-0 items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" /> New role
           </button>
@@ -443,7 +443,7 @@ export default function SubAdminsPage() {
           </h2>
           <form onSubmit={handleCreate} className="space-y-5">
             {/* Name + Email row */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1.5">Full Name</label>
                 <input
@@ -567,24 +567,24 @@ export default function SubAdminsPage() {
           <div className="divide-y divide-gray-50">
             {subAdmins.map((admin) => (
               <div key={admin.id} className="px-6 py-4 hover:bg-gray-50/50 transition">
-                <div className="flex items-start justify-between">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   {/* Info */}
-                  <div className="flex items-start gap-3">
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold flex-shrink-0 ${
                       admin.is_active ? "bg-blue-50 text-[#0A4FE8]" : "bg-gray-100 text-gray-400"
                     }`}>
                       {admin.name.charAt(0).toUpperCase()}
                     </div>
-                    <div>
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <p className="text-[14px] font-semibold text-[#0D1B39]">{admin.name}</p>
                         {!admin.is_active && (
                           <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-400 text-[10px] font-medium">
-                            DISABLED
+                            Disabled
                           </span>
                         )}
                       </div>
-                      <p className="text-[12px] text-gray-400 mt-0.5">{admin.email}</p>
+                      <p className="text-[12px] text-gray-400 mt-0.5 break-words">{admin.email}</p>
                       {/* Permission badges */}
                       <div className="flex flex-wrap gap-1.5 mt-2">
                         {admin.permissions.map((perm) => {
@@ -641,24 +641,24 @@ export default function SubAdminsPage() {
               const perms = member.permissions || [];
               return (
                 <div key={`team-${member.id}`} className="px-6 py-4 hover:bg-gray-50/50 transition">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-start gap-3">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
                       <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold flex-shrink-0 ${
                         member.is_active ? "bg-violet-50 text-violet-600" : "bg-gray-100 text-gray-400"
                       }`}>
                         {member.full_name.charAt(0).toUpperCase()}
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="text-[14px] font-semibold text-[#0D1B39]">{member.full_name}</p>
                           <span className="px-2 py-0.5 rounded-md bg-violet-50 text-violet-600 text-[10px] font-semibold">
-                            TEAM MEMBER
+                            Team member
                           </span>
                           {member.role_title && (
                             <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-500 text-[10px] font-medium">{member.role_title}</span>
                           )}
                           {!member.is_active && (
-                            <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-400 text-[10px] font-medium">DISABLED</span>
+                            <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-400 text-[10px] font-medium">Disabled</span>
                           )}
                           {member.access_anywhere && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-medium">
@@ -666,7 +666,7 @@ export default function SubAdminsPage() {
                             </span>
                           )}
                         </div>
-                        <p className="text-[12px] text-gray-400 mt-0.5">{member.email || "-"}</p>
+                        <p className="text-[12px] text-gray-400 mt-0.5 break-words">{member.email || "-"}</p>
                         <div className="flex flex-wrap gap-1.5 mt-2">
                           {perms.length === 0 ? (
                             <span className="text-[11px] text-gray-300">No permissions assigned</span>

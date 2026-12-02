@@ -271,6 +271,7 @@ function AccessibilityWidgetContent() {
         onPointerUp={onLauncherUp}
         onKeyDown={onLauncherKeyDown}
         aria-label="Accessibility options (drag, or use arrow keys, to move)"
+        data-floating-widget="accessibility"
         className={`fixed z-[130] flex h-12 w-12 touch-none items-center justify-center rounded-full text-white shadow-xl shadow-blue-900/30 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-400/40 ${
           dragging ? "cursor-grabbing transition-none" : "cursor-grab transition"
         }`}

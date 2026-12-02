@@ -39,6 +39,11 @@ function adminBearerRequest(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.set("cookie", `admin_session=${forwarded}`);
   headers.delete("authorization");
+  // This header is what tells the app routes a bearer token was verified
+  // here, and it is the thing that lets them skip the browser Origin check.
+  // Anything the caller sent under that name is dropped first, so it can only
+  // ever mean "this proxy put it there".
+  headers.delete("x-cds-client-path");
   headers.set("x-cds-client-path", `${request.nextUrl.pathname}${request.nextUrl.search}`);
   return NextResponse.next({ request: { headers } });
 }

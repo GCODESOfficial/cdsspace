@@ -65,6 +65,7 @@ import {
 } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { validateChatUpload } from "@/lib/chat-upload-limits";
+import { ChatDropOverlay, useChatFileDrop } from "@/components/chat/useChatFileDrop";
 import { buildCMeetAutoJoinPath, buildCMeetPath } from "@/lib/cmeet-links";
 import {
   Linkified,
@@ -690,12 +691,25 @@ export function TeamChatPanel({
   // same rule; this just hides the affordance.
   const attachmentsAllowed =
     !!currentThread &&
-    !(currentThread.kind === "direct" && !currentThread.includes_admin);
+    // An admin is never restricted: the rule keeps team members' documents in
+    // managed spaces, and the server now agrees.
+    (!!viewer?.isSuperAdmin
+      || !(currentThread.kind === "direct" && !currentThread.includes_admin));
   const currentTheme = CHAT_BACKGROUNDS[chatBackground];
   // Announcement channels are read-only for everyone except management.
   const composerLocked =
     !!currentThread?.is_announcement_only && !viewer?.isManagement;
 
+
+  /**
+   * Files dropped anywhere on the open conversation. Locked channels and a
+   * thread that is already uploading are left out, so a drop can never slip
+   * past a rule the paperclip enforces.
+   */
+  const fileDrop = useChatFileDrop(
+    (files) => { void sendChosenFiles(files); },
+    Boolean(selectedThread) && !composerLocked && !uploading,
+  );
   useEffect(() => {
     if (!initialThreadId) return;
     const initialThread = threads.find((thread) => thread.id === initialThreadId);
@@ -1010,9 +1024,19 @@ export function TeamChatPanel({
       loadOlder();
   }, [loadOlder]);
 
+  /**
+   * Opening a thread means it has been read.
+   *
+   * This used to run for team members only, which quietly meant it never ran
+   * for anyone signed in as an admin: the chat viewer prefers the admin
+   * session, so a super admin who is also a team member counts as an admin
+   * here. They read a thread and its badge stayed, because nothing ever told
+   * the server. The server has always handled both, writing the participant's
+   * last_read_at for a member and read receipts for a super admin, so the
+   * guard was the whole bug.
+   */
   const markThreadRead = useCallback(
     async (threadId: string) => {
-      if (viewer?.kind !== "team") return;
       setThreads((prev) =>
         prev.map((thread) =>
           thread.id === threadId ? { ...thread, unread_count: 0 } : thread,
@@ -1028,7 +1052,7 @@ export function TeamChatPanel({
         /* ignore */
       }
     },
-    [viewer?.kind],
+    [],
   );
 
   useEffect(() => {
@@ -1573,14 +1597,25 @@ export function TeamChatPanel({
       /\.(docx?|pptx?|xlsx?|txt|csv)$/i.test(file.name) ||
       file.type.includes("officedocument") ||
       file.type.includes("msword");
-    if (!isImage && !isVideo && !isPdf && !isDoc) {
+    // An archive is how a set of files travels: a brand pack, a batch of
+    // exports, source artwork with its links. The server has always accepted
+    // them, verified by signature like anything else; only this list did not.
+    const isArchive =
+      /\.(zip|rar|7z|gz|tar)$/i.test(file.name) ||
+      file.type === "application/zip" ||
+      file.type === "application/x-zip-compressed" ||
+      file.type === "application/x-7z-compressed" ||
+      file.type === "application/vnd.rar" ||
+      file.type === "application/gzip" ||
+      file.type === "application/x-tar";
+    if (!isImage && !isVideo && !isPdf && !isDoc && !isArchive) {
       appAlert(
-        "Unsupported file type. You can share images, videos, PDFs and documents.",
+        `${file.name} is not a file type this chat accepts. You can share images, videos, PDFs, documents and archives such as .zip.`,
       );
       return;
     }
 
-    // Size policy: images 6MB, videos 150MB. Bigger files should go to Google
+    // Size policy lives in chat-upload-limits. Bigger files should go to Google
     // Drive (the message says so). Mirrors the server-side enforcement.
     const sizeCheck = validateChatUpload(file.size, file.type || "");
     if (!sizeCheck.ok) {
@@ -1639,7 +1674,12 @@ export function TeamChatPanel({
       await fetchThreads();
     } catch (error) {
       console.error("Upload error:", error);
-      appAlert("Failed to upload file.");
+      // The server says exactly why it refused, whether that is a size cap, a
+      // thread that takes photos only, or a file whose contents do not match
+      // its name. Replacing all of that with "Failed to upload file" left
+      // nobody able to act on it.
+      const reason = error instanceof Error && error.message ? error.message : "";
+      appAlert(reason ? `${file.name}: ${reason}` : `${file.name} could not be uploaded.`);
     } finally {
       setUploading(false);
     }
@@ -1675,16 +1715,31 @@ export function TeamChatPanel({
     }
   }
 
+  /**
+   * Several files at once, sent in the order they were given. A single image
+   * still offers the inline-or-file choice; a batch skips that prompt so
+   * nobody answers the same question ten times.
+   *
+   * Both the paperclip and a drop onto the thread arrive here, so a dropped
+   * file is checked, capped and sent on exactly the same path as a chosen one.
+   */
+  async function sendChosenFiles(files: File[]) {
+    if (!files.length) return;
+    const batch = files.length > 1;
+    for (const file of files) {
+      // Only a picture can be shown inline. A batch used to force every file
+      // into inline mode, which sent a PDF as an image message and rendered
+      // it in the thread as a broken picture.
+      const isPicture = file.type.startsWith("image/");
+      // eslint-disable-next-line no-await-in-loop
+      await uploadChatFile(file, batch ? (isPicture ? "inline" : "file") : undefined);
+    }
+  }
+
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    // Several files at once, sent in the order they were chosen. A single
-    // image still offers the inline-or-file choice; a batch skips that prompt
-    // so nobody answers the same question ten times.
     const files = Array.from(event.target.files || []);
     if (fileInputRef.current) fileInputRef.current.value = "";
-    for (const file of files) {
-      // eslint-disable-next-line no-await-in-loop
-      await uploadChatFile(file, files.length > 1 ? "inline" : undefined);
-    }
+    await sendChosenFiles(files);
   }
 
   function handleComposerPaste(
@@ -2447,7 +2502,8 @@ export function TeamChatPanel({
               />
             )}
 
-            <div className="relative flex-1 flex flex-col min-h-0">
+            <div className="relative flex-1 flex flex-col min-h-0" {...fileDrop.dropProps}>
+              {fileDrop.dragging && <ChatDropOverlay dark={currentTheme.dark} />}
               <div
                 ref={scrollRef}
                 onScroll={handleScroll}
@@ -4010,7 +4066,7 @@ export function TeamChatPanel({
                   ref={fileInputRef}
                   onChange={handleFileChange}
                   className="hidden"
-                  accept="image/*,video/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv"
+                  accept="image/*,video/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.zip,.rar,.7z,.gz,.tar"
                 />
 
                 <div

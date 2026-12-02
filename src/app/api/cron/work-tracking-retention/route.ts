@@ -21,14 +21,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { glashMaybeOne, glashQuery } from "@/lib/glashdb/postgres";
 import { weekRange } from "@/lib/work-tracking";
 import { generateDailyReport, generateWeeklyReport, purgeExpiredScreenshots } from "@/lib/work-tracking-reports";
+import { cronRequestAllowed } from "@/lib/security/cron-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function authorized(req: NextRequest) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return true; // no secret configured (dev) - allow
-  return (req.headers.get("authorization") || "") === `Bearer ${secret}`;
+  // Shared so that a missing secret fails shut in production here and
+  // everywhere else at once. See src/lib/security/cron-auth.ts.
+  return cronRequestAllowed(req);
 }
 
 async function run() {
@@ -78,7 +79,17 @@ async function run() {
   }
 
   // Only now that the summaries exist do we destroy the raw screenshots.
-  const purged = await purgeExpiredScreenshots(500);
+  //
+  // Drained in batches rather than one, because a week of screen capture for a
+  // whole team is thousands of images and a single batch would leave most of
+  // them standing after the week they belong to has ended. Bounded so one run
+  // still answers inside its request; whatever is left goes on the next pass.
+  let purged = 0;
+  for (let batch = 0; batch < 40; batch += 1) {
+    const removed = await purgeExpiredScreenshots(500);
+    purged += removed;
+    if (removed < 500) break;
+  }
 
   return { ok: true, days_considered: expiring.length, daily_generated: dailyGenerated, weekly_generated: weeklyGenerated, screenshots_purged: purged };
 }

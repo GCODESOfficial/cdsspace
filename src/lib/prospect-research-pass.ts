@@ -1,8 +1,10 @@
 import "server-only";
 
 import { glashQuery } from "@/lib/glashdb/postgres";
+import { isInfrastructureMailbox } from "@/lib/email-infrastructure";
 import { companyNameKey } from "@/lib/prospect-directory";
 import { enrichCompany } from "@/lib/prospect-enrichment";
+import { applyDesignVerdict } from "@/lib/prospect-design-review";
 import { promoteCompanyToChecklist } from "@/lib/prospect-checklist";
 
 /**
@@ -17,6 +19,24 @@ import { promoteCompanyToChecklist } from "@/lib/prospect-checklist";
  * page or from the background runner, can never research the same company.
  */
 export type ProcessedCompany = { id: string; company_name: string; status: string; deal_score?: number };
+
+/**
+ * A contact address worth keeping, or null.
+ *
+ * The checklist picks a lead contact's address and a proposal is sent to it,
+ * so a mailbox that administers a domain, or a filename that happens to
+ * contain an at sign, becomes a real email to a real stranger. Everything
+ * else in the product already refuses these; this table did not.
+ */
+function contactEmail(value: string | null | undefined): string | null {
+  const email = String(value || "").trim().toLowerCase();
+  if (!email) return null;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return null;
+  // An image or document name that parsed as an address.
+  if (/\.(png|jpe?g|gif|svg|webp|pdf|docx?|xlsx?)$/i.test(email)) return null;
+  if (isInfrastructureMailbox(email)) return null;
+  return email;
+}
 
 export async function runEnrichmentPass(input: {
   limit: number;
@@ -98,6 +118,10 @@ export async function runEnrichmentPass(input: {
         ],
       );
 
+      // Clean code alone cannot read "modern": a review already on file is kept
+      // against the new code score, and with none the site waits for one.
+      await applyDesignVerdict({ companyId: row.id, actor, codeScore: result.website_score, review: null }).catch(() => undefined);
+
       // Research often reveals further countries of operation. They attach to
       // this one company row rather than creating duplicates per country.
       for (const country of result.countries) {
@@ -110,10 +134,19 @@ export async function runEnrichmentPass(input: {
 
       await glashQuery(`delete from public.prospect_company_contacts where company_id=$1`, [row.id]);
       for (const contact of result.contacts) {
+        // A contact's address is the one the checklist later picks to write
+        // to, so what is refused everywhere else has to be refused here. This
+        // table kept 147 of them, including a registrar's namehost mailbox
+        // and an image filename that parsed as an address, and they reached
+        // real proposals because nothing checked on the way in.
+        const email = contactEmail(contact.email);
         await glashQuery(
           `insert into public.prospect_company_contacts (company_id,full_name,job_title,seniority,email,email_confidence,phone,linkedin_url,source_url)
            values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-          [row.id, contact.full_name, contact.job_title, contact.seniority, contact.email, contact.email_confidence, contact.phone, contact.linkedin_url, contact.source_url],
+          // email_confidence is not nullable, so a refused address is recorded
+          // as unknown rather than as nothing.
+          [row.id, contact.full_name, contact.job_title, contact.seniority, email,
+           email ? contact.email_confidence : "unknown", contact.phone, contact.linkedin_url, contact.source_url],
         );
       }
       // Shortlisting a company that has not been researched yet only flags it;

@@ -24,7 +24,7 @@ const TestimonialCard = ({ testimonial }: { testimonial: Testimonial }) => (
 );
 
 const MarqueeColumn = ({ items, reverse = false, duration = "40s" }: { items: Testimonial[], reverse?: boolean, duration?: string }) => (
-    <div className="relative h-[800px] overflow-hidden group">
+    <div className="relative h-[460px] overflow-hidden group sm:h-[800px]">
         <div
             className={cn(
                 "flex flex-col gap-5 w-full",
@@ -89,7 +89,7 @@ export const Testimonials = () => {
                 </div>
 
                 {/* Marquee */}
-                <div className="relative w-full max-w-[1200px] h-[654px] overflow-hidden">
+                <div className="relative w-full max-w-[1200px] h-[460px] overflow-hidden sm:h-[654px]">
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                         <MarqueeColumn items={col1} duration="50s" />
                         <div className="hidden md:block">
@@ -101,7 +101,7 @@ export const Testimonials = () => {
                     </div>
 
                     {/* Bottom Fade */}
-                    <div className="absolute bottom-0 left-0 right-0 h-64 bg-gradient-to-t from-brand-bg via-brand-bg/90 to-transparent z-10 pointer-events-none" />
+                    <div className="absolute bottom-0 left-0 right-0 h-32 sm:h-64 bg-gradient-to-t from-brand-bg via-brand-bg/90 to-transparent z-10 pointer-events-none" />
                 </div>
             </div>
         </section>

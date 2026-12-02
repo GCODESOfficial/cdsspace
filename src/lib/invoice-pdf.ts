@@ -152,6 +152,11 @@ export async function buildInvoicePdf(invoice: FinanceInvoice, items: FinanceInv
         ...paymentAccounts.map((account) => account.logo_url ? loadImage(account.logo_url) : Promise.resolve(null)),
     ]);
 
+    // A one-page invoice is the goal: the whole document is laid out at full
+    // density first, and if it spills over, it is laid out again with the
+    // vertical rhythm tightened a step at a time. Only an invoice with enough
+    // line items to fill a page on its own ends up on two.
+    const renderAt = async (density: number) => {
     const doc = new jsPDF({ unit: "pt", format: "a4" });
     installBrandFont(doc);
     // Translate the fixed invoice labels into the visitor's active language
@@ -166,6 +171,10 @@ export async function buildInvoicePdf(invoice: FinanceInvoice, items: FinanceInv
     const margin = 48;
     const innerWidth = pageWidth - margin * 2;
     const currency = invoice.currency || "NGN";
+    // Gaps between blocks shrink with the density; the type sizes and the
+    // header do not, so a compacted invoice still reads as the same document.
+    const gap = (points: number) => Math.round(points * density);
+    const bottomPad = density < 0.75 ? 44 : density < 1 ? 52 : 70;
 
     let y = margin + 8;
 
@@ -230,7 +239,7 @@ export async function buildInvoicePdf(invoice: FinanceInvoice, items: FinanceInv
     doc.setDrawColor(229, 231, 235);
     doc.setLineWidth(0.5);
     doc.line(margin, y, pageWidth - margin, y);
-    y += 24;
+    y += gap(24);
 
     // Bill-to + Issued / Due
     doc.setFont("NeueCampton", "bold");
@@ -271,7 +280,7 @@ export async function buildInvoicePdf(invoice: FinanceInvoice, items: FinanceInv
         doc.text(`Due ${fmtDate(invoice.due_date)}`, pageWidth - margin, y + 34, { align: "right" });
     }
 
-    y = Math.max(billY, y + 58) + 16;
+    y = Math.max(billY, y + 52) + gap(16);
 
     // Items table
     const col = {
@@ -295,7 +304,7 @@ export async function buildInvoicePdf(invoice: FinanceInvoice, items: FinanceInv
     y += 26;
 
     const ensureSpace = (needed: number) => {
-        if (y + needed > pageHeight - 70) {
+        if (y + needed > pageHeight - bottomPad) {
             doc.addPage();
             y = margin;
         }
@@ -307,8 +316,8 @@ export async function buildInvoicePdf(invoice: FinanceInvoice, items: FinanceInv
             ? doc.splitTextToSize(it.description, innerWidth * 0.4)
             : [];
         const rowHeight = Math.max(
-            28,
-            nameLines.length * 14 + descLines.length * 11 + (descLines.length ? 6 : 14),
+            gap(28),
+            nameLines.length * 14 + descLines.length * 11 + gap(descLines.length ? 6 : 14),
         );
         ensureSpace(rowHeight + 2);
 
@@ -347,11 +356,11 @@ export async function buildInvoicePdf(invoice: FinanceInvoice, items: FinanceInv
         doc.line(margin, y, margin + innerWidth, y);
     });
 
-    y += 24;
-    ensureSpace(140);
+    y += gap(24);
 
     // Seal (left) + Totals (right)
-    const sealSize = 80;
+    const sealSize = Math.max(56, gap(80));
+    ensureSpace(sealSize + 60);
     if (sealImg) {
         try {
             doc.addImage(sealImg.data, sealImg.format, margin, y, sealSize, sealSize);
@@ -390,33 +399,37 @@ export async function buildInvoicePdf(invoice: FinanceInvoice, items: FinanceInv
         drawTotalRow("Balance due", fmtMoney(invoice.balance_due, currency), true);
     }
 
-    y = Math.max(y + sealSize, totalsY) + 24;
+    y = Math.max(y + sealSize, totalsY) + gap(24);
 
     // Notes
     if (!isReceipt && invoice.notes) {
         const noteLines = doc.splitTextToSize(invoice.notes, innerWidth - 24);
-        const noteH = 34 + noteLines.length * 12;
+        const noteH = gap(34) + noteLines.length * 12;
         ensureSpace(noteH + 16);
         doc.setFillColor(239, 246, 255);
         doc.roundedRect(margin, y, innerWidth, noteH, 10, 10, "F");
         doc.setFont("NeueCampton", "bold");
         doc.setFontSize(9);
         doc.setTextColor(156, 163, 175);
-        doc.text("NOTES", margin + 14, y + 18);
+        doc.text("NOTES", margin + 14, y + 16);
         doc.setFont("NeueCampton", "normal");
         doc.setFontSize(10);
         doc.setTextColor(55, 65, 81);
-        doc.text(noteLines, margin + 14, y + 34);
-        y += noteH + 20;
+        doc.text(noteLines, margin + 14, y + 32);
+        y += noteH + gap(20);
     }
 
     // Payment panel - bank instructions for invoices, confirmed transaction for receipts.
-    const panelStart = y;
-    ensureSpace(isReceipt ? 190 : 240);
-    const bankRowH = 78;
-    const termsH = 86;
+    // The bank rows and the terms lines keep their own floors, so the panel
+    // compacts without the account numbers touching the labels under them.
+    const bankRowH = Math.max(58, gap(78));
+    const termsLineH = Math.max(11.5, gap(14));
+    const termsH = isReceipt ? 0 : gap(30) + termsLineH * 4;
+    const panelTopH = gap(56);
     const accountRows = Math.max(1, Math.ceil(paymentAccounts.length / 2));
-    const panelH = isReceipt ? 176 : 56 + accountRows * bankRowH + termsH;
+    const panelH = isReceipt ? 176 : panelTopH + accountRows * bankRowH + termsH;
+    ensureSpace(panelH + gap(30));
+    const panelStart = y;
     doc.setFillColor(6, 16, 58);
     doc.roundedRect(margin, y, innerWidth, panelH, 14, 14, "F");
 
@@ -427,11 +440,11 @@ export async function buildInvoicePdf(invoice: FinanceInvoice, items: FinanceInv
     doc.setFontSize(10);
     const pdPillTextW = doc.getTextWidth(pdPillText);
     const pdPillW = pdPillTextW + 22;
-    doc.roundedRect(margin + 20, y + 18, pdPillW, 20, 6, 6, "F");
+    doc.roundedRect(margin + 20, y + gap(18), pdPillW, 20, 6, 6, "F");
     doc.setTextColor(255, 255, 255);
-    doc.text(pdPillText, margin + 20 + pdPillW / 2, y + 32, { align: "center" });
+    doc.text(pdPillText, margin + 20 + pdPillW / 2, y + gap(18) + 14, { align: "center" });
 
-    const bankTop = y + 52;
+    const bankTop = y + (isReceipt ? 52 : panelTopH);
     const bankColW = innerWidth / 2 - 24;
     if (isReceipt && receipt) {
         const method = receipt.payment_method === "bank_transfer" ? "Bank transfer" : receipt.payment_method === "paystack" ? "Paystack" : receipt.payment_method || "Confirmed payment";
@@ -519,7 +532,7 @@ export async function buildInvoicePdf(invoice: FinanceInvoice, items: FinanceInv
     const speed = deliverySpeedLabel(invoice.delivery_speed || "standard");
     const period = invoice.delivery_period || "-";
 
-    let tY = termsY + 16;
+    let tY = termsY + gap(16);
     const drawTermsLine = (label: string, value: string) => {
         doc.setFont("NeueCampton", "normal");
         doc.setFontSize(9.5);
@@ -529,7 +542,7 @@ export async function buildInvoicePdf(invoice: FinanceInvoice, items: FinanceInv
         doc.setFont("NeueCampton", "bold");
         doc.setTextColor(255, 255, 255);
         doc.text(value, margin + 20 + labelW, tY);
-        tY += 14;
+        tY += termsLineH;
     };
     drawTermsLine("Payment Terms:", terms);
     drawTermsLine("No. of Revisions:", revisions);
@@ -537,14 +550,29 @@ export async function buildInvoicePdf(invoice: FinanceInvoice, items: FinanceInv
     drawTermsLine("Service Hours:", hours);
     }
 
-    y = panelStart + panelH + 20;
+    y = panelStart + panelH + gap(20);
 
-    // Footer tagline
-    ensureSpace(30);
+    // Footer tagline - rides under the panel on the page the panel landed on.
+    ensureSpace(24);
     doc.setFont("NeueCampton", "italic");
     doc.setFontSize(9);
     doc.setTextColor(156, 163, 175);
     doc.text("Truly Best attracts Best - CDS Space", pageWidth / 2, y + 10, { align: "center" });
+
+    return doc;
+    };
+
+    // Step down through the densities until the invoice holds one page. An
+    // invoice with many line items keeps the tightest layout and runs over.
+    let doc = await renderAt(1);
+    for (const density of [0.92, 0.84, 0.76, 0.7, 0.62]) {
+        if (doc.getNumberOfPages() === 1) break;
+        doc = await renderAt(density);
+    }
+
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 48;
 
     // Page numbers on every page
     const pageCount = doc.getNumberOfPages();

@@ -46,6 +46,25 @@ function requestFullscreen(element: FullscreenRequestElement | null) {
 }
 
 /**
+ * The hero videos, encoded for the web from the originals in /public/hero video.
+ * Phones get the smaller files; a slow or data-saving connection does too.
+ */
+const HERO_VIDEO = {
+    poster: "/videos/hero-preview-poster.webp",
+    preview: { large: "/videos/hero-preview-1080.mp4", small: "/videos/hero-preview-540.mp4" },
+    main: { large: "/videos/hero-main-1080.mp4", small: "/videos/hero-main-720.mp4" },
+};
+
+type NetworkInformationLike = { saveData?: boolean; effectiveType?: string };
+
+function prefersSmallVideo() {
+    if (typeof window === "undefined") return false;
+    const connection = (navigator as Navigator & { connection?: NetworkInformationLike }).connection;
+    const slow = Boolean(connection?.saveData) || /(^|-)(2g|3g)$/.test(connection?.effectiveType || "");
+    return slow || window.matchMedia("(max-width: 767px)").matches;
+}
+
+/**
  * Hero Section - 10/10 Fidelity Implementation
  * Designed for 1440px, scaled fluidly for smaller desktop screens.
  */
@@ -53,6 +72,33 @@ export const Hero = () => {
     const [isReelOpen, setIsReelOpen] = useState(false);
     const playerShellRef = useRef<HTMLDivElement | null>(null);
     const mainVideoRef = useRef<HTMLVideoElement | null>(null);
+    const previewRef = useRef<HTMLVideoElement | null>(null);
+    const [mainSrc, setMainSrc] = useState(HERO_VIDEO.main.large);
+
+    // The preview is not downloaded until the hero is on screen, then plays
+    // only while it is visible. The poster shows meanwhile, so nothing waits on
+    // the video. Reduced-motion visitors keep the still frame.
+    useEffect(() => {
+        const video = previewRef.current;
+        if (!video) return;
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const start = () => {
+            if (!video.getAttribute("src")) {
+                video.src = prefersSmallVideo() ? HERO_VIDEO.preview.small : HERO_VIDEO.preview.large;
+                video.load();
+            }
+            video.play().catch(() => undefined);
+        };
+        if (!("IntersectionObserver" in window)) { start(); return; }
+        const observer = new IntersectionObserver((entries) => {
+            for (const entry of entries) {
+                if (entry.isIntersecting) start();
+                else video.pause();
+            }
+        }, { rootMargin: "200px 0px" });
+        observer.observe(video);
+        return () => observer.disconnect();
+    }, []);
 
     useEffect(() => {
         if (!isReelOpen) return;
@@ -114,6 +160,7 @@ export const Hero = () => {
     };
 
     const openReel = () => {
+        setMainSrc(prefersSmallVideo() ? HERO_VIDEO.main.small : HERO_VIDEO.main.large);
         requestFullscreen(document.documentElement);
         setIsReelOpen(true);
     };
@@ -223,16 +270,15 @@ export const Hero = () => {
                 >
                     {/* The video element with exactly matched rounding and behavior */}
                     <video
-                        autoPlay
+                        ref={previewRef}
                         loop
                         muted
                         playsInline
-                        preload="metadata"
+                        preload="none"
+                        poster={HERO_VIDEO.poster}
                         className="absolute inset-0 w-full h-full object-cover rounded-[16px] md:rounded-[24px]"
                         aria-label="CDS Space reel preview"
-                    >
-                        <source src="/videos/cds-preview.mp4" type="video/mp4" />
-                    </video>
+                    />
 
                     {/* Cinematic Hover Overlay */}
                     <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-all duration-500 backdrop-blur-[2px] flex items-center justify-center">
@@ -290,11 +336,12 @@ export const Hero = () => {
 
                     <video
                         ref={mainVideoRef}
-                        src="/videos/video-main.mp4"
+                        src={mainSrc}
+                        poster={HERO_VIDEO.poster}
                         controls
                         autoPlay
                         playsInline
-                        preload="metadata"
+                        preload="auto"
                         className="h-full w-full bg-black object-contain"
                         onEnded={closeReel}
                     />

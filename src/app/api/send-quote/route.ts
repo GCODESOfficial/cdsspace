@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { sendAdminAlert } from "@/lib/admin-alerts";
+import { publicFormGate } from "@/lib/security/public-form-gate";
 
 /**
  * Public quote request.
@@ -11,6 +12,11 @@ import { sendAdminAlert } from "@/lib/admin-alerts";
  * with Reply-To set to the requester so answering the email reaches them.
  */
 export async function POST(req: Request) {
+  // Open to visitors, not to scripts: the desk mailbox is the thing being
+  // protected here.
+  const gate = await publicFormGate(req, { bucket: "form-quote", limit: 6 });
+  if (!gate.ok) return gate.response;
+
   try {
     const body = (await req.json()) as Record<string, unknown>;
     const text = (key: string) => {

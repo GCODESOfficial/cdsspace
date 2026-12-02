@@ -162,7 +162,7 @@ export default function VendorsPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px] text-sm">
               <thead className="bg-slate-50/70">
-                <tr className="text-left text-[11px] uppercase tracking-wider text-slate-500">
+                <tr className="text-left text-[11px] text-slate-500">
                   <th className="px-5 py-4">Vendor</th>
                   <th className="px-5 py-4">Type</th>
                   <th className="px-5 py-4">Contact</th>
@@ -189,7 +189,7 @@ export default function VendorsPage() {
                       {!v.email && !v.phone && <span className="text-slate-300">-</span>}
                     </td>
                     <td className="px-5 py-4">
-                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ring-1 ${AGREEMENT_STYLE[v.agreement_status] || AGREEMENT_STYLE.none}`}>
+                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold capitalize ring-1 ${AGREEMENT_STYLE[v.agreement_status] || AGREEMENT_STYLE.none}`}>
                         {v.agreement_status}
                       </span>
                     </td>
@@ -216,12 +216,12 @@ export default function VendorsPage() {
             </div>
             <div className="space-y-4 p-6">
               <Field label="Vendor name" required value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Select label="Type" value={form.vendor_type} onChange={(v) => setForm({ ...form, vendor_type: v })} options={TYPES} />
                 <Select label="Agreement" value={form.agreement_status} onChange={(v) => setForm({ ...form, agreement_status: v })} options={AGREEMENTS} />
               </div>
               <Field label="Business / niche" value={form.business_niche || ""} onChange={(v) => setForm({ ...form, business_niche: v })} />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Phone" value={form.phone || ""} onChange={(v) => setForm({ ...form, phone: v })} />
                 <Field label="WhatsApp" value={form.whatsapp || ""} onChange={(v) => setForm({ ...form, whatsapp: v })} />
               </div>

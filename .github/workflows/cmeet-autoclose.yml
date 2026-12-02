@@ -17,6 +17,20 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
+      - name: Check the cron secret is configured
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          # Without this the curl below sends "Authorization: Bearer " and the
+          # site answers 401, which reads as a broken endpoint rather than a
+          # missing secret. It went unnoticed for five weeks that way.
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::CRON_SECRET is not set for this repository, so this job cannot authenticate."
+            echo "Add it under Settings > Secrets and variables > Actions, matching the CRON_SECRET on the server."
+            echo "Note this repository has two remotes: the secret must live in the one these runs belong to."
+            exit 1
+          fi
+          echo "CRON_SECRET is present (${#CRON_SECRET} characters). Value never printed."
       - name: Trigger cMeet auto-close
         run: |
           curl -fsS -X GET "https://cdsspace.pro/api/cron/cmeet-autoclose" \

@@ -256,7 +256,7 @@ export const BannerLab = ({ onBack, draftId }: BannerLabProps) => {
         </div>
       </section>
 
-      <aside className={cn("hidden min-h-[calc(100vh-96px)] overflow-hidden rounded-[24px] border border-brand-stroke bg-white xl:block")}><BannerLabPreview formData={formData} product={selectedProduct} /></aside>
+      <aside className={cn("overflow-hidden rounded-[24px] border border-brand-stroke bg-white xl:min-h-[calc(100vh-96px)]")}><BannerLabPreview formData={formData} product={selectedProduct} /></aside>
 
       <BannerStudioSuccessModal isOpen={Boolean(invoiceUrl || quotationNumber)} invoiceUrl={invoiceUrl} quotationNumber={quotationNumber} onClose={() => { setInvoiceUrl(null); setQuotationNumber(null); onBack(); }} />
     </div>

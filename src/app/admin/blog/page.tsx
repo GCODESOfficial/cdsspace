@@ -13,6 +13,7 @@ import {
   type GeneratedBlogVisual,
 } from "@/components/admin/BlogVisualGeneratorDialog";
 import { appAlert, appConfirm, appToast } from "@/lib/app-notify";
+import { useBulkSelection, BulkActionBar, BulkRowCheckbox, runBulkAction } from "@/components/ui/BulkSelection";
 import { BLOG_CATEGORIES, slugify, type BlogStatus } from "@/lib/blog/constants";
 
 interface Author { id: string; name: string; photo_url: string | null; position: string | null; bio: string | null; social_links: Record<string, string>; }
@@ -48,7 +49,11 @@ const EMPTY = {
   status: "draft" as BlogStatus, published_at: "", sharing_enabled: true, reactions_enabled: true,
 };
 
+/** Stable across renders, so the selection hook does not resubscribe each time. */
+const postId = (item: Post) => item.id;
+
 export default function IntelligenceManagerPage() {
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]);
   const [authors, setAuthors] = useState<Author[]>([]);
   const [loading, setLoading] = useState(true);
@@ -147,6 +152,37 @@ export default function IntelligenceManagerPage() {
     }
   }
 
+
+  /**
+   * Removing several articles at once.
+   *
+   * Each goes through the same single delete the row button uses, so nothing
+   * about who may delete what changes.
+   */
+  /** Which articles are ticked. Over the filtered rows, not every post. */
+  const selection = useBulkSelection(filtered, postId);
+
+  async function removeSelected() {
+    const targets = selection.selectedItems;
+    if (!targets.length) return;
+    const names = targets.slice(0, 6).map((item) => item.title).join(", ");
+    const rest = targets.length > 6 ? ` and ${targets.length - 6} more` : "";
+    if (!(await appConfirm(`Delete ${targets.length} ${targets.length === 1 ? "article" : "articles"}? ${names}${rest}.`))) return;
+    setBulkBusy(true);
+    const { done, failed } = await runBulkAction(targets, async (post) => {
+      const res = await fetch(`/api/admin/blog?id=${post.id}`, { method: "DELETE", credentials: "include" });
+      const json = await res.json().catch(() => ({}));
+      if (!json.ok) throw new Error(json.error || "It could not be deleted.");
+    });
+    selection.clear();
+    setBulkBusy(false);
+    // Both numbers, because reporting a partial run as done is something
+    // somebody finds out about later.
+    if (failed.length) appAlert(`${done.length} deleted, ${failed.length} could not be: ${failed[0].error}`);
+    else appToast(`${done.length} deleted`);
+    loadPosts();
+  }
+
   async function remove(p: Post) {
     if (!(await appConfirm(`Delete "${p.title}"? This cannot be undone.`))) return;
     const res = await fetch(`/api/admin/blog?id=${p.id}`, { method: "DELETE", credentials: "include" });
@@ -199,9 +235,9 @@ export default function IntelligenceManagerPage() {
     const input = "w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300";
 
     return (
-      <div className="p-6 md:p-8 max-w-[1100px]">
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <button onClick={() => setView("list")} className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0A4FE8]">
+      <div className="max-w-[1100px] p-4 sm:p-6 md:p-8">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <button onClick={() => setView("list")} className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-[#0A4FE8] sm:min-h-0">
             <ArrowLeft className="w-4 h-4" /> Back to posts
           </button>
           <button onClick={aiFill} disabled={aiBusy} title="Generate everything except the title with AI"
@@ -215,7 +251,7 @@ export default function IntelligenceManagerPage() {
           {/* Main */}
           <div className="space-y-5">
             <input value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="Article title"
-              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-[22px] font-bold text-[#0D1B39] outline-none focus:border-blue-300" />
+              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-[18px] font-bold text-[#0D1B39] outline-none focus:border-blue-300 sm:text-[22px]" />
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Slug" hint="Auto-generated from the title if left blank.">
                 <input value={form.slug} onChange={(e) => set("slug", e.target.value)} placeholder={slugify(form.title) || "article-slug"} className={input} />
@@ -331,29 +367,29 @@ export default function IntelligenceManagerPage() {
 
   /* ---------- List view ---------- */
   return (
-    <div className="p-6 md:p-8 max-w-[1280px]">
-      <div className="mb-6 flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <p className="text-[#0A4FE8] text-sm font-semibold">Content</p>
-          <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">CDS Space Intelligence</h1>
+    <div className="max-w-[1280px] p-4 sm:p-6 md:p-8">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-[#0A4FE8]">Content</p>
+          <h1 className="text-[22px] font-bold tracking-tight text-[#0D1B39] sm:text-[28px]">CDS Space Intelligence</h1>
           <p className="mt-1 text-sm text-gray-500">Research, audits, and market insights for businesses building the future.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button onClick={() => setAuthorsOpen(true)} className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-600 hover:border-[#0A4FE8] hover:text-[#0A4FE8]">
             <Users2 className="w-4 h-4" /> Authors
           </button>
           <button onClick={newPost} className="inline-flex items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-200">
-            <Plus className="w-4 h-4" /> New Article
+            <Plus className="w-4 h-4" /> New article
           </button>
         </div>
       </div>
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100">
+        <div className="border-b border-gray-100 px-4 py-4 sm:px-6">
           <div className="relative max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search posts…"
-              className="pl-9 pr-4 py-2 w-full rounded-xl bg-gray-50 border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100" />
+              className="h-11 w-full rounded-xl border border-gray-200 bg-gray-50 pl-9 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 sm:h-auto sm:py-2" />
           </div>
         </div>
 
@@ -362,9 +398,25 @@ export default function IntelligenceManagerPage() {
         ) : filtered.length === 0 ? (
           <div className="py-16 text-center text-gray-400 text-sm">No articles yet. Create your first one.</div>
         ) : (
-          <table className="w-full">
+          <>
+          <div className="px-4 pb-1">
+            <BulkActionBar selection={selection} noun="article">
+              <button
+                type="button"
+                onClick={removeSelected}
+                disabled={bulkBusy}
+                className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+              >
+                {bulkBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                {bulkBusy ? "Deleting..." : `Delete ${selection.selectedCount}`}
+              </button>
+            </BulkActionBar>
+          </div>
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[900px]">
             <thead>
-              <tr className="border-b border-gray-100 text-left text-[11px] uppercase tracking-wider text-gray-400">
+              <tr className="border-b border-gray-100 text-left text-[11px] font-semibold text-gray-400">
+                <th className="w-10 ps-4"><span className="sr-only">Select</span></th>
                 <th className="py-2.5 px-6 font-semibold">Title</th>
                 <th className="px-3 font-semibold">Category</th>
                 <th className="px-3 font-semibold">Author</th>
@@ -378,10 +430,13 @@ export default function IntelligenceManagerPage() {
                 const meta = STATUS_META[p.status] || STATUS_META.draft;
                 const Icon = meta.icon;
                 return (
-                  <tr key={p.id} className="border-b border-gray-50 hover:bg-blue-50/30 transition">
+                  <tr key={p.id} className={`border-b border-gray-50 transition ${selection.isSelected(p.id) ? "bg-blue-50" : "hover:bg-blue-50/30"}`}>
+                    <td className="w-10 ps-4">
+                      <BulkRowCheckbox checked={selection.isSelected(p.id)} onChange={() => selection.toggle(p.id)} label={p.title} />
+                    </td>
                     <td className="py-3 px-6">
-                      <p className="text-[13px] font-semibold text-[#0D1B39]">{p.title}</p>
-                      <p className="text-[11px] text-gray-400">/intelligence/{p.slug} · {p.reading_time} min</p>
+                      <p className="break-words text-[13px] font-semibold text-[#0D1B39]">{p.title}</p>
+                      <p className="break-all text-[11px] text-gray-400">/intelligence/{p.slug} · {p.reading_time} min</p>
                     </td>
                     <td className="px-3"><span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-[#0A4FE8]">{p.category}</span></td>
                     <td className="px-3 text-[13px] text-gray-500">{p.author_name || "-"}</td>
@@ -401,6 +456,8 @@ export default function IntelligenceManagerPage() {
               })}
             </tbody>
           </table>
+          </div>
+          </>
         )}
       </div>
 
@@ -434,13 +491,13 @@ function AuthorsModal({ authors, onClose, onChanged }: { authors: Author[]; onCl
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
-      <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl max-h-[85vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+    <div className="layer-modal fixed inset-0 flex items-end justify-center bg-black/40 p-0 pt-10 sm:items-center sm:p-4" onClick={onClose}>
+      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:max-h-[85vh] sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-gray-100 px-4 py-4 sm:px-6">
           <h2 className="text-lg font-semibold text-[#0D1B39]">Authors</h2>
-          <button onClick={onClose} className="p-1 rounded-lg text-gray-400 hover:bg-gray-100"><X className="w-5 h-5" /></button>
+          <button onClick={onClose} aria-label="Close authors" className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg p-1 text-gray-400 hover:bg-gray-100 sm:min-h-0 sm:min-w-0"><X className="w-5 h-5" /></button>
         </div>
-        <div className="p-6 overflow-y-auto space-y-4">
+        <div className="space-y-4 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
           {editing ? (
             <div className="space-y-3">
               <input placeholder="Name" value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={input} />
@@ -460,12 +517,12 @@ function AuthorsModal({ authors, onClose, onChanged }: { authors: Author[]; onCl
               <div className="space-y-2">
                 {authors.length === 0 && <p className="text-sm text-gray-400">No authors yet.</p>}
                 {authors.map((a) => (
-                  <div key={a.id} className="flex items-center justify-between rounded-xl border border-gray-100 px-3 py-2.5">
-                    <div>
-                      <p className="text-sm font-semibold text-[#0D1B39]">{a.name}</p>
+                  <div key={a.id} className="flex items-center justify-between gap-2 rounded-xl border border-gray-100 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#0D1B39]">{a.name}</p>
                       {a.position && <p className="text-[11px] text-gray-400">{a.position}</p>}
                     </div>
-                    <div className="flex items-center gap-1">
+                    <div className="flex shrink-0 items-center gap-1">
                       <button onClick={() => setEditing(a)} className="p-1.5 rounded-md text-gray-400 hover:text-[#0A4FE8] hover:bg-blue-50"><Pencil className="w-4 h-4" /></button>
                       <button onClick={() => remove(a.id)} className="p-1.5 rounded-md text-gray-400 hover:text-rose-500 hover:bg-rose-50"><Trash2 className="w-4 h-4" /></button>
                     </div>

@@ -57,8 +57,6 @@ export interface TaskboardTask {
   notes: string | null;
   priority: TaskPriority;
   due_at: string | null;
-  /** Days of the week the task repeats on (0 = Sunday); null when it does not. */
-  repeat_days?: number[] | null;
   position: number;
   completed_at: string | null;
   /** Status of the delivery raised from this task, if there is one. */
@@ -71,6 +69,22 @@ export interface TaskboardTask {
   completed_by_kind: "admin" | "team" | null;
   completed_by_id: string | null;
   completed_by_name: string | null;
+  /** Set while work handed in by someone else waits on the person who raised it. */
+  review_state: "submitted" | "in_review" | "changes_requested" | null;
+  submitted_at: string | null;
+  submitted_by_kind: "admin" | "team" | null;
+  submitted_by_id: string | null;
+  submitted_by_name: string | null;
+  /** What the reviewer asked for when they sent it back. */
+  review_note: string | null;
+  reviewed_at: string | null;
+  reviewed_by_name: string | null;
+  repeat_rule: "daily" | "weekdays" | "weekly" | "monthly" | null;
+  repeat_interval: number | null;
+  repeat_until: string | null;
+  repeat_days: number[] | null;
+  /** The first task in the series this one belongs to. */
+  repeat_source_task_id: string | null;
   assignees: TaskboardMember[];
   attachments: TaskboardAttachment[];
   comments: TaskboardComment[];

@@ -61,7 +61,7 @@ export default function ClientInvoicesPage() {
   }, [load]);
 
   return (
-    <div className="mx-auto max-w-[1400px] p-6 lg:p-8">
+    <div className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-8">
       <div className="mb-8">
         <h1 className="text-[28px] font-bold tracking-tight text-brand-navy lg:text-[34px]">My Invoices</h1>
         <p className="mt-1 text-sm text-gray-500">Invoices linked securely to your account ID.</p>

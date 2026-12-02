@@ -152,7 +152,7 @@ export default function LegalEditorPage() {
 
     if (loading) {
         return (
-            <div className="p-8 flex items-center gap-2 text-gray-500">
+            <div className="p-4 sm:p-8 flex items-center gap-2 text-gray-500">
                 <Loader2 className="w-4 h-4 animate-spin" /> Loading document…
             </div>
         );
@@ -181,7 +181,7 @@ export default function LegalEditorPage() {
                     >
                         <ArrowLeft className="w-4 h-4" /> Back to legal documents
                     </Link>
-                    <h1 className="text-[26px] font-bold text-[#0D1B39] flex items-center gap-3">
+                    <h1 className="text-2xl sm:text-[26px] font-bold text-[#0D1B39] flex flex-wrap items-center gap-x-3 gap-y-2">
                         {label}
                         {isSeed ? (
                             <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-medium">
@@ -203,7 +203,7 @@ export default function LegalEditorPage() {
                     <Link
                         href={publicHref}
                         target="_blank"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-200 text-sm text-gray-600 hover:border-[#0A4FE8] hover:text-[#0A4FE8]"
+                        className="inline-flex h-10 items-center gap-1.5 px-3.5 rounded-xl border border-gray-200 text-sm text-gray-600 hover:border-[#0A4FE8] hover:text-[#0A4FE8] sm:h-auto sm:py-2"
                     >
                         <ExternalLink className="w-4 h-4" /> View live
                     </Link>
@@ -211,7 +211,7 @@ export default function LegalEditorPage() {
                     <button
                         onClick={() => handleDownload("pdf")}
                         disabled={downloading !== null}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-200 text-sm text-gray-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-60"
+                        className="inline-flex h-10 items-center gap-1.5 px-3.5 rounded-xl border border-gray-200 text-sm text-gray-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-60 sm:h-auto sm:py-2"
                     >
                         {downloading === "pdf" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                         Download PDF
@@ -220,7 +220,7 @@ export default function LegalEditorPage() {
                     <button
                         onClick={() => handleDownload("docx")}
                         disabled={downloading !== null}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-200 text-sm text-gray-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-60"
+                        className="inline-flex h-10 items-center gap-1.5 px-3.5 rounded-xl border border-gray-200 text-sm text-gray-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-60 sm:h-auto sm:py-2"
                     >
                         {downloading === "docx" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                         Download Word
@@ -229,7 +229,7 @@ export default function LegalEditorPage() {
                     <button
                         onClick={() => fileInputRef.current?.click()}
                         disabled={uploading}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-200 text-sm text-gray-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-60"
+                        className="inline-flex h-10 items-center gap-1.5 px-3.5 rounded-xl border border-gray-200 text-sm text-gray-700 hover:border-[#0A4FE8] hover:text-[#0A4FE8] disabled:opacity-60 sm:h-auto sm:py-2"
                     >
                         {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
                         Upload .docx
@@ -249,7 +249,7 @@ export default function LegalEditorPage() {
                     <button
                         onClick={handleSave}
                         disabled={saving}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A4FE8] text-white text-sm font-medium hover:bg-[#083EC0] disabled:opacity-60"
+                        className="inline-flex h-10 items-center gap-1.5 px-4 rounded-xl bg-[#0A4FE8] text-white text-sm font-medium hover:bg-[#083EC0] disabled:opacity-60 sm:h-auto sm:py-2"
                     >
                         {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                         Save
@@ -263,14 +263,14 @@ export default function LegalEditorPage() {
                     <input
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-[#0A4FE8]"
+                        className="w-full h-11 px-3.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-[#0A4FE8] sm:h-auto sm:py-2.5"
                     />
                 </Field>
                 <Field label="Subtitle (shown under the title on the public page)">
                     <input
                         value={subtitle}
                         onChange={(e) => setSubtitle(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-[#0A4FE8]"
+                        className="w-full h-11 px-3.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-[#0A4FE8] sm:h-auto sm:py-2.5"
                     />
                 </Field>
                 <Field label="Effective date">
@@ -278,17 +278,17 @@ export default function LegalEditorPage() {
                         type="date"
                         value={effectiveDate}
                         onChange={(e) => setEffectiveDate(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-[#0A4FE8]"
+                        className="w-full h-11 px-3.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-[#0A4FE8] sm:h-auto sm:py-2.5"
                     />
                 </Field>
             </div>
 
             {/* Mode toggle */}
-            <div className="flex items-center justify-between mb-3">
-                <div className="inline-flex items-center bg-gray-100 rounded-xl p-1 text-sm">
+            <div className="flex flex-col gap-2 mb-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="inline-flex max-w-full items-center overflow-x-auto bg-gray-100 rounded-xl p-1 text-sm">
                     <button
                         onClick={() => setMode("visual")}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
+                        className={`inline-flex h-10 shrink-0 items-center gap-1.5 px-3 rounded-lg transition-colors sm:h-auto sm:py-1.5 ${
                             mode === "visual" ? "bg-white shadow-sm text-[#0D1B39]" : "text-gray-500"
                         }`}
                     >
@@ -296,7 +296,7 @@ export default function LegalEditorPage() {
                     </button>
                     <button
                         onClick={() => setMode("preview")}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
+                        className={`inline-flex h-10 shrink-0 items-center gap-1.5 px-3 rounded-lg transition-colors sm:h-auto sm:py-1.5 ${
                             mode === "preview" ? "bg-white shadow-sm text-[#0D1B39]" : "text-gray-500"
                         }`}
                     >
@@ -304,7 +304,7 @@ export default function LegalEditorPage() {
                     </button>
                     <button
                         onClick={() => setMode("html")}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
+                        className={`inline-flex h-10 shrink-0 items-center gap-1.5 px-3 rounded-lg transition-colors sm:h-auto sm:py-1.5 ${
                             mode === "html" ? "bg-white shadow-sm text-[#0D1B39]" : "text-gray-500"
                         }`}
                         title="Advanced: edit raw HTML"
@@ -331,14 +331,14 @@ export default function LegalEditorPage() {
                     value={content}
                     onChange={(e) => setContent(e.target.value)}
                     spellCheck={false}
-                    className="w-full min-h-[560px] font-mono text-[13px] leading-relaxed bg-white border border-gray-200 rounded-2xl p-5 focus:outline-none focus:border-[#0A4FE8]"
+                    className="w-full min-h-[560px] font-mono text-[13px] leading-relaxed bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 focus:outline-none focus:border-[#0A4FE8]"
                 />
             )}
 
             {mode === "preview" && (
-                <div className="bg-white border border-gray-200 rounded-2xl p-8 min-h-[560px]">
+                <div className="bg-white border border-gray-200 rounded-2xl p-5 sm:p-8 min-h-[560px]">
                     <div className="mb-6 pb-6 border-b border-gray-100">
-                        <h1 className="text-3xl font-semibold text-[#0D1B39] mb-2">{title || "(untitled)"}</h1>
+                        <h1 className="text-2xl sm:text-3xl font-semibold text-[#0D1B39] mb-2 break-words">{title || "(untitled)"}</h1>
                         {subtitle && <p className="text-gray-600">{subtitle}</p>}
                         <p className="text-sm text-gray-400 mt-3">Effective date: {effectiveDate}</p>
                     </div>

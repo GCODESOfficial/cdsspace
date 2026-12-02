@@ -24,10 +24,40 @@ test("rate-limit identity prefers the original client over a shared proxy addres
   assert.notEqual(clientNetworkFromHeaders(first), clientNetworkFromHeaders(second));
 });
 
-test("safe page navigation is not handled by the application API limiter", () => {
-  assert.equal(applicationRateProfile("/team/cdocs", "GET"), null);
-  assert.equal(applicationRateProfile("/team/cdocs", "HEAD"), null);
+test("safe page navigation is metered, but loosely enough for a navigation burst", () => {
+  // This used to assert null: page reads were the one unmetered thing on the
+  // site, which made a plain GET the cheapest flood to send. They are counted
+  // now, under their own profile rather than the stricter API one.
+  const page = applicationRateProfile("/team/cdocs", "GET");
+  assert.equal(page?.name, "page-read");
+  assert.equal(applicationRateProfile("/team/cdocs", "HEAD")?.name, "page-read");
   assert.equal(applicationRateProfile("/team/cdocs", "POST")?.name, "page-mutation");
+
+  // The budget has to clear a real navigation. One click in a dashboard can
+  // issue a dozen RSC and prefetch requests, and a visitor moving quickly
+  // through the site must never see a 429.
+  const api = applicationRateProfile("/api/cdocs", "GET");
+  assert.ok(page.capacity >= 200, "a navigation burst must not exhaust the budget");
+  assert.ok(page.capacity > api.capacity, "page reads must be looser than API reads");
+  assert.ok(page.refillPerSecond >= 5, "sustained ordinary browsing must not be throttled");
+
+  // It still has to be a ceiling: unlimited is what this replaced.
+  assert.ok(Number.isFinite(page.capacity) && page.capacity < 10_000);
+  assert.ok(Number.isFinite(page.refillPerSecond) && page.refillPerSecond < 100);
+});
+
+test("page reads are counted per signed-in person, not per office", () => {
+  // Without this, everyone behind one company address shares one budget and a
+  // busy office throttles itself.
+  const profile = applicationRateProfile("/team/cdocs", "GET");
+  const office = "203.0.113.44";
+  const [mine] = rateLimitBuckets(profile, office, "session-a");
+  const [yours] = rateLimitBuckets(profile, office, "session-b");
+  assert.notEqual(mine.key, yours.key);
+
+  // A visitor with no session is still counted by network.
+  const [anonymous] = rateLimitBuckets(profile, office, undefined);
+  assert.match(anonymous.key, /network/);
 });
 
 test("API and authentication limits remain enabled", () => {

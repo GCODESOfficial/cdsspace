@@ -132,17 +132,22 @@ export default function AdminOrdersPage() {
 
       {/* Filters */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-4 flex-wrap">
+        {/* The filter bar stacks on a phone. The five type chips are about
+            300px of intrinsic width on their own, so they get their own
+            horizontally scrollable strip rather than forcing the bar wider
+            than the card, and the search box takes the full width instead of
+            being pushed to the end of a row that cannot fit it. */}
+        <div className="px-6 py-4 border-b border-gray-100 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4 sm:flex-wrap">
           {/* Bulk */}
           <BulkActionBar selectedCount={selected.size} onClear={() => setSelected(new Set())} actions={[
             { label: "Archive", icon: <Archive className="w-3.5 h-3.5" />, onClick: handleBulkArchive },
           ]} />
 
           {/* Type */}
-          <div className="flex items-center gap-1.5">
+          <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:px-0">
             {(["all", "design", "banner", "merch", "recurring"]).map((t) => (
               <button key={t} onClick={() => setTypeFilter(t)}
-                className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition ${
+                className={`shrink-0 px-3 py-1.5 rounded-lg text-[12px] font-medium transition ${
                   typeFilter === t ? "bg-[#0A4FE8] text-white" : "bg-gray-50 text-gray-500 border border-gray-200 hover:border-blue-200"
                 }`}>
                 {t === "all" ? "All" : t.charAt(0).toUpperCase() + t.slice(1)}
@@ -157,7 +162,7 @@ export default function AdminOrdersPage() {
           </select>
 
           {/* Search */}
-          <div className="relative flex-1 max-w-sm ml-auto">
+          <div className="relative w-full sm:flex-1 sm:max-w-sm sm:ml-auto">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input placeholder="Search..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9 pr-4 py-2 w-full rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-700 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300 transition" />
@@ -173,7 +178,7 @@ export default function AdminOrdersPage() {
                 <input type="checkbox" checked={regularOrders.length > 0 && selected.size === regularOrders.length} onChange={toggleAll} className="w-4 h-4 rounded border-gray-300 text-[#0A4FE8] cursor-pointer" />
               </th>
               {["Order ID", "Type", "Title", "Client", "Status", "Date", ""].map((h) => (
-                <th key={h} className={`py-2.5 px-4 text-[11px] font-semibold text-gray-400 uppercase tracking-wider ${h === "" ? "w-20 text-right pr-6" : h === "Client" ? "w-[150px] text-left" : "text-left"}`}>{h}</th>
+                <th key={h} className={`py-2.5 px-4 text-[11px] font-semibold text-gray-400 ${h === "" ? "w-20 text-right pr-6" : h === "Client" ? "w-[150px] text-left" : "text-left"}`}>{h}</th>
               ))}
             </tr>
           </thead>

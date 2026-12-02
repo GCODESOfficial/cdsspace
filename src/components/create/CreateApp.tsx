@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, BadgeCheck, Box, Cake, Check, ChevronDown, ChevronsLeft, ChevronsRight, Clapperboard,
-  AtSign, Building2, CircleAlert, CircleCheck, CircleHelp, Copy, Download, Eraser, ExternalLink, Figma, FileText, Film, Gem, Globe2, ImageIcon, ImagePlus, Images, LayoutDashboard,
+  AtSign, Building2, CircleAlert, CircleCheck, CircleHelp, Copy, Download, Eraser, ExternalLink, Figma, FileSignature, FileText, Film, Gem, Globe2, ImageIcon, ImagePlus, Images, LayoutDashboard,
   LayoutGrid, Lightbulb, Loader2, Megaphone, Paintbrush, Palette, PenTool, Plus, QrCode, Repeat,
   LockKeyhole, Moon, PenLine, Search, Shapes, Shirt, Spline, Star, Sun, Trash2, Upload, Video, X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { LetterheadStudio } from "@/components/create/LetterheadStudio";
+import { SignDocStudio } from "@/components/create/SignDocStudio";
 import { offerClientStorageRequest } from "@/lib/client-storage-ui";
 
 /* ---------- Types (mirror /api/create/session) ---------- */
@@ -66,6 +67,7 @@ const TOOL_ICON: Record<string, LucideIcon> = {
   "video-compressor": Film,
   "brand-name-checker": BadgeCheck,
   "official-letterhead": FileText,
+  "sign-a-doc": FileSignature,
   "logo-ideator": Lightbulb,
   "illustration-generator": Paintbrush,
   "vector-generator": PenTool,
@@ -552,6 +554,8 @@ export function CreateApp({
           {activeTool ? (
             activeTool.slug === "official-letterhead"
               ? <LetterheadStudio workspaceKind={workspaceKind} initialLetterheadId={requestedLetterheadId} onBack={() => { setActiveTool(null); setRequestedLetterheadId(null); void loadRecentLetterheads(); }} />
+              : activeTool.slug === "sign-a-doc"
+              ? <SignDocStudio onBack={() => setActiveTool(null)} />
               : <ToolPage workspaceKind={workspaceKind} tool={activeTool} onBack={() => setActiveTool(null)} onSaved={load} />
           ) : view === "creations" ? (
             <CreationsView workspaceKind={workspaceKind} data={data} dark={dark} onBack={() => setView("home")} reload={load} />

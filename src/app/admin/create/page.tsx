@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, BarChart3, Boxes, BrainCircuit, Check, ImageIcon, Images, Loader2, Pencil, PenLine, Upload, X, Zap } from "lucide-react";
 import Link from "next/link";
+import { PageNotice } from "@/components/ui/PageNotice";
 
 type Role = "client" | "team" | "admin";
 interface Tool {
@@ -139,7 +140,7 @@ export default function AdminCreatePage() {
         </div>
       </header>
 
-      {notice && <div className={`mb-5 rounded-xl border px-4 py-3 text-sm ${notice.tone === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-700"}`}>{notice.text}</div>}
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
 
       {loading ? (
         <div className="grid min-h-52 place-items-center"><Loader2 className="h-6 w-6 animate-spin text-[#0A4FE8]" /></div>
@@ -157,7 +158,7 @@ export default function AdminCreatePage() {
               <div key={s.label} className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
                 <s.icon className="h-4 w-4 text-[#0A4FE8]" />
                 <p className="mt-2 text-2xl font-black text-[#07133B]">{s.value}</p>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{s.label}</p>
+                <p className="text-[11px] font-semibold text-gray-400">{s.label}</p>
               </div>
             ))}
           </div>
@@ -186,7 +187,7 @@ export default function AdminCreatePage() {
                   {sortedTools.map((t) => (
                     <tr key={t.slug} className="text-[13px]">
                       <td className="px-5 py-3">
-                        <p className="font-bold text-[#07133B]">{t.name} {t.isNew && <span className="ml-1 rounded bg-emerald-50 px-1 py-0.5 text-[9px] font-bold text-emerald-700">NEW</span>}{t.isBeta && <span className="ml-1 rounded bg-violet-50 px-1 py-0.5 text-[9px] font-bold text-violet-700">BETA</span>}</p>
+                        <p className="font-bold text-[#07133B]">{t.name} {t.isNew && <span className="ml-1 rounded bg-emerald-50 px-1 py-0.5 text-[9px] font-bold text-emerald-700">New</span>}{t.isBeta && <span className="ml-1 rounded bg-violet-50 px-1 py-0.5 text-[9px] font-bold text-violet-700">Beta</span>}</p>
                         <p className="max-w-md truncate text-[11px] text-gray-400">{t.shortDescription}</p>
                       </td>
                       <td className="px-3 py-3 text-gray-500">{t.category}</td>
@@ -198,7 +199,7 @@ export default function AdminCreatePage() {
                         </select>
                       </td>
                       <td className="px-5 py-3 text-right">
-                        <button onClick={() => setEditing(t)} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-[12px] font-semibold text-gray-600 hover:bg-gray-50"><Pencil className="h-3.5 w-3.5" /> Edit</button>
+                        <button onClick={() => setEditing(t)} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-[12px] font-semibold text-gray-600 hover:bg-gray-50 sm:min-h-0"><Pencil className="h-3.5 w-3.5" /> Edit</button>
                       </td>
                     </tr>
                   ))}
@@ -213,9 +214,9 @@ export default function AdminCreatePage() {
               <h2 className="mb-3 text-[15px] font-bold text-[#07133B]">Most used tools</h2>
               <div className="space-y-2">
                 {data!.topTools.map((row) => (
-                  <div key={row.tool_slug} className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 text-[12px]">
-                    <span className="font-semibold text-[#07133B]">{row.tool_slug}</span>
-                    <span className="text-gray-500">{row.runs} run{row.runs === 1 ? "" : "s"} - {row.credits} credits</span>
+                  <div key={row.tool_slug} className="flex flex-col gap-0.5 rounded-lg bg-gray-50 px-3 py-2 text-[12px] sm:flex-row sm:items-center sm:justify-between">
+                    <span className="min-w-0 break-words font-semibold text-[#07133B]">{row.tool_slug}</span>
+                    <span className="shrink-0 text-gray-500">{row.runs} run{row.runs === 1 ? "" : "s"} - {row.credits} credits</span>
                   </div>
                 ))}
               </div>
@@ -297,12 +298,12 @@ function AdvertBannerControl({ banner, onSaved }: { banner: AdvertBanner | null;
 
   return (
     <section className="mb-6 overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
-      <div className="flex flex-col gap-3 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <div className="flex flex-col gap-3 border-b border-gray-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <div className="min-w-0 flex-1">
           <p className="flex items-center gap-2 text-[15px] font-bold text-[#07133B]"><ImageIcon className="h-4 w-4 text-[#0A4FE8]" /> Create dashboard advert</p>
           <p className="mt-1 text-[12px] text-gray-500">Displayed directly beneath Quick Start for every Create user.</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span className={`text-[11px] font-semibold ${state === "error" ? "text-rose-600" : state === "saving" ? "text-amber-600" : "text-emerald-600"}`}>
             {state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "error" ? "Save failed" : "Autosaves"}
           </span>
@@ -312,7 +313,7 @@ function AdvertBannerControl({ banner, onSaved }: { banner: AdvertBanner | null;
           <span className="text-[12px] font-semibold text-gray-600">{draft.isActive ? "Live" : "Hidden"}</span>
         </div>
       </div>
-      <div className="grid gap-5 p-5 lg:grid-cols-[1.2fr_0.8fr]">
+      <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[1.2fr_0.8fr]">
         <div>
           <div className="aspect-[16/5] overflow-hidden rounded-xl border border-dashed border-blue-200 bg-blue-50/40">
             {banner?.imageUrl ? (
@@ -378,13 +379,13 @@ function EditToolModal({ tool, onClose, onSave, saving }: { tool: Tool; onClose:
   }
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#07133B]/50 p-4 backdrop-blur-sm sm:p-6">
-      <div onClick={(e) => e.stopPropagation()} className="my-6 w-full max-w-lg rounded-2xl bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
-          <h2 className="text-[15px] font-bold text-[#07133B]">Edit {tool.name}</h2>
-          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-lg text-gray-400 hover:bg-gray-100"><X className="h-5 w-5" /></button>
+    <div onClick={onClose} className="layer-modal fixed inset-0 flex items-end justify-center overflow-y-auto bg-[#07133B]/50 p-0 backdrop-blur-sm sm:items-start sm:p-6">
+      <div onClick={(e) => e.stopPropagation()} className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white shadow-2xl sm:my-6 sm:max-h-none sm:overflow-visible sm:rounded-2xl">
+        <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-4 sm:px-5">
+          <h2 className="min-w-0 break-words text-[15px] font-bold text-[#07133B]">Edit {tool.name}</h2>
+          <button onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-gray-400 hover:bg-gray-100 sm:h-9 sm:w-9"><X className="h-5 w-5" /></button>
         </div>
-        <div className="space-y-3 p-5">
+        <div className="space-y-3 p-4 sm:p-5">
           <label className="block text-[12px] font-semibold text-gray-600">Name<input value={draft.name} onChange={(e) => set({ name: e.target.value })} className="mt-1.5 h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-[13px] outline-none focus:border-blue-300 focus:bg-white" /></label>
           <label className="block text-[12px] font-semibold text-gray-600">Short description<textarea value={draft.shortDescription} onChange={(e) => set({ shortDescription: e.target.value })} rows={2} className="mt-1.5 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-[13px] outline-none focus:border-blue-300 focus:bg-white" /></label>
           <label className="block text-[12px] font-semibold text-gray-600">Category<input value={draft.category} onChange={(e) => set({ category: e.target.value })} className="mt-1.5 h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-[13px] outline-none focus:border-blue-300 focus:bg-white" /></label>
@@ -404,7 +405,7 @@ function EditToolModal({ tool, onClose, onSave, saving }: { tool: Tool; onClose:
             <p className="mb-1.5 text-[12px] font-semibold text-gray-600">Role access</p>
             <div className="flex gap-2">
               {(["client", "team", "admin"] as Role[]).map((r) => (
-                <button key={r} type="button" onClick={() => toggleRole(r)} className={`rounded-lg border px-3 py-1.5 text-[12px] font-semibold capitalize ${draft.roleAccess.includes(r) ? "border-[#0A4FE8] bg-[#0A4FE8] text-white" : "border-gray-200 text-gray-500"}`}>{draft.roleAccess.includes(r) && <Check className="mr-1 inline h-3 w-3" />}{r}</button>
+                <button key={r} type="button" onClick={() => toggleRole(r)} className={`min-h-10 rounded-lg border px-3 py-1.5 text-[12px] font-semibold capitalize sm:min-h-0 ${draft.roleAccess.includes(r) ? "border-[#0A4FE8] bg-[#0A4FE8] text-white" : "border-gray-200 text-gray-500"}`}>{draft.roleAccess.includes(r) && <Check className="mr-1 inline h-3 w-3" />}{r}</button>
               ))}
             </div>
           </div>
@@ -414,7 +415,7 @@ function EditToolModal({ tool, onClose, onSave, saving }: { tool: Tool; onClose:
             ))}
           </div>
         </div>
-        <div className="flex justify-end gap-2 border-t border-gray-100 px-5 py-4">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-gray-100 px-4 py-4 sm:px-5">
           <button onClick={onClose} className="rounded-xl border border-gray-200 px-4 py-2.5 text-[13px] font-semibold text-gray-500 hover:bg-gray-50">Cancel</button>
           <button onClick={() => onSave(draft)} disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-[#0A4FE8] px-5 py-2.5 text-[13px] font-bold text-white hover:bg-[#083EC0] disabled:opacity-60">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save</button>
         </div>

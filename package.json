@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "prebuild": "npm run check:content-style && npm run check:browser-modals && npm run check:upload-security && npm run check:email-logo && npm run check:client-navigation && npm run check:auth-browser && npm run check:static-assets && npm run check:dashboard-auth && npm run check:subscription && npm run check:prospect-issue-rule",
+    "prebuild": "npm run check:worktree && npm run check:env-duplicates && npm run check:content-style && npm run check:browser-modals && npm run check:upload-security && npm run check:storage-paths && npm run check:stored-file-auth && npm run check:proposal-attachments && npm run check:email-logo && npm run check:client-navigation && npm run check:auth-browser && npm run check:static-assets && npm run check:dashboard-auth && npm run check:subscription && npm run check:prospect-issue-rule",
     "build": "next build",
     "build:next": "npm run check:content-style && next build",
     "check:content-style": "node scripts/check-content-style.mjs",
@@ -21,12 +21,18 @@
     "test:cmeet:browser": "node scripts/cmeet-browser-smoke.mjs",
     "test:letterhead:preview": "node scripts/letterhead-preview-smoke.mjs",
     "prepare": "git config core.hooksPath .githooks || true",
-    "deploy": "npx -y glashdb deploy --asset-mode inline --source-upload chunked",
+    "deploy": "bash .deploy/deploy.sh",
     "start": "next start",
     "lint": "eslint .",
     "populate-prospects": "npx --yes esbuild@0.24.0 scripts/populate-prospects.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/populate-prospects.cjs --alias:@=./src --alias:server-only=./scripts/server-only-stub.js --external:pg --log-level=warning && node -r dotenv/config node_modules/.cache/populate-prospects.cjs",
     "import-prospect-emails": "npx --yes esbuild@0.24.0 scripts/import-prospect-emails.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/import-prospect-emails.cjs --alias:@=./src --alias:server-only=./scripts/server-only-stub.js --external:pg --log-level=warning && node -r dotenv/config node_modules/.cache/import-prospect-emails.cjs",
-    "research-prospect-batch": "npx --yes esbuild@0.24.0 scripts/research-prospect-batch.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/research-prospect-batch.cjs --alias:@=./src --alias:server-only=./scripts/server-only-stub.js --external:pg --external:sharp --external:unpdf --external:@napi-rs/canvas --external:pdfjs-dist --log-level=warning && node -r dotenv/config node_modules/.cache/research-prospect-batch.cjs"
+    "research-prospect-batch": "npx --yes esbuild@0.24.0 scripts/research-prospect-batch.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/research-prospect-batch.cjs --alias:@=./src --alias:server-only=./scripts/server-only-stub.js --external:pg --external:sharp --external:unpdf --external:@napi-rs/canvas --external:pdfjs-dist --log-level=warning && node -r dotenv/config node_modules/.cache/research-prospect-batch.cjs",
+    "check:storage-paths": "node --test tests/storage-path-gate.test.mjs",
+    "check:stored-file-auth": "node --test tests/stored-file-authorisation.test.mjs",
+    "check:worktree": "node scripts/check-worktree-intact.mjs",
+    "restore:missing": "node scripts/restore-missing.mjs",
+    "check:env-duplicates": "node scripts/check-env-duplicates.mjs",
+    "check:proposal-attachments": "node --test tests/proposal-attachments.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
@@ -95,6 +101,7 @@
     "next": "^16.0.10",
     "next-themes": "^0.4.6",
     "nodemailer": "10.0.10",
+    "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.3.289",
     "pg": "^8.20.0",
     "postcss-loader": "^8.1.1",

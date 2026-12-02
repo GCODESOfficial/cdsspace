@@ -65,8 +65,8 @@ function LibraryInner() {
     <ContentHubShell title="Content Library" subtitle="Central repository - filter, search, package and track every piece of content.">
       {/* Filters */}
       <div className="rounded-2xl border border-gray-100 bg-white p-3 shadow-sm sm:p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative sm:min-w-[200px] sm:flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <input value={filters.search} onChange={(e) => setFilters({ ...filters, search: e.target.value })} placeholder="Search title, keyword, tag..."
               className="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 pl-9 pr-3 text-[13px] text-[#0D1B39] outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100" />
@@ -115,14 +115,14 @@ function LibraryInner() {
 
       {/* Detail modal */}
       {active && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={() => setActive(null)}>
-          <div className="h-full w-full max-w-xl overflow-y-auto bg-white p-5 shadow-2xl sm:p-6" onClick={(e) => e.stopPropagation()}>
+        <div className="layer-modal fixed inset-0 flex justify-end bg-black/40" onClick={() => setActive(null)}>
+          <div className="h-full max-h-[100dvh] w-full max-w-xl overflow-y-auto bg-white p-4 shadow-2xl sm:p-6" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <div className="mb-2 flex items-center gap-2"><StatusBadge status={active.status} /><span className="text-[11px] text-gray-400">{active.content_type}</span></div>
-                <h2 className="text-[18px] font-bold text-[#0D1B39]">{active.title}</h2>
+              <div className="min-w-0">
+                <div className="mb-2 flex flex-wrap items-center gap-2"><StatusBadge status={active.status} /><span className="text-[11px] text-gray-400">{active.content_type}</span></div>
+                <h2 className="break-words text-[18px] font-bold text-[#0D1B39]">{active.title}</h2>
               </div>
-              <button onClick={() => setActive(null)} className="rounded-full p-2 text-gray-400 hover:bg-gray-100"><X className="h-5 w-5" /></button>
+              <button onClick={() => setActive(null)} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 sm:h-9 sm:w-9"><X className="h-5 w-5" /></button>
             </div>
 
             {/* Status actions */}
@@ -148,7 +148,7 @@ function LibraryInner() {
 function Action({ icon: Icon, label, onClick, tone }: { icon: typeof X; label: string; onClick: () => void; tone?: "emerald" | "red" }) {
   const cls = tone === "emerald" ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50" : tone === "red" ? "border-red-200 text-red-600 hover:bg-red-50" : "border-gray-200 text-[#0D1B39] hover:bg-blue-50 hover:border-blue-200";
   return (
-    <button type="button" onClick={onClick} className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[12.5px] font-semibold transition ${cls}`}>
+    <button type="button" onClick={onClick} className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-2 text-[12.5px] font-semibold transition sm:min-h-0 ${cls}`}>
       <Icon className="h-4 w-4" /> {label}
     </button>
   );
@@ -169,7 +169,7 @@ function PerformanceForm({ item, onSave }: { item: ContentItem; onSave: (body: R
         <input value={String(f.leads)} onChange={(e) => setF({ ...f, leads: e.target.value })} placeholder="Leads generated" inputMode="numeric" className="h-10 rounded-xl border border-gray-200 bg-gray-50 px-3 text-[12.5px] sm:col-span-2" />
         <textarea value={f.performance_notes} onChange={(e) => setF({ ...f, performance_notes: e.target.value })} placeholder="Notes" rows={2} className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-[12.5px] sm:col-span-2" />
       </div>
-      <button type="button" onClick={() => onSave(f)} className="mt-3 inline-flex items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 py-2 text-[12.5px] font-bold text-white hover:bg-[#083EC0]">Save performance</button>
+      <button type="button" onClick={() => onSave(f)} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#0A4FE8] px-4 py-2 text-[12.5px] font-bold text-white hover:bg-[#083EC0] sm:min-h-0">Save performance</button>
     </div>
   );
 }

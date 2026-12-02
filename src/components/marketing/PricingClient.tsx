@@ -87,9 +87,6 @@ export function PricingClient({
                     style={{ background: "radial-gradient(circle, #0575FF 0%, transparent 70%)" }}
                 />
                 <div className="mx-auto w-full max-w-[1120px] px-5 pt-[120px] pb-8 md:px-8 md:pt-[150px] md:pb-12">
-                    <p className="mb-3 text-[12px] font-semibold uppercase tracking-[0.16em] text-brand-blue md:text-[13px]">
-                        Client Pricing
-                    </p>
                     <h1 className="max-w-[760px] text-[30px] font-semibold leading-[1.08] tracking-[-0.02em] text-brand-navy md:text-[46px] 2xl:text-[54px]">
                         {list.title}
                     </h1>

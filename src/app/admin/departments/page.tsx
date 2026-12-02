@@ -74,8 +74,8 @@ export default function AdminDepartmentsPage() {
 
   return (
     <div className="p-8 max-w-[1200px]">
-      <div className="flex items-center justify-between mb-8">
-        <div>
+      <div className="flex flex-col gap-4 mb-8 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
           <p className="text-[#0A4FE8] text-sm font-semibold">HRM</p>
           <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">Departments</h1>
           <p className="text-gray-400 text-[13px] mt-1">
@@ -84,7 +84,7 @@ export default function AdminDepartmentsPage() {
         </div>
         <button
           onClick={() => setShowCreate(true)}
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition"
+          className="inline-flex w-full shrink-0 items-center justify-center gap-2 px-5 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition sm:w-auto"
         >
           <Plus className="w-4 h-4" /> New department
         </button>
@@ -243,7 +243,7 @@ function CreateDepartmentForm({ onClose, onCreated }: { onClose: () => void; onC
         {error && (
           <div className="rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[12px] px-4 py-2.5">{error}</div>
         )}
-        <div className="flex items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1">
           <button
             type="submit"
             disabled={saving}
@@ -259,7 +259,7 @@ function CreateDepartmentForm({ onClose, onCreated }: { onClose: () => void; onC
           >
             Cancel
           </button>
-          <p className="text-[11px] text-gray-400 ml-auto">A chat channel will be created automatically.</p>
+          <p className="text-[11px] text-gray-400 sm:ml-auto">A chat channel will be created automatically.</p>
         </div>
       </form>
     </div>
@@ -333,8 +333,9 @@ function DepartmentDetail({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="px-6 py-5 border-b border-gray-100 flex items-start gap-4">
-        <div className="w-11 h-11 rounded-xl bg-[#0A4FE8]/10 text-[#0A4FE8] flex items-center justify-center">
+      <div className="px-6 py-5 border-b border-gray-100 flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+        <div className="flex min-w-0 flex-1 items-start gap-4">
+        <div className="w-11 h-11 shrink-0 rounded-xl bg-[#0A4FE8]/10 text-[#0A4FE8] flex items-center justify-center">
           <Hash className="w-5 h-5" />
         </div>
         <div className="flex-1 min-w-0">
@@ -344,7 +345,8 @@ function DepartmentDetail({
             {members.length} {members.length === 1 ? "member" : "members"}
           </p>
         </div>
-        <div className="flex items-center gap-1.5">
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
           {department.thread_id && (
             <Link
               href={`/admin/chat?thread=${department.thread_id}`}

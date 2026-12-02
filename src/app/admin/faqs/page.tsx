@@ -112,22 +112,22 @@ export default function FAQsAdmin() {
   const toggleSelect = (id: string) => { const n = new Set(selected); n.has(id) ? n.delete(id) : n.add(id); setSelected(n); };
 
   return (
-    <div className="p-8 max-w-[900px]">
-      <div className="flex items-center justify-between mb-8">
-        <div>
+    <div className="max-w-[900px] p-4 sm:p-6 lg:p-8">
+      <div className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
           <p className="text-[#0A4FE8] text-sm font-semibold">Content</p>
-          <h1 className="text-[28px] font-bold text-[#0D1B39] tracking-tight">FAQs</h1>
+          <h1 className="text-[24px] font-bold tracking-tight text-[#0D1B39] sm:text-[28px]">FAQs</h1>
           <p className="text-gray-400 text-[13px] mt-1">Manage frequently asked questions shown on the landing page</p>
         </div>
         <button onClick={() => setShowForm(!showForm)}
-          className="flex items-center gap-2 px-5 py-2.5 bg-[#0A4FE8] text-white text-sm font-medium rounded-xl hover:bg-[#083EC0] transition">
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[#083EC0]">
           {showForm ? "Cancel" : <><Plus className="w-4 h-4" /> Add FAQ</>}
         </button>
       </div>
 
       {/* Add Form */}
       {showForm && (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-8">
+        <div className="mb-8 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
           <form onSubmit={handleAdd} className="space-y-4">
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1.5">Question</label>
@@ -163,7 +163,7 @@ export default function FAQsAdmin() {
 
       {/* List */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm">
-        <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-3">
+        <div className="flex items-center gap-3 border-b border-gray-100 px-4 py-4 sm:px-6">
           <HelpCircle className="w-4 h-4 text-[#0A4FE8]" />
           <h2 className="text-[15px] font-semibold text-[#0D1B39]">
             All FAQs <span className="text-gray-400 font-normal">({faqs.length})</span>
@@ -179,7 +179,7 @@ export default function FAQsAdmin() {
             {faqs.map((f, index) => (
               <div key={f.id}>
                 {editId === f.id ? (
-                  <div className="px-6 py-5 bg-blue-50/30 space-y-4">
+                  <div className="space-y-4 bg-blue-50/30 px-4 py-5 sm:px-6">
                     <div className="flex items-center justify-between">
                       <p className="text-[13px] font-semibold text-[#0A4FE8]">Editing FAQ</p>
                       <button onClick={cancelEdit} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400"><X className="w-4 h-4" /></button>
@@ -211,7 +211,7 @@ export default function FAQsAdmin() {
                     </div>
                   </div>
                 ) : (
-                  <div className="flex items-start gap-3 px-6 py-4 hover:bg-gray-50/50 transition">
+                  <div className="flex items-start gap-3 px-4 py-4 transition hover:bg-gray-50/50 sm:px-6">
                     <input type="checkbox" checked={selected.has(f.id)} onChange={() => toggleSelect(f.id)}
                       className="mt-1.5 w-4 h-4 rounded border-gray-300 text-[#0A4FE8] cursor-pointer flex-shrink-0" />
 
@@ -230,16 +230,16 @@ export default function FAQsAdmin() {
 
                     {/* Content */}
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm text-[#0D1B39]">{f.question}</p>
+                      <p className="break-words text-sm font-semibold text-[#0D1B39]">{f.question}</p>
                       <p className="text-gray-500 text-[13px] mt-1 line-clamp-2">{f.answer}</p>
                     </div>
 
                     {/* Actions */}
                     <div className="flex items-center gap-1 flex-shrink-0">
-                      <button onClick={() => startEdit(f)} className="p-2 rounded-lg text-gray-300 hover:text-[#0A4FE8] hover:bg-blue-50 transition">
+                      <button onClick={() => startEdit(f)} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg p-2 text-gray-300 transition hover:bg-blue-50 hover:text-[#0A4FE8] sm:min-h-0 sm:min-w-0">
                         <Pencil className="w-4 h-4" />
                       </button>
-                      <button onClick={() => handleDelete(f.id)} className="p-2 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition">
+                      <button onClick={() => handleDelete(f.id)} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg p-2 text-gray-300 transition hover:bg-red-50 hover:text-red-500 sm:min-h-0 sm:min-w-0">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>

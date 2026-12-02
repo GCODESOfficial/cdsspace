@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getMetaIntegration } from "@/lib/meta/config";
 import { ingestMetaMessage } from "@/lib/meta/inbox";
+import { verifyMetaWebhookSignature } from "@/lib/security/meta-webhook";
 
 export const dynamic = "force-dynamic";
 
@@ -28,8 +29,27 @@ export async function GET(request: Request) {
 // Meta webhook delivery for Page (Messenger) and Instagram messaging.
 export async function POST(request: Request) {
   try {
-    const payload = await request.json();
+    // The body is read as text because the signature covers the bytes that
+    // arrived; re-serialising parsed JSON would change them.
+    const rawBody = await request.text();
+    const payload = JSON.parse(rawBody || "null");
     const object = payload?.object as string | undefined;
+
+    // Messenger and Instagram are separate apps with separate secrets, and
+    // the delivery says which one it is.
+    const platform = object === "instagram" ? "instagram" : "facebook";
+    const integration = await getMetaIntegration(platform);
+    const signature = verifyMetaWebhookSignature({
+      rawBody,
+      header: request.headers.get("x-hub-signature-256"),
+      appSecret: integration?.app_secret,
+      label: platform === "instagram" ? "Instagram" : "Messenger",
+    });
+    if (!signature.ok) {
+      console.error(signature.reason);
+      return NextResponse.json({ ok: false }, { status: signature.status });
+    }
+
     const entries = payload?.entry ?? [];
 
     for (const entry of entries) {

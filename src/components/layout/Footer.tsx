@@ -6,11 +6,15 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Navigation, ExternalLink, X } from "lucide-react";
+import { APP_STORES } from "@/components/marketing/AppStoreLinks";
 
 /**
  * Modular data-driven Footer Section
  * Parent Node ID: 5909:29861
  */
+// The mobile app's store links, shared with cMeet.
+const appStores = APP_STORES;
+
 interface FooterLink {
     label: string;
     href?: string;
@@ -55,6 +59,7 @@ export const Footer = () => {
                 { label: "Brand Marketers", href: "/marketer" },
                 { label: "Rollup Banners", href: "/banners" },
                 { label: "Merch", href: "/merch" },
+                { label: "Developer", href: "/Developer" },
                 { label: "Links", href: "/Links" },
             ]
         },
@@ -217,6 +222,24 @@ export const Footer = () => {
                                         CDS Space is<br />Dun &amp; Bradstreet<br />Registered
                                     </p>
                                 </div>
+                                <div className="flex flex-wrap gap-3">
+                                    {appStores.map((store) => (
+                                        <a
+                                            key={store.name}
+                                            href={store.href}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            aria-label={`Download the CDS Space app on ${store.name}`}
+                                            className="flex h-[52px] items-center gap-2.5 rounded-[8px] border border-white/85 px-3.5 text-white transition-colors hover:bg-white/10"
+                                        >
+                                            {store.icon}
+                                            <span className="flex flex-col leading-none">
+                                                <span className="text-[10px] font-medium text-white/75">{store.caption}</span>
+                                                <span className="mt-1 text-[15px] font-semibold">{store.name}</span>
+                                            </span>
+                                        </a>
+                                    ))}
+                                </div>
                             </div>
 
                             {/* Vertical Divider */}
@@ -279,6 +302,7 @@ export const Footer = () => {
                                 &copy; {year} CDS Space | Branding Agency. All rights reserved
                             </p>
                             <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-8 md:gap-12">
+                                <Link href="/company-profile/1cce9ad78b45410cb58d71337f1fab93b03f17c0ea5244cca2d5d55abced306f" className="text-brand-mute hover:text-white text-[14px] font-medium tracking-[-0.14px] transition-colors">Profile</Link>
                                 <Link href="/privacy" className="text-brand-mute hover:text-white text-[14px] font-medium tracking-[-0.14px] transition-colors">Privacy Policy</Link>
                                 <Link href="/terms" className="text-brand-mute hover:text-white text-[14px] font-medium tracking-[-0.14px] transition-colors">Terms of Service</Link>
                                 <Link href="/legal/aml-ctf-policy" className="text-brand-mute hover:text-white text-[14px] font-medium tracking-[-0.14px] transition-colors">AML/CTF policy</Link>

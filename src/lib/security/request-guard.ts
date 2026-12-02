@@ -185,22 +185,82 @@ function isServerToServerPath(pathname: string) {
   return SERVER_TO_SERVER_PATHS.some((path) => pathname === path || pathname.startsWith(path));
 }
 
+/**
+ * The 429, in the shape the caller can actually read.
+ *
+ * A browser asking for a page gets a page. Returning a JSON body for an HTML
+ * navigation shows the visitor a wall of braces and looks like the site is
+ * broken, which was one of the reasons page reads went unmetered for so long.
+ * Everything else, including RSC payloads and the mobile app, gets JSON.
+ */
+function tooManyRequests(request: NextRequest): NextResponse {
+  const headers = {
+    "Cache-Control": "no-store",
+    "Retry-After": "60",
+  };
+  const accept = request.headers.get("accept") || "";
+  const wantsPage = request.method.toUpperCase() === "GET"
+    && accept.includes("text/html")
+    && !request.nextUrl.pathname.startsWith("/api/")
+    // An RSC navigation sets this and expects a payload, not a document.
+    && !request.headers.get("rsc");
+
+  if (!wantsPage) {
+    return NextResponse.json({ ok: false, error: "Too many requests. Try again shortly." }, { status: 429, headers });
+  }
+
+  const body = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>One moment</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+         font: 400 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+         background: #f7f8fa; color: #16181d; }
+  main { max-width: 26rem; text-align: center; }
+  h1 { font-size: 1.25rem; font-weight: 600; margin: 0 0 .5rem; letter-spacing: normal; }
+  p { margin: 0 0 1.25rem; color: #4a5160; }
+  a { display: inline-block; padding: .65rem 1.1rem; border-radius: .5rem; background: #0A4FE8;
+      color: #fff; text-decoration: none; font-weight: 500; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #0e1014; color: #eef0f4; }
+    p { color: #a2aab9; }
+  }
+</style>
+</head>
+<body>
+<main>
+<h1>One moment</h1>
+<p>We are receiving a lot of requests from your connection. Please wait about a minute and try again.</p>
+<a href="${escapeAttribute(request.nextUrl.pathname)}">Try again</a>
+</main>
+</body>
+</html>`;
+
+  return new NextResponse(body, {
+    status: 429,
+    headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
+  });
+}
+
+/** The path is ours, not the caller's, but it is still reflected: escape it. */
+function escapeAttribute(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[character] as string));
+}
+
 export function guardIncomingRequest(request: NextRequest): NextResponse | null {
   if (!productionHostAllowed(request)) {
     return NextResponse.json({ ok: false, error: "Unrecognized request host." }, { status: 421 });
   }
 
   if (exceedsApplicationRate(request)) {
-    return NextResponse.json(
-      { ok: false, error: "Too many requests. Try again shortly." },
-      {
-        status: 429,
-        headers: {
-          "Cache-Control": "no-store",
-          "Retry-After": "60",
-        },
-      },
-    );
+    return tooManyRequests(request);
   }
 
   const contentLength = Number(request.headers.get("content-length") || 0);

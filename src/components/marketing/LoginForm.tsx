@@ -326,11 +326,12 @@ export const LoginForm = ({
 
                 {/* Email address */}
                 <div className="flex flex-col gap-1.5 2xl:gap-2">
-                    <label className="text-brand-body text-[13px] lg:text-[14px] 2xl:text-[15px] font-medium">Email address</label>
+                    <label htmlFor="login-email" className="text-brand-body text-[13px] lg:text-[14px] 2xl:text-[15px] font-medium">Email address</label>
                     <div className={`rounded-[16px] border bg-brand-bg p-[5px] transition-[border-color,box-shadow] focus-within:border-brand-blue/40 focus-within:shadow-[0_0_0_4px_rgba(219,234,254,0.8)] ${errors.email ? 'border-red-500' : 'border-brand-stroke'}`}>
                         <div style={{ borderRadius: "inherit" }} className="flex min-h-11 items-center bg-white px-3.5 shadow-[0_1px_2px_rgba(4,11,55,0.04)] lg:min-h-12 lg:px-4 2xl:min-h-14">
                             <input
                                 {...register("email")}
+                                id="login-email"
                                 type="email"
                                 placeholder="Enter your email"
                                 disabled={isLoading}
@@ -344,7 +345,7 @@ export const LoginForm = ({
                 {/* Password */}
                 <div className="flex flex-col gap-1.5 2xl:gap-2">
                     <div className="flex justify-between items-center">
-                        <label className="text-brand-body text-[13px] lg:text-[14px] 2xl:text-[15px] font-medium">Password</label>
+                        <label htmlFor="login-password" className="text-brand-body text-[13px] lg:text-[14px] 2xl:text-[15px] font-medium">Password</label>
                         <NextLink href="/forgot-password" className="text-brand-blue text-[12px] lg:text-[13px] 2xl:text-[14px] font-semibold hover:underline">
                             Forgot Password?
                         </NextLink>
@@ -353,6 +354,7 @@ export const LoginForm = ({
                         <div style={{ borderRadius: "inherit" }} className="flex min-h-11 items-center gap-3 bg-white px-3.5 shadow-[0_1px_2px_rgba(4,11,55,0.04)] lg:min-h-12 lg:px-4 2xl:min-h-14">
                             <input
                                 {...register("password")}
+                                id="login-password"
                                 type={showPassword ? "text" : "password"}
                                 placeholder="Enter your password"
                                 disabled={isLoading}

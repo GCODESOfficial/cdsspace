@@ -98,7 +98,9 @@ function candidateLabels(companyName: string): string[] {
   // trades at honeywell.com) but only when it is distinctive: a generic lead
   // is how a guess lands on finance.co. The page check is the real guard.
   const lead = words[0];
-  const leadIsDistinctive = nameTokens(companyName).includes(lead);
+  // Only when the first word is effectively the whole name. See
+  // leadWordIdentifies: one of four words identifies nobody.
+  const leadIsDistinctive = nameTokens(companyName).includes(lead) && leadWordIdentifies(companyName);
   const labels = [
     words.join(""),
     words.join("-"),
@@ -107,6 +109,49 @@ function candidateLabels(companyName: string): string[] {
   ];
   return Array.from(new Set(labels.filter((label) => label.length >= MIN_LABEL_LENGTH)));
 }
+
+/**
+ * Domains that belong to a kind of body, not to whoever shares its name.
+ *
+ * franklin.edu is Franklin University. It was accepted as the website of
+ * Franklin BSP Realty Trust, a proposal was written about a university, and
+ * it was emailed to their admissions office. A realty trust does not hold a
+ * .edu, and no amount of name resemblance makes one.
+ */
+const INSTITUTION_TLD = /\.(edu|ac\.[a-z]{2}|gov|gov\.[a-z]{2}|mil|int)$/i;
+const INSTITUTION_WORD = /\b(universit|college|school|academy|institute|polytechnic|faculty|campus|ministry|department of|council|agency|authority|commission|government)/i;
+
+function institutionMismatch(domain: string, companyName: string): boolean {
+  return INSTITUTION_TLD.test(domain) && !INSTITUTION_WORD.test(companyName);
+}
+
+/**
+ * Whether the company's name is distinctive enough for its first word alone
+ * to identify it.
+ *
+ * Honeywell International trades at honeywell.com, so the shortcut is real.
+ * Franklin BSP Realty Trust does not trade at franklin.anything, and the
+ * difference is how much of the name the first word actually is. One content
+ * word carries itself; one of four does not.
+ */
+function leadWordIdentifies(companyName: string): boolean {
+  const words = domainWords(companyName).filter((word) => !DESCRIPTIVE_WORD.test(word));
+  return words.length <= 1;
+}
+
+/**
+ * Words that say nothing about who a company is or what it does.
+ *
+ * Only these may be dropped before deciding whether the first word carries
+ * the name. "Honeywell International" is Honeywell; the second word tells you
+ * nothing and honeywell.com is theirs.
+ *
+ * What is deliberately not here is the industry. An earlier version dropped
+ * those too, so "Xenon Pharmaceuticals" became "Xenon" and matched xenon.bot,
+ * a service that saves Discord servers. "Pharmaceuticals" is the word that
+ * tells the two apart, which makes it the last word to throw away.
+ */
+const DESCRIPTIVE_WORD = /^(international|global|worldwide|intl|group|holdings?|holding|partners?|ventures?|enterprises?|company|companies|corp|the|and|of)$/i;
 
 function tldsFor(country: string | null) {
   const key = String(country || "").trim().toLowerCase();
@@ -172,7 +217,10 @@ async function pageNamesCompany(url: string, companyName: string) {
     // page that says that word, is their site: Honeywell International trades
     // at honeywell.com and never spells the full legal name on the homepage.
     const label = url.replace(/^https?:\/\//, "").replace(/^www\./, "").split(".")[0];
-    return label === words[0] && nameTokens(companyName).includes(words[0]) && haystack.includes(words[0]);
+    return label === words[0]
+      && leadWordIdentifies(companyName)
+      && nameTokens(companyName).includes(words[0])
+      && haystack.includes(words[0]);
   } catch {
     const label = url.replace(/^https?:\/\//, "").replace(/^www\./, "").split(".")[0];
     return label === domainWords(companyName).join("");
@@ -182,19 +230,35 @@ async function pageNamesCompany(url: string, companyName: string) {
 /** One search, used only when no obvious domain answered. */
 async function searchWebsite(companyName: string, country: string | null): Promise<DomainDiscovery | null> {
   const results = await searchOpenWeb(`"${companyName}" ${country || ""} official website`.trim(), 8).catch(() => []);
-  const hit = results.find((result) => (
+  const shortlist = results.filter((result) => (
     !isSocialHost(result.domain)
     && !EXCLUDED_RESULT_HOSTS.test(result.domain)
     && !isExcludedDomain(result.domain)
+    && !institutionMismatch(result.domain, companyName)
     && domainLooksLikeCompany(result.domain, companyName)
   ));
-  return hit ? { website: `https://${hit.domain}`, domain: hit.domain, method: "search", evidence: hit.url } : null;
+
+  // The name resembling the domain is where this used to stop, and it is not
+  // evidence of anything: a search for "Franklin BSP Realty Trust" returns
+  // franklin.edu, and the label matches. The page itself has to say who it
+  // belongs to, which is the same test the guessed domains already face.
+  for (const hit of shortlist.slice(0, 4)) {
+    if (await pageNamesCompany(`https://${hit.domain}`, companyName)) {
+      return { website: `https://${hit.domain}`, domain: hit.domain, method: "search", evidence: hit.url };
+    }
+  }
+  return null;
 }
 
 /** The website for one company, cheapest method first. */
 export async function discoverWebsite(input: { companyName: string; country: string | null }): Promise<DomainDiscovery | null> {
   if (!input.companyName.trim()) return null;
-  return (await guessWebsite(input.companyName, input.country)) || (await searchWebsite(input.companyName, input.country));
+  const found = (await guessWebsite(input.companyName, input.country))
+    || (await searchWebsite(input.companyName, input.country));
+  // Last gate, so no route can hand back a university or a ministry for a
+  // company that is neither.
+  if (found && institutionMismatch(found.domain, input.companyName)) return null;
+  return found;
 }
 
 export type DomainDiscoveryResult = {

@@ -46,7 +46,7 @@ export function ForgotPasswordForm() {
         <label className="block text-[13px] font-medium text-brand-body" htmlFor="recovery-email">Email address</label>
         <div className="flex min-h-12 items-center gap-3 rounded-xl border border-brand-stroke bg-white px-4 focus-within:border-[#0A4FE8] focus-within:ring-4 focus-within:ring-blue-100">
           <Mail className="h-4 w-4 text-brand-mute" aria-hidden="true" />
-          <input id="recovery-email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="min-w-0 flex-1 bg-transparent text-[14px] text-brand-navy outline-none" placeholder="name@company.com" />
+          <input id="recovery-email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="min-w-0 flex-1 bg-transparent text-[16px] text-brand-navy outline-none sm:text-[14px]" placeholder="name@company.com" />
         </div>
         <BotCheck action="password_reset" onTokenChange={onBotTokenChange} resetSignal={botResetSignal} />
         {notice && <div className={`rounded-xl border px-3 py-2.5 text-[12px] ${notice.ok ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-rose-200 bg-rose-50 text-rose-700"}`}>{notice.text}</div>}

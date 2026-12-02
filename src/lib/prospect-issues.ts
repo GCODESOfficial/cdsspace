@@ -41,6 +41,11 @@ export const PROSPECT_ISSUES = [
     blurb: "A website is published but it does not load: a dead domain, a server error, or a page that never answers.",
   },
   {
+    key: "php_website",
+    label: "PHP-built website",
+    blurb: "The site runs on PHP, often an ageing PHP CMS, so it can be rebuilt on a typed server framework such as NestJS.",
+  },
+  {
     key: "poorly_designed_website",
     label: "Poorly designed website",
     blurb: "Table layouts, deprecated elements, or a low overall build quality score.",
@@ -128,9 +133,12 @@ export function detectProspectIssues(input: {
   // and never counts against the company.
   const missingBrandAsset = input.brandFindings.some((finding) => (
     finding.status === "missing"
-    && /brand image|logo|profile|social presence/i.test(finding.area)
+    && (/brand image|logo|profile/i.test(finding.area) || (input.reachable && /social presence/i.test(finding.area)))
   ));
-  if (missingBrandAsset || input.socialCount === 0) issues.add("poor_branding");
+  // "No social accounts" only counts when the site itself was read: the
+  // accounts are usually found through its own links, so an unread site
+  // proves nothing about them.
+  if (missingBrandAsset || (input.reachable && input.socialCount === 0)) issues.add("poor_branding");
 
   if (input.brandFindings.some((finding) => finding.status === "differs")) {
     issues.add("inconsistent_communications");

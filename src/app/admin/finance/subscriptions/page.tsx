@@ -174,13 +174,13 @@ export default function InflowPage() {
         >
           <DialogTrigger asChild>
             <Button onClick={openNew} className="h-11 px-5 rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30">
-              <Plus className="w-4 h-4 mr-1.5" /> New Inflow
+              <Plus className="w-4 h-4 mr-1.5" /> New inflow
             </Button>
           </DialogTrigger>
           <DialogContent className="bg-white max-w-2xl rounded-2xl border-0 shadow-2xl p-5 sm:p-7">
             <ModalHeader
               icon={ArrowDownToLine}
-              title={editing ? "Edit Inflow" : "Add Inflow"}
+              title={editing ? "Edit inflow" : "Add inflow"}
               subtitle="Positive money received into the business"
               accent="from-emerald-500 to-teal-500"
             />
@@ -200,10 +200,10 @@ export default function InflowPage() {
                   <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
                 </Select>
               </Field>
-              <Field label="Received On">
+              <Field label="Received on">
                 <Input type="date" className="h-11 rounded-xl" value={form.received_on} onChange={(e) => setForm({ ...form, received_on: e.target.value })} />
               </Field>
-              <Field label="Payment Method">
+              <Field label="Payment method">
                 <Input className="h-11 rounded-xl" value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value })} placeholder="Transfer, cash, POS..." />
               </Field>
               <Field label="Reference">
@@ -228,15 +228,15 @@ export default function InflowPage() {
             </div>
             <DialogFooter className="mt-5">
               <Button variant="outline" className="h-11 px-5 rounded-xl" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button onClick={save} className="h-11 px-5 rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30">Save Inflow</Button>
+              <Button onClick={save} className="h-11 px-5 rounded-xl bg-[#0A4FE8] shadow-lg shadow-blue-600/30">Save inflow</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
       }
     >
       <div className="grid grid-cols-1 gap-5 mb-8 md:grid-cols-3">
-        <StatCard icon={Banknote} label="Total Inflow" value={formatMoney(totals.total, displayCurrency)} accent="from-emerald-500 to-teal-500" />
-        <StatCard icon={CalendarDays} label="This Month" value={formatMoney(totals.thisMonth, displayCurrency)} accent="bg-[#0A4FE8]" />
+        <StatCard icon={Banknote} label="Total inflow" value={formatMoney(totals.total, displayCurrency)} accent="from-emerald-500 to-teal-500" />
+        <StatCard icon={CalendarDays} label="This month" value={formatMoney(totals.thisMonth, displayCurrency)} accent="bg-[#0A4FE8]" />
         <StatCard icon={TrendingUp} label="Entries" value={String(inflows.length)} accent="from-fuchsia-500 to-pink-500" />
       </div>
 
@@ -254,7 +254,7 @@ export default function InflowPage() {
         <div className={`${glassCard} overflow-hidden`}>
           <div className="flex items-center gap-2 border-b border-white/70 px-5 py-4">
             <ReceiptText className="w-4 h-4 text-emerald-600" />
-            <h2 className="font-semibold text-gray-900">Inflow Register</h2>
+            <h2 className="font-semibold text-gray-900">Inflow register</h2>
           </div>
           {/* One row per entry, carrying everything the cards did. Every inflow
               is a credit by definition, so the per-card "credit" tag is dropped
@@ -263,7 +263,7 @@ export default function InflowPage() {
           <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-sm">
             <thead className="bg-white/50">
-              <tr className="text-left text-[11px] uppercase tracking-wider text-gray-500">
+              <tr className="text-left text-[11px] font-semibold text-gray-500">
                 <th className="px-5 py-4">Inflow</th>
                 <th className="px-5 py-4">Project</th>
                 <th className="px-5 py-4">Received</th>
@@ -320,7 +320,7 @@ export default function InflowPage() {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <Label className="text-xs uppercase tracking-wide text-gray-500">{label}</Label>
+      <Label className="text-xs text-gray-500">{label}</Label>
       <div className="mt-1.5">{children}</div>
     </div>
   );

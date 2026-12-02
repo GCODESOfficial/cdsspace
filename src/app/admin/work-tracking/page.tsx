@@ -29,6 +29,8 @@ interface WorkActivityData {
   weekly_reports: any[];
   comparisons: any[];
   trailing_7_days?: any[];
+  settings?: any;
+  capture_consents?: Array<{ team_member_id: string; policy_version: string; accepted_at: string }>;
   stats: Record<string, number>;
 }
 
@@ -140,12 +142,57 @@ export default function AdminWorkActivityPage() {
     });
   }, [data?.members, department, sessionByMember]);
 
+  const captureOn = Boolean(data?.settings?.screenshots_enabled);
+  const captureInterval = Number(data?.settings?.screenshot_interval_seconds || 600);
+  const captureVersion = String(data?.settings?.screenshot_policy_version || "v1");
+  /** Members with a standing acceptance of the policy version now in force. */
+  const accepted = new Set(
+    (data?.capture_consents || [])
+      .filter((entry) => entry.policy_version === captureVersion)
+      .map((entry) => entry.team_member_id),
+  );
+
   const liveCount = visibleMembers.filter((member) => {
     const session = sessionByMember.get(member.id);
     return session?.status === "active" && recent(session.metadata?.last_heartbeat_at);
   }).length;
+  const pendingConsent = captureOn ? visibleMembers.filter((member) => !accepted.has(member.id)) : [];
   const activeSeconds = visibleMembers.reduce((sum, member) => sum + Number(sessionByMember.get(member.id)?.active_seconds || 0), 0);
   const checkpointCount = visibleMembers.reduce((sum, member) => sum + evidenceCount(sessionByMember.get(member.id)), 0);
+
+  /**
+   * Turning screen capture on or off for the whole team.
+   *
+   * Deliberately its own call rather than a field in the general settings
+   * form: this is the switch that decides whether colleagues' screens are
+   * photographed, and it should take a decision, not a stray save.
+   */
+  async function saveCapture(next: { screenshots_enabled?: boolean; screenshot_interval_seconds?: number }) {
+    setWorking("capture");
+    try {
+      const res = await fetch("/api/admin/work-tracking", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          action: "update_capture_settings",
+          screenshots_enabled: next.screenshots_enabled ?? data?.settings?.screenshots_enabled ?? false,
+          screenshot_interval_seconds: next.screenshot_interval_seconds ?? data?.settings?.screenshot_interval_seconds ?? 600,
+          screenshot_policy_version: data?.settings?.screenshot_policy_version || "v1",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "That could not be saved.");
+      toast.success(json.settings?.screenshots_enabled
+        ? "Screen capture is on. Members are asked to accept the policy before anything is captured."
+        : "Screen capture is off. Nothing further will be captured.");
+      await load(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "That could not be saved.");
+    } finally {
+      setWorking(null);
+    }
+  }
 
   async function openMember(memberId: string) {
     setSelectedMemberId(memberId);
@@ -208,7 +255,7 @@ export default function AdminWorkActivityPage() {
       <div className="mx-auto max-w-[1600px] space-y-5">
         <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#0A4FE8]">HRM · Activity</p>
+            <p className="text-[11px] font-bold text-[#0A4FE8]">HRM · Activity</p>
             <h1 className="mt-1 text-[30px] font-bold tracking-tight text-[#0D1B39]">Work activity</h1>
             <p className="mt-1 max-w-3xl text-[13px] leading-5 text-slate-500">
               Attendance-linked focus, real Taskboard context and member-declared evidence. Quiet reading or study is never automatically labelled idle.
@@ -216,7 +263,7 @@ export default function AdminWorkActivityPage() {
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <label>
-              <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Date</span>
+              <span className="mb-1 block text-[10px] font-bold text-slate-400">Date</span>
               <input type="date" value={date} onChange={(event) => {
                 setDate(event.target.value);
                 setSelectedMemberId("");
@@ -224,7 +271,7 @@ export default function AdminWorkActivityPage() {
               }} className="h-10 rounded-xl border border-white bg-white px-3 text-[12px] text-[#0D1B39] shadow-sm outline-none" />
             </label>
             <label>
-              <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Department</span>
+              <span className="mb-1 block text-[10px] font-bold text-slate-400">Department</span>
               <select value={department} onChange={(event) => setDepartment(event.target.value)}
                 className="h-10 rounded-xl border border-white bg-white px-3 text-[12px] text-[#0D1B39] shadow-sm outline-none">
                 <option value="">All departments</option>
@@ -248,6 +295,51 @@ export default function AdminWorkActivityPage() {
           <Metric icon={Clock3} label="Active context" value={minutes(activeSeconds)} tone="blue" />
           <Metric icon={Layers3} label="Evidence updates" value={String(checkpointCount)} tone="violet" />
         </div>
+
+        {/* Screen capture, and who has agreed to it. Both on one panel,
+            because turning it on without knowing who has accepted is how a
+            team ends up with half a week of nothing and no idea why. */}
+        <section className="rounded-[22px] border border-white/80 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-[16px] font-bold text-[#0D1B39]">Screen capture</h2>
+              <p className="mt-0.5 max-w-xl text-[11.5px] leading-5 text-slate-500">
+                {captureOn
+                  ? `One picture of the screen a member shares, every ${Math.round(captureInterval / 60)} minutes while they are checked in. Everything is deleted at the start of each week. ${accepted.size} of ${visibleMembers.length} have accepted the policy; capture does not run for the rest.`
+                  : "Off. Work activity is attendance, task context and what members write. No screens are captured."}
+              </p>
+              {captureOn && pendingConsent.length > 0 && (
+                <p className="mt-1.5 text-[11px] font-semibold text-amber-700">
+                  Not yet accepted: {pendingConsent.map((member) => member.full_name).join(", ")}
+                </p>
+              )}
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {captureOn && (
+                <select
+                  value={String(captureInterval)}
+                  onChange={(event) => void saveCapture({ screenshot_interval_seconds: Number(event.target.value) })}
+                  disabled={working === "capture"}
+                  className="h-10 rounded-xl border border-slate-200 px-3 text-[12px] font-semibold text-slate-600"
+                >
+                  <option value="300">Every 5 minutes</option>
+                  <option value="600">Every 10 minutes</option>
+                  <option value="900">Every 15 minutes</option>
+                  <option value="1800">Every 30 minutes</option>
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={() => void saveCapture({ screenshots_enabled: !captureOn })}
+                disabled={working === "capture"}
+                className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-[12px] font-bold ${captureOn ? "border border-slate-200 text-slate-600" : "bg-[#0A4FE8] text-white"} disabled:opacity-50`}
+              >
+                {working === "capture" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                {captureOn ? "Turn capture off" : "Turn capture on"}
+              </button>
+            </div>
+          </div>
+        </section>
 
         <section className="overflow-hidden rounded-[22px] border border-white/80 bg-white shadow-sm">
           <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -287,14 +379,14 @@ export default function AdminWorkActivityPage() {
                           {member.role_title || "Team member"}{member.department ? ` · ${member.department}` : ""}
                         </span>
                       </span>
-                      <span className={`rounded-full px-2 py-1 text-[9.5px] font-bold uppercase ${
+                      <span className={`rounded-full px-2 py-1 text-[9.5px] font-bold ${
                         isLive ? "bg-emerald-50 text-emerald-700" : checkedIn ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500"
                       }`}>
                         {isLive ? "Live" : checkedIn ? "No recent update" : "Not checked in"}
                       </span>
                     </div>
                     <div className="mt-3 rounded-xl bg-slate-50 p-3">
-                      <p className="text-[9.5px] font-bold uppercase tracking-wide text-slate-400">{label(session?.metadata?.focus_category)}</p>
+                      <p className="text-[9.5px] font-bold text-slate-400">{label(session?.metadata?.focus_category)}</p>
                       <p className={`mt-1 line-clamp-2 min-h-9 text-[12px] leading-4.5 ${focus ? "font-semibold text-slate-650" : "text-slate-400"}`}>
                         {focus || "No focus context submitted yet."}
                       </p>
@@ -349,7 +441,7 @@ function Metric({ icon: Icon, label: metricLabel, value, tone = "slate" }: {
   return (
     <div className="rounded-2xl border border-white/80 bg-white p-4 shadow-sm">
       <span className={`grid h-9 w-9 place-items-center rounded-xl ${tones[tone]}`}><Icon className="h-4 w-4" /></span>
-      <p className="mt-3 text-[10px] font-bold uppercase tracking-wide text-slate-400">{metricLabel}</p>
+      <p className="mt-3 text-[10px] font-bold text-slate-400">{metricLabel}</p>
       <p className="mt-0.5 text-[22px] font-bold text-[#0D1B39]">{value}</p>
     </div>
   );
@@ -379,7 +471,7 @@ function MemberActivityDrawer({ data, memberId, loading, working, onClose, onAct
       <aside className="ml-auto flex h-full w-full max-w-[760px] flex-col bg-[#F4F7FD] shadow-2xl">
         <header className="flex items-start justify-between gap-4 border-b border-white bg-white px-5 py-4">
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#0A4FE8]">Member activity</p>
+            <p className="text-[10px] font-bold text-[#0A4FE8]">Member activity</p>
             <h2 className="mt-1 truncate text-[21px] font-bold text-[#0D1B39]">{member?.full_name || "Loading…"}</h2>
             <p className="mt-0.5 text-[11.5px] text-slate-400">{member?.role_title || "Team member"}{member?.department ? ` · ${member.department}` : ""}</p>
           </div>
@@ -405,7 +497,7 @@ function MemberActivityDrawer({ data, memberId, loading, working, onClose, onAct
                   {session?.metadata?.focus_category === "learning" ? <BookOpen className="h-5 w-5" /> : <Activity className="h-5 w-5" />}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-white/45">Current focus · {label(session?.metadata?.focus_category)}</p>
+                  <p className="text-[10px] font-bold text-white/45">Current focus · {label(session?.metadata?.focus_category)}</p>
                   <p className="mt-1 text-[15px] font-semibold leading-6">{session?.metadata?.focus_detail || session?.metadata?.task_title || "No focus submitted."}</p>
                   {session?.metadata?.task_title && (
                     <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[10.5px] text-white/70">
@@ -442,14 +534,28 @@ function MemberActivityDrawer({ data, memberId, loading, working, onClose, onAct
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[11px] font-bold text-[#0D1B39]">{time(snapshot.captured_at)}</span>
                           {(snapshot.ai_categories || []).map((category: string) => (
-                            <span key={category} className="rounded-full bg-blue-50 px-2 py-0.5 text-[9px] font-bold uppercase text-[#0A4FE8]">{label(category)}</span>
+                            <span key={category} className="rounded-full bg-blue-50 px-2 py-0.5 text-[9px] font-bold text-[#0A4FE8]">{label(category)}</span>
                           ))}
                           {snapshot.metadata?.evidence_type && (
-                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold uppercase text-emerald-700">Member confirmed</span>
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold text-emerald-700">Member confirmed</span>
                           )}
                         </div>
-                        <p className="mt-1 text-[12.5px] font-semibold leading-5 text-slate-650">{snapshot.ai_summary || "Work focus update"}</p>
+                        <p className="mt-1 text-[12.5px] font-semibold leading-5 text-slate-650">{snapshot.ai_summary || (snapshot.capture_kind === "screen" ? "Screen capture" : "Work focus update")}</p>
+                        {/* The picture is fetched through the admin endpoint,
+                            which checks the permission and logs the viewing. */}
+                        {snapshot.capture_kind === "screen" && snapshot.has_image && (
+                          <a href={`/api/admin/work-tracking/capture/${snapshot.id}`} target="_blank" rel="noreferrer" className="mt-2 block w-fit">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={`/api/admin/work-tracking/capture/${snapshot.id}`}
+                              alt={`Screen at ${time(snapshot.captured_at)}`}
+                              loading="lazy"
+                              className="max-h-44 rounded-xl border border-slate-200"
+                            />
+                          </a>
+                        )}
                         <div className="mt-1.5 flex flex-wrap gap-3 text-[10px] text-slate-400">
+                          {snapshot.capture_kind === "screen" && <span>{snapshot.capture_surface === "monitor" ? "Whole screen" : snapshot.capture_surface === "window" ? "One window" : snapshot.capture_surface === "browser" ? "One browser tab" : "Shared screen"}</span>}
                           {snapshot.project_hint && <span>Task: {snapshot.project_hint}</span>}
                           {snapshot.page_url && <span>Portal: {snapshot.page_url}</span>}
                         </div>
@@ -500,11 +606,11 @@ function MemberActivityDrawer({ data, memberId, loading, working, onClose, onAct
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Weekly rollup</p>
+                  <p className="text-[10px] font-bold text-slate-400">Weekly rollup</p>
                   <p className="mt-2 text-[11.5px] leading-5 text-slate-600">{weekly?.summary || "Not generated yet."}</p>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Report comparison</p>
+                  <p className="text-[10px] font-bold text-slate-400">Report comparison</p>
                   <p className="mt-2 text-[11.5px] leading-5 text-slate-600">{comparison?.ai_summary || "Not compared yet."}</p>
                 </div>
               </div>
@@ -514,7 +620,7 @@ function MemberActivityDrawer({ data, memberId, loading, working, onClose, onAct
               <h3 className="text-[15px] font-bold text-[#0D1B39]">Past seven days</h3>
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full min-w-[580px] text-left text-[11px]">
-                  <thead className="text-[9.5px] font-bold uppercase tracking-wide text-slate-400">
+                  <thead className="text-[9.5px] font-bold text-slate-400">
                     <tr>
                       <th className="px-2 py-2">Date</th>
                       <th className="px-2 py-2">Attendance</th>
@@ -547,7 +653,7 @@ function MemberActivityDrawer({ data, memberId, loading, working, onClose, onAct
 function SmallMetric({ label: metricLabel, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-white/80 bg-white p-3 shadow-sm">
-      <p className="text-[9px] font-bold uppercase tracking-wide text-slate-400">{metricLabel}</p>
+      <p className="text-[9px] font-bold text-slate-400">{metricLabel}</p>
       <p className="mt-1 truncate text-[13px] font-bold text-[#0D1B39]">{value}</p>
     </div>
   );

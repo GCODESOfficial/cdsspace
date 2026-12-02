@@ -20,6 +20,7 @@ import { createResendHttpTransport } from "@/lib/resend-transport";
 import { createGmailApiTransport, gmailApiCredsFromEnv, verifyGmailApi } from "@/lib/gmail-api-transport";
 import { EMAIL_LOGO_CID, emailLogoAttachment } from "@/lib/email-logo";
 import { glashQuery } from "@/lib/glashdb/postgres";
+import { isUnsubscribed, unsubscribeFooterHtml, unsubscribeFooterText, unsubscribeHeaders, type EmailKind } from "@/lib/email-unsubscribe";
 
 declare global {
   // Reuse a warm HTTPS/SMTP transport for one-off transactional messages.
@@ -94,7 +95,19 @@ export function createEmailTransport() {
 }
 
 export interface SendEmailInput {
+  /** One address, or several separated by commas. */
   to: string;
+  /**
+   * What kind of message this is. Marketing mail carries an unsubscribe link
+   * and is never sent to an address that has used one. Transactional mail is
+   * the default: an invoice, a code or a password reset is sent because the
+   * recipient did something that asks for it, and may not be suppressed.
+   */
+  kind?: EmailKind;
+  /** Copied recipients, shown to everyone (comma separated). */
+  cc?: string;
+  /** Hidden recipients (comma separated). */
+  bcc?: string;
   subject: string;
   html?: string;
   text?: string;
@@ -116,6 +129,8 @@ export interface SendEmailInput {
    * Taskboard notifications), while each stays a distinct, timestamped message.
    */
   messageId?: string;
+  /** Extra headers for the message, such as List-Unsubscribe. */
+  headers?: Record<string, string>;
   references?: string | string[];
   inReplyTo?: string;
   /** Override the Date header - e.g. to reflect the original event time on a resend. */
@@ -208,13 +223,23 @@ async function withSendSlot<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-function withSendTimeout<T>(pending: Promise<T>): Promise<T> {
+/**
+ * A proposal carries its own PDF and often the company profile too, and those
+ * megabytes have to travel before the provider answers. The ceiling therefore
+ * grows with the message: a bare notification still fails fast, while a heavy
+ * attachment is given roughly ten seconds per megabyte to finish uploading.
+ */
+function sendTimeoutFor(bytes: number): number {
+  return Math.min(120_000, EMAIL_SEND_TIMEOUT_MS + Math.ceil(bytes / 1_000_000) * 10_000);
+}
+
+function withSendTimeout<T>(pending: Promise<T>, timeoutMs = EMAIL_SEND_TIMEOUT_MS): Promise<T> {
   return Promise.race([
     pending,
     new Promise<T>((_resolve, reject) => {
       const timer = setTimeout(
-        () => reject(new Error(`Email send timed out after ${EMAIL_SEND_TIMEOUT_MS}ms`)),
-        EMAIL_SEND_TIMEOUT_MS,
+        () => reject(new Error(`Email send timed out after ${timeoutMs}ms`)),
+        timeoutMs,
       );
       // Never keep the process alive just for this timer.
       if (typeof timer.unref === "function") timer.unref();
@@ -224,6 +249,67 @@ function withSendTimeout<T>(pending: Promise<T>): Promise<T> {
 
 export async function sendEmail(input: SendEmailInput): Promise<void> {
   const threadCategory = input.threadCategory || input.digestCategory;
+
+  // Marketing mail answers to the suppression list and must carry a way out.
+  // This sits in the one function every sender goes through, so a new caller
+  // cannot forget it, and the headers let an inbox show its own button.
+  let marketing = input.kind === "marketing" ? { ...input } : null;
+  if (marketing) {
+    const addresses = String(input.to || "").split(",").map((entry) => entry.trim()).filter(Boolean);
+    const allowed: string[] = [];
+    for (const address of addresses) {
+      if (await isUnsubscribed(address)) {
+        console.warn(`[unsubscribe] skipped a marketing email to an address that opted out`);
+        continue;
+      }
+      allowed.push(address);
+    }
+    // Everyone on it has opted out: there is nobody left to write to.
+    if (!allowed.length) return;
+
+    /**
+     * Outreach goes to one person at a time.
+     *
+     * Three addresses on one To line means each reader sees the other two.
+     * A proposal that arrives looking circulated reads as a mailshot rather
+     * than as a letter, and it hands one company the names of everyone else
+     * we are talking to there, which is theirs to share and not ours.
+     *
+     * Splitting here rather than at each caller also fixes the unsubscribe
+     * link, which could only ever be correct for the first name on the list:
+     * every other recipient was being given somebody else's. Now each
+     * message carries its own.
+     *
+     * Anyone deliberately copied in rides on the first message only. A copy
+     * exists so one person can follow the conversation, and repeating it per
+     * recipient puts the same email in their inbox three times.
+     */
+    if (allowed.length > 1) {
+      for (const [index, address] of allowed.entries()) {
+        await sendEmail({
+          ...input,
+          to: address,
+          cc: index === 0 ? input.cc : undefined,
+          bcc: index === 0 ? input.bcc : undefined,
+        });
+      }
+      return;
+    }
+
+    marketing = { ...marketing, to: allowed.join(", ") };
+    // One recipient per message, so the link in the footer is theirs.
+    const footerFor = allowed[0];
+    if (marketing.html && !marketing.html.includes("/api/unsubscribe")) {
+      marketing.html = marketing.html.includes("</body>")
+        ? marketing.html.replace("</body>", `${unsubscribeFooterHtml(footerFor)}</body>`)
+        : `${marketing.html}${unsubscribeFooterHtml(footerFor)}`;
+    }
+    if (marketing.text && !marketing.text.includes("/api/unsubscribe")) {
+      marketing.text = `${marketing.text}${unsubscribeFooterText(footerFor)}`;
+    }
+    marketing.headers = { ...unsubscribeHeaders(footerFor), ...(marketing.headers || {}) };
+    input = marketing;
+  }
   // Immediate delivery is the default. The durable queue remains available as
   // an explicit operational choice, but ordinary user-facing messages no
   // longer wait for a later digest/cron worker.
@@ -269,10 +355,18 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
     ...(input.html?.includes(`cid:${EMAIL_LOGO_CID}`) ? [emailLogoAttachment()] : []),
     ...(input.attachments || []),
   ];
+  const attachmentBytes = attachments.reduce((total, attachment) => {
+    const content = (attachment as { content?: Buffer | string }).content;
+    if (!content) return total;
+    return total + (Buffer.isBuffer(content) ? content.length : Buffer.byteLength(String(content)));
+  }, 0);
+  const sendTimeoutMs = sendTimeoutFor(attachmentBytes);
   const daily = input.dailyThread ? dailyThreadHeaders(input.to) : null;
   const mail = {
     from,
     to: input.to,
+    cc: input.cc || undefined,
+    bcc: input.bcc || undefined,
     subject: daily?.subject ?? input.subject,
     html: input.html,
     text: input.text,
@@ -281,13 +375,14 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
     messageId: input.messageId,
     references: daily?.references ?? input.references,
     inReplyTo: daily?.inReplyTo ?? input.inReplyTo,
+    headers: input.headers,
     date: input.date,
   };
 
   // Batch callers explicitly own their transport and its lifecycle. Preserve
   // that behaviour rather than retrying through an unrelated provider.
   if (input.transporter) {
-    await withSendSlot(() => withSendTimeout(input.transporter!.sendMail(mail)));
+    await withSendSlot(() => withSendTimeout(input.transporter!.sendMail(mail), sendTimeoutMs));
     return;
   }
 
@@ -313,7 +408,7 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
       ? globalThis.cdsImmediateEmailTransport!
       : createTransportForMode(mode);
     try {
-      await withSendSlot(() => withSendTimeout(transporter.sendMail(mail)));
+      await withSendSlot(() => withSendTimeout(transporter.sendMail(mail), sendTimeoutMs));
       globalThis.cdsImmediateEmailTransport = transporter;
       globalThis.cdsImmediateEmailTransportMode = mode;
       return;
@@ -365,6 +460,66 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
  * the connection/credentials (pass a transporter to verify + reuse it).
  * Returns null when OK, or an error string.
  */
+/**
+ * Warns when the address we send as is not the account we send from.
+ *
+ * A message leaving a Gmail account but claiming to come from cdsspace.pro
+ * fails SPF, carries no DKIM signature for that domain, and is quietly
+ * filtered by any serious mail gateway. Our side still reports a clean send,
+ * which is the worst kind of failure: a proposal marked sent that nobody ever
+ * received. This names the mismatch so it can be fixed in DNS or in the
+ * mailbox, rather than being discovered weeks later through silence.
+ */
+export function emailSenderAlignmentWarning(): string | null {
+  const from = String(EMAIL_FROM).trim().toLowerCase();
+  const account = String(process.env.EMAIL_USER || "").trim().toLowerCase();
+  const fromDomain = from.includes("@") ? from.split("@").pop() || "" : from;
+  const accountDomain = account.includes("@") ? account.split("@").pop() || "" : "";
+  if (!fromDomain) return null;
+  // Resend refuses to send for a domain until it is verified there, so a
+  // Resend route is aligned by construction.
+  if (EMAIL_MODE === "resend") return null;
+  // The Gmail API is no more aligned than Gmail's SMTP: both leave the
+  // message with the account's own envelope sender and DKIM signature, so an
+  // address on another domain still fails DMARC alignment. Only a mailbox on
+  // the sending domain fixes it.
+  if (!accountDomain) {
+    return `No sending mailbox is configured, so mail addressed as ${fromDomain} cannot be authenticated for that domain.`;
+  }
+  if (accountDomain === fromDomain) return null;
+  return `Mail is sent through a ${accountDomain} mailbox but addressed as ${fromDomain}. ${fromDomain}'s own mail host signs for that domain; a ${accountDomain} account does not, so these messages fail DMARC alignment and gateways such as Proofpoint, Microsoft and Google filter them without bouncing, which makes a send look successful when it never arrived. Point EMAIL_USER, EMAIL_PASS and EMAIL_HOST at the ${fromDomain} mailbox to resolve it.`;
+}
+
+export async function verifyEmailDeliveryReady(): Promise<string | null> {
+  const modes = configuredEmailModes();
+  if (!modes.length) return "Email is not configured.";
+  const failures: string[] = [];
+  for (const mode of modes) {
+    if (mode === "gmail_api") {
+      const credentials = gmailApiCredsFromEnv();
+      const error = credentials ? await verifyGmailApi(credentials) : "Gmail API email is not configured.";
+      if (!error) return null;
+      failures.push(error);
+      continue;
+    }
+    if (mode === "resend") {
+      if (process.env.RESEND_API_KEY) return null;
+      failures.push("Resend email is selected but not configured.");
+      continue;
+    }
+    const transport = createTransportForMode("smtp");
+    try {
+      await transport.verify();
+      return null;
+    } catch (e) {
+      failures.push(`SMTP connection failed: ${e instanceof Error ? e.message : "unknown error"}`);
+    } finally {
+      transport.close();
+    }
+  }
+  return `Email could not be sent through any configured route. ${failures.join(" ")}`;
+}
+
 export async function verifyEmailReady(
   transporter?: ReturnType<typeof createEmailTransport>,
 ): Promise<string | null> {

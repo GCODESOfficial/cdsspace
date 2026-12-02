@@ -1,5 +1,7 @@
 import "server-only";
 
+import { checkIntelligenceRateLimit } from "@/lib/intelligence/rate-limit";
+
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { headers } from "next/headers";
 import { brandedEmailHtml } from "@/lib/email-template";
@@ -262,6 +264,24 @@ export async function verifyBotProtection(input: {
   return verifyTurnstileToken(input);
 }
 
+/**
+ * How long a sign-in will wait on the attempt counter before going on without
+ * it. The pool allows twenty seconds to open a connection, and a person
+ * holding a correct password should not watch a spinner for that long because
+ * a brake we keep for other people is slow to answer.
+ */
+const RATE_LIMIT_STORE_TIMEOUT_MS = 2_500;
+
+function withStoreTimeout<T>(pending: Promise<T>, onTimeout: () => T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expiry = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(onTimeout()), RATE_LIMIT_STORE_TIMEOUT_MS);
+  });
+  return Promise.race([pending, expiry]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
 export async function consumeSecurityRateLimit(input: {
   bucket: string;
   identifier: string;
@@ -270,7 +290,15 @@ export async function consumeSecurityRateLimit(input: {
   blockSeconds: number;
 }) {
   const keyHash = securityHash(`rate:${input.bucket}`, input.identifier);
-  const row = await glashMaybeOne<{ request_count: number; blocked_until: string | null }>(
+  type Counter = { request_count: number; blocked_until: string | null };
+  /** Count in this instance's memory while the shared counter is away. */
+  const countLocally = (reason: string): Counter => {
+    console.error(`[security] rate-limit store ${reason}, counting in memory`);
+    const local = checkIntelligenceRateLimit(`fallback:${keyHash}`, input.limit, input.windowSeconds * 1000);
+    return { request_count: local.allowed ? 1 : input.limit + 1, blocked_until: null };
+  };
+
+  const row = await withStoreTimeout(glashMaybeOne<Counter>(
     `insert into public.security_rate_limits
        (key_hash, window_started_at, request_count, blocked_until, updated_at)
      values ($1, now(), 1, null, now())
@@ -296,6 +324,15 @@ export async function consumeSecurityRateLimit(input: {
        updated_at = now()
      returning request_count, blocked_until`,
     [keyHash, input.limit, input.windowSeconds, input.blockSeconds],
+  // The counter lives in the database, so a database that cannot be reached,
+  // or is too slow to answer, leaves us unable to count. Refusing the request
+  // would report an outage as a wrong password, and skipping the check would
+  // lift the brake on guessing, so attempts are counted in this instance's
+  // memory instead for as long as the store is away. That is a weaker counter
+  // (per instance, lost on restart) and it is only in use while the shared one
+  // is unavailable.
+  ).catch((error) => countLocally(`unreachable (${error instanceof Error ? error.message : error})`)),
+    () => countLocally("timed out"),
   );
   const blockedUntil = row?.blocked_until ? new Date(row.blocked_until).getTime() : 0;
   return Boolean(blockedUntil > Date.now() || Number(row?.request_count || 0) > input.limit);
@@ -304,7 +341,15 @@ export async function consumeSecurityRateLimit(input: {
 /** Forgets a counter, e.g. once a sign-in succeeds, so only failures add up. */
 export async function clearSecurityRateLimit(input: { bucket: string; identifier: string }) {
   const keyHash = securityHash(`rate:${input.bucket}`, input.identifier);
-  await glashQuery(`delete from public.security_rate_limits where key_hash = $1`, [keyHash]).catch(() => undefined);
+  // Forgetting the counter is housekeeping after a sign-in that already
+  // succeeded, so it is never worth holding the person at the form for: it is
+  // given the same short wait and then left to finish or fail on its own.
+  await withStoreTimeout(
+    glashQuery(`delete from public.security_rate_limits where key_hash = $1`, [keyHash])
+      .then(() => undefined)
+      .catch(() => undefined),
+    () => undefined,
+  );
 }
 
 export async function isClientLoginLocked(email: string) {

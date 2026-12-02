@@ -107,12 +107,12 @@ export function CompanyLetterheadStudio() {
 
   return (
     <div className="p-4 sm:p-6 lg:p-8">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
+      <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+        <div className="min-w-0">
           <Link href="/admin/executive-board" className="text-xs font-semibold text-[#0A4FE8] hover:underline">
             Executive Board
           </Link>
-          <h1 className="mt-1 text-2xl font-black tracking-tight text-[#07133B] sm:text-[28px]">Letterhead documents</h1>
+          <h1 className="mt-1 break-words text-2xl font-black tracking-tight text-[#07133B] sm:text-[28px]">Letterhead documents</h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Manage official CDS Space stationery and create board-approved correspondence in one secure workspace.
           </p>
@@ -126,7 +126,7 @@ export function CompanyLetterheadStudio() {
       </header>
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className={`flex flex-wrap items-start justify-between gap-4 px-4 py-4 sm:px-5 ${!loading && (!complete || stationeryOpen) ? "border-b border-slate-100" : ""}`}>
+        <div className={`flex flex-col gap-4 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:px-5 ${!loading && (!complete || stationeryOpen) ? "border-b border-slate-100" : ""}`}>
           <div className="flex min-w-0 items-start gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EDF3FF] text-[#0A4FE8]">
               <FileStack className="h-5 w-5" />
@@ -145,9 +145,9 @@ export function CompanyLetterheadStudio() {
               </p>
             </div>
           </div>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+          <div className="flex flex-wrap items-center gap-3 sm:ml-auto sm:justify-end">
             {company?.updatedAt && (
-              <p className="text-right text-[11px] leading-5 text-slate-400">
+              <p className="text-[11px] leading-5 text-slate-400 sm:text-right">
                 Last updated {new Date(company.updatedAt).toLocaleDateString()}
                 {company.updatedBy ? <><br />by {company.updatedBy}</> : null}
               </p>
@@ -158,7 +158,7 @@ export function CompanyLetterheadStudio() {
                 onClick={() => setStationeryOpen((open) => !open)}
                 aria-expanded={stationeryOpen}
                 aria-controls="company-stationery-details"
-                className="inline-flex h-9 items-center gap-2 rounded-xl border border-[#CFE0FF] bg-[#F6F9FF] px-3 text-xs font-semibold text-[#0A4FE8] transition hover:border-[#0A4FE8] hover:bg-[#EDF3FF]"
+                className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#CFE0FF] sm:h-9 bg-[#F6F9FF] px-3 text-xs font-semibold text-[#0A4FE8] transition hover:border-[#0A4FE8] hover:bg-[#EDF3FF]"
               >
                 {stationeryOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                 {stationeryOpen ? "Hide stationery" : "Show stationery"}
@@ -252,7 +252,7 @@ function PageTemplateCard({
 }) {
   return (
     <article className="grid min-w-0 gap-4 rounded-2xl border border-slate-200 p-4 sm:grid-cols-[132px_minmax(0,1fr)]">
-      <div className="relative aspect-[210/297] overflow-hidden rounded-xl border border-slate-200 bg-[#F3F6FB] shadow-sm">
+      <div className="relative aspect-[210/297] w-full max-w-[132px] overflow-hidden rounded-xl border border-slate-200 bg-[#F3F6FB] shadow-sm sm:max-w-none">
         {previewUrl ? (
           <img src={previewUrl} alt={`${title} preview`} className="absolute inset-0 h-full w-full object-fill" />
         ) : (
@@ -276,12 +276,12 @@ function PageTemplateCard({
         <p className="mt-1 text-[11.5px] leading-5 text-slate-500">{description}</p>
         {name && <p className="mt-2 truncate text-[11px] font-medium text-slate-600" title={name}>{name}</p>}
         <div className="mt-auto flex flex-wrap gap-2 pt-4">
-          <button type="button" onClick={onUpload} disabled={busy} className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] px-3 text-[11.5px] font-semibold text-white transition hover:bg-[#083FC0] disabled:opacity-60">
+          <button type="button" onClick={onUpload} disabled={busy} className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#0A4FE8] sm:h-9 px-3 text-[11.5px] font-semibold text-white transition hover:bg-[#083FC0] disabled:opacity-60">
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
             {available ? "Replace design" : "Upload design"}
           </button>
           {available && (
-            <button type="button" onClick={onRemove} disabled={busy} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-60" aria-label={`Remove ${title.toLowerCase()}`}>
+            <button type="button" onClick={onRemove} disabled={busy} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-500 sm:h-9 sm:w-9 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-60" aria-label={`Remove ${title.toLowerCase()}`}>
               <Trash2 className="h-3.5 w-3.5" />
             </button>
           )}

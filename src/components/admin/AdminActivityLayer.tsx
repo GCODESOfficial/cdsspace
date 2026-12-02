@@ -5,6 +5,16 @@ import { usePathname } from "next/navigation";
 import { Clock3, X } from "lucide-react";
 import ActivityPanel from "@/components/admin/ActivityPanel";
 
+/**
+ * The event the admin header's own activity button raises.
+ *
+ * The floating pill is a desktop affordance and is hidden on phones, so the
+ * header carries the trigger there instead. The header is a sibling of this
+ * layer rather than its parent, and an event keeps the drawer's state in the
+ * one component that owns it without threading it through the layout.
+ */
+export const OPEN_ACTIVITY_LOG = "cds:open-activity-log";
+
 export default function AdminActivityLayer() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -26,11 +36,18 @@ export default function AdminActivityLayer() {
     }).catch(() => undefined);
   }, [pathname]);
 
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener(OPEN_ACTIVITY_LOG, show);
+    return () => window.removeEventListener(OPEN_ACTIVITY_LOG, show);
+  }, []);
+
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
+        data-floating-widget="activity-log"
         className="fixed bottom-5 end-5 z-40 inline-flex min-h-11 items-center gap-2 rounded-xl border border-blue-100 bg-white px-4 text-xs font-bold text-[#0A4FE8] shadow-[0_12px_35px_rgba(15,42,100,0.18)] transition hover:border-blue-200 hover:bg-blue-50"
         aria-label="Open page activity log"
       >

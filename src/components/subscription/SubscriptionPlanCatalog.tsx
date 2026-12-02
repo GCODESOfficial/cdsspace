@@ -283,7 +283,7 @@ export function SubscriptionPlanCatalog({
                   <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[12px] bg-blue-50 text-[#0A4FE8]">
                     {(() => { const Icon = PLAN_ICONS[selectedPlan.id]; return <Icon className="h-5 w-5" />; })()}
                   </span>
-                  <div>
+                  <div className="min-w-0">
                     <DialogTitle>{selectedPlan.name} plan</DialogTitle>
                     <DialogDescription>{selectedPlan.description}</DialogDescription>
                   </div>
@@ -317,7 +317,7 @@ export function SubscriptionPlanCatalog({
 
                 <div className="rounded-[16px] border border-[#E3E8F4] bg-[#F8FAFD] p-4">
                   <div className="flex items-center justify-between gap-4">
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-xs font-medium text-brand-body">{selectedPlan.id === "supreme" ? "Per-design unit price" : "Monthly plan price"}</p>
                       <p className="mt-1 text-sm font-semibold text-brand-navy">{industry || "Choose an industry"}</p>
                     </div>

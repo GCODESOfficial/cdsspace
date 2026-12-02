@@ -49,7 +49,7 @@ export function ResetPasswordForm() {
             <label htmlFor={field.id} className="mb-1.5 block text-[13px] font-medium text-brand-body">{field.label}</label>
             <div className="flex min-h-12 items-center gap-3 rounded-xl border border-brand-stroke bg-white px-4 focus-within:border-[#0A4FE8] focus-within:ring-4 focus-within:ring-blue-100">
               <LockKeyhole className="h-4 w-4 text-brand-mute" aria-hidden="true" />
-              <input id={field.id} type="password" autoComplete={field.autocomplete} required minLength={8} maxLength={128} value={field.value} onChange={(event) => field.set(event.target.value)} className="min-w-0 flex-1 bg-transparent text-[14px] text-brand-navy outline-none" />
+              <input id={field.id} type="password" autoComplete={field.autocomplete} required minLength={8} maxLength={128} value={field.value} onChange={(event) => field.set(event.target.value)} className="min-w-0 flex-1 bg-transparent text-[16px] text-brand-navy outline-none sm:text-[14px]" />
             </div>
           </div>
         ))}

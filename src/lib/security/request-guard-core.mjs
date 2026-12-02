@@ -15,11 +15,26 @@ export function clientNetworkFromHeaders(headers) {
 }
 
 /**
- * Select an application-level limiter for requests that can mutate state or
- * exercise API handlers. Safe page navigation is deliberately omitted: a
- * Next.js dashboard can issue many RSC and prefetch requests for one user
- * action, and returning an API-shaped 429 response for an HTML route makes the
- * whole site unusable. Public document traffic belongs at the edge limiter.
+ * Select an application-level limiter for a request.
+ *
+ * Page navigation used to be left out of this entirely, for two good reasons:
+ * one click in a dashboard can issue a dozen RSC and prefetch requests, and an
+ * API-shaped JSON 429 returned for an HTML route makes the site look broken.
+ * Both are real, and neither is a reason to leave page reads unmetered, which
+ * is what the omission amounted to: a plain GET of a server-rendered page was
+ * the cheapest request to send and among the most expensive to serve, and
+ * nothing counted it.
+ *
+ * So page reads are metered too, with a budget sized for the bursty traffic
+ * above rather than for a single request: a few hundred in hand and a steady
+ * refill, which no person browsing will ever reach and which still puts a
+ * ceiling on a flood. The caller returns HTML rather than JSON when it turns
+ * one of these away, so the second objection is handled where it belongs.
+ *
+ * This is endpoint protection, and it is worth being clear about its limit: it
+ * counts inside the application, so a turned-away request has still cost a
+ * little to turn away. It stops one abusive client. A distributed flood has to
+ * be absorbed in front of the app.
  *
  * @param {string} pathname
  * @param {string} requestMethod
@@ -46,7 +61,9 @@ export function applicationRateProfile(pathname, requestMethod) {
   if (unsafe) {
     return { name: "page-mutation", capacity: 60, refillPerSecond: 1 };
   }
-  return null;
+  // Safe page navigation, including the RSC and prefetch requests a single
+  // click produces. Deliberately loose: 300 in hand, refilling at 10 a second.
+  return { name: "page-read", capacity: 300, refillPerSecond: 10 };
 }
 
 /**
@@ -78,7 +95,7 @@ const SIGNED_IN_NETWORK_MULTIPLIER = 8;
  * @param {string | null | undefined} sessionToken
  */
 export function rateLimitBuckets(profile, network, sessionToken) {
-  const perSession = profile.name === "api-read" || profile.name === "api-mutation";
+  const perSession = profile.name === "api-read" || profile.name === "api-mutation" || profile.name === "page-read";
   if (!sessionToken || !perSession) {
     return [{ key: `${profile.name}:network:${network}`, capacity: profile.capacity, refillPerSecond: profile.refillPerSecond }];
   }

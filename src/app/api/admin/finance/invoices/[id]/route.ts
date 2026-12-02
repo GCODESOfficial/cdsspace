@@ -415,14 +415,63 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   if (!session) {
     return NextResponse.json({ error: "Your admin session has expired. Sign in again and retry." }, { status: 401 });
   }
+  const { id } = await params;
+  const body = await req.json().catch(() => ({}));
+
+  // Abandoning an invoice that was never issued is not an archive.
+  //
+  // The form saves as you type, so leaving a half-written invoice leaves a
+  // draft row behind. Removing that is housekeeping, not an audited deletion:
+  // nobody was sent it, no money touched it, and keeping a record of a
+  // document that never existed helps no one. It is allowed only while all of
+  // that is still true, and it is checked here rather than trusted from the
+  // browser.
+  if (body?.discard === true) {
+    const deniedDiscard = await requireFinanceAdminAsync(req, "finance_invoices.create");
+    if (deniedDiscard) return deniedDiscard;
+    const sb = financeDb();
+    const { data: invoice } = await sb
+      .from("finance_invoices")
+      .select("id, status, total, amount_paid, deleted_at")
+      .eq("id", id)
+      .maybeSingle();
+    if (!invoice) return NextResponse.json({ error: "Invoice not found." }, { status: 404 });
+    if (invoice.deleted_at) return NextResponse.json({ ok: true, discarded: false });
+    if (invoice.status !== "draft") {
+      return NextResponse.json({ error: "Only a draft can be discarded. This invoice has already been issued." }, { status: 409 });
+    }
+    if (Number(invoice.amount_paid || 0) > 0) {
+      return NextResponse.json({ error: "This draft has a recorded payment, so it cannot be discarded." }, { status: 409 });
+    }
+    const { count: submissions } = await sb
+      .from("invoice_payment_submissions")
+      .select("id", { count: "exact", head: true })
+      .eq("invoice_id", id);
+    if ((submissions || 0) > 0) {
+      return NextResponse.json({ error: "Someone has submitted a payment against this draft, so it cannot be discarded." }, { status: 409 });
+    }
+
+    await sb.from("finance_invoice_items").delete().eq("invoice_id", id);
+    const { error: discardError } = await sb.from("finance_invoices").delete().eq("id", id).eq("status", "draft");
+    if (discardError) return NextResponse.json({ error: discardError.message }, { status: 500 });
+    await logActivity({
+      action: "finance.invoice.discard_draft",
+      page: "finance/invoices",
+      resource_type: "finance_invoice",
+      resource_id: id,
+      resource_label: "unissued draft",
+    });
+    return NextResponse.json({ ok: true, discarded: true });
+  }
+
+
   if (session.role !== "super_admin") {
     return NextResponse.json(
       { error: `Only the super admin can archive an invoice. This session is signed in as ${session.role.replace("_", " ")}.` },
       { status: 403 },
     );
   }
-  const { id } = await params;
-  const body = await req.json().catch(() => ({}));
+
   const reason = String(body.reason || "").trim();
   if (reason.length < 5) {
     return NextResponse.json(

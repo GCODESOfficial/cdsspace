@@ -3,30 +3,54 @@
 /**
  * Landscape CDS Space proposal deck.
  *
- * Nine 16:9 slides rendered from the shared deck model, used by the public
+ * Eight 16:9 slides rendered from the shared deck model, used by the public
  * proposal link and by the admin live preview. Type sizes are expressed in
  * container query units so a slide reads identically at any width.
  *
  * Decorative artwork comes from the standalone illustrations in
  * /public/proposal-svg, with one window still cropped out of an approved deck
- * export in /public/proposal.
+ * export in /public/proposal. A Christmas proposal draws the same slots from
+ * /public/proposal-xmas instead: the slides ask for a slot, never a file, so
+ * the seasonal deck needed no changes here beyond the lookup.
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import {
+  PROCESS_COLUMN_LABELS,
   PROCESS_TABLE_COLORS,
   PROPOSAL_ART,
   SLIDE_SOURCE_HEIGHT,
   SLIDE_SOURCE_WIDTH,
+  artFor,
   deckListLimit,
-  type ProposalArtKey,
+  proposalKind,
+  type ArtSlot,
   type ProposalDeck as Deck,
+  type ProposalKind,
 } from "@/lib/proposal-deck";
+
+/**
+ * Which kind of proposal these slides are rendering.
+ *
+ * Carried in context rather than passed down, because every slide would
+ * otherwise have to take and forward a prop it does not itself use. A deck
+ * rendered without a provider is a standard one, which is what every existing
+ * caller means.
+ */
+const ProposalKindContext = createContext<ProposalKind>("standard");
+
+export function ProposalKindProvider({ kind, children }: { kind: ProposalKind; children: React.ReactNode }) {
+  return <ProposalKindContext.Provider value={proposalKind(kind)}>{children}</ProposalKindContext.Provider>;
+}
+
+export function useProposalKind() {
+  return useContext(ProposalKindContext);
+}
 
 /**
  * Inline editing, off by default.
  *
- * The same nine slides serve the client's public link and the admin's
+ * The same eight slides serve the client's public link and the admin's
  * presentation view, so rather than fork the deck the editable fields are
  * wrapped in <T>. With no provider above them (the public page) they render as
  * plain text; inside a ProposalEditProvider they become editable in place.
@@ -203,7 +227,11 @@ const BLUE = "#0050DB";
 const DEEP = "#003BA6";
 const INK = "#07133B";
 
-function Art({ art, className, style }: { art: ProposalArtKey; className?: string; style?: React.CSSProperties }) {
+function Art({ slot, className, style }: { slot: ArtSlot; className?: string; style?: React.CSSProperties }) {
+  const kind = useProposalKind();
+  const art = artFor(kind, slot);
+  // A kind may leave a slot empty, and the slide then runs without the figure.
+  if (!art) return null;
   const source = PROPOSAL_ART[art];
   const src = encodeURI(`/${source.src}`);
   const crop = "crop" in source ? source.crop : undefined;
@@ -321,6 +349,7 @@ export interface ProposalDeckProps {
 }
 
 export function CoverSlide({ deck, brandName, createdAt, coverUrl }: ProposalDeckProps) {
+  const kind = useProposalKind();
   return (
     <Slide dark>
       {coverUrl ? (
@@ -330,8 +359,13 @@ export function CoverSlide({ deck, brandName, createdAt, coverUrl }: ProposalDec
         </>
       ) : (
         <>
-          <Art art="worldMap" style={{ left: 0, right: 0, bottom: 0, height: "70%" }} />
-          <div style={{ position: "absolute", top: "9cqw", left: "7.2cqw", right: "24cqw" }}>
+          {/* The standard cover map runs the full width under the title. The
+              Christmas figure is a standalone illustration, so it sits to the
+              right of the text instead of behind it. */}
+          {kind === "xmas"
+            ? <Art slot="cover" style={{ right: "3cqw", bottom: "6cqw", width: "40%", height: "62%" }} />
+            : <Art slot="cover" style={{ left: 0, right: 0, bottom: 0, height: "70%" }} />}
+          <div style={{ position: "absolute", top: "9cqw", left: "7.2cqw", right: kind === "xmas" ? "46cqw" : "24cqw" }}>
             <h1 style={{ margin: 0, fontSize: "4.3cqw", lineHeight: 1.05, fontWeight: 700, letterSpacing: "-0.015em" }}><T path="cover.title">{deck.cover.title}</T></h1>
             <p style={{ margin: "1.2cqw 0 0", fontSize: "1.9cqw", lineHeight: 1.35, color: "rgba(255,255,255,0.92)" }}><T path="cover.subtitle">{deck.cover.subtitle}</T></p>
           </div>
@@ -352,7 +386,7 @@ export function CoverSlide({ deck, brandName, createdAt, coverUrl }: ProposalDec
 export function WhoWeAreSlide({ deck }: { deck: Deck }) {
   return (
     <Slide page={2}>
-      <Art art="flag" style={{ right: 0, top: "4%", width: "40%", height: "78%" }} />
+      <Art slot="whoWeAre" style={{ right: 0, top: "4%", width: "40%", height: "78%" }} />
       <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", width: "50%" }}>
         <Heading><T path="who_we_are.heading">{deck.who_we_are.heading}</T></Heading>
         <div style={{ marginTop: "2.4cqw", display: "grid", gap: "1.2cqw", fontSize: "1.35cqw", lineHeight: 1.55, color: "#1F2A44" }}>
@@ -370,7 +404,7 @@ export function WhoWeAreSlide({ deck }: { deck: Deck }) {
 export function BigPictureSlide({ deck }: { deck: Deck }) {
   return (
     <Slide page={3}>
-      <Art art="people" style={{ right: 0, top: "12%", width: "34%", height: "66%" }} />
+      <Art slot="bigPicture" style={{ right: 0, top: "12%", width: "34%", height: "66%" }} />
       <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", width: "62%" }}>
         <Heading><T path="big_picture.heading">{deck.big_picture.heading}</T></Heading>
         <p style={{ margin: "1.6cqw 0 0", fontSize: "1.35cqw", lineHeight: 1.55, color: "#1F2A44" }}><T path="big_picture.intro">{deck.big_picture.intro}</T></p>
@@ -394,33 +428,22 @@ export function BigPictureSlide({ deck }: { deck: Deck }) {
   );
 }
 
-export function RewindSlide({ deck }: { deck: Deck }) {
-  return (
-    <Slide dark page={4}>
-      <Art art="puzzle" style={{ right: 0, top: 0, width: "34%", height: "78%" }} />
-      <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", width: "57%" }}>
-        <Heading dark><T path="rewind.heading">{deck.rewind.heading}</T></Heading>
-        <p style={{ margin: "1.6cqw 0 0", fontSize: "1.4cqw", lineHeight: 1.55, color: "rgba(255,255,255,0.92)" }}><T path="rewind.intro">{deck.rewind.intro}</T></p>
-        <div style={{ marginTop: "1.8cqw", display: "grid", gap: "0.9cqw" }}>
-          {deck.rewind.problems.map((problem, index) => {
-            const list = { path: "rewind.problems", index, make: newText };
-            return (
-              <Entry key={index} list={list} dark style={{ display: "flex", gap: "1cqw", alignItems: "flex-start", fontSize: "1.25cqw", lineHeight: 1.5, color: "rgba(255,255,255,0.95)" }}>
-                <Bullet dark />
-                <span><T path={`rewind.problems.${index}`} list={list}>{problem}</T></span>
-              </Entry>
-            );
-          })}
-          <AddEntry path="rewind.problems" count={deck.rewind.problems.length} make={newText} dark />
-        </div>
-      </div>
-    </Slide>
-  );
-}
+/*
+ * The Rewind slide, which read "Present Position" on a written proposal, used
+ * to sit here as page four.
+ *
+ * It was removed because readers were stopping on it: a dark page of what is
+ * wrong with them, placed before anything on offer. The argument it carried is
+ * not lost. Its problems still feed the Problem column of the process table,
+ * which is where this client's own difficulty is now named, beside the step
+ * that answers it rather than three pages ahead of it.
+ *
+ * The deck is eight pages from here, and the pages after it moved up one.
+ */
 
 export function OpportunitiesSlide({ deck }: { deck: Deck }) {
   return (
-    <Slide page={5}>
+    <Slide page={4}>
       <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", right: "7.2cqw" }}>
         <Heading><T path="opportunities.heading">{deck.opportunities.heading}</T></Heading>
         <p style={{ margin: "1.2cqw 0 0", width: "62%", fontSize: "1.3cqw", lineHeight: 1.5, color: "#1F2A44" }}><T path="opportunities.intro">{deck.opportunities.intro}</T></p>
@@ -455,10 +478,11 @@ function ProcessCheck() {
 }
 
 export function ProcessSlide({ deck }: { deck: Deck }) {
+  const kind = useProposalKind();
   const colors = PROCESS_TABLE_COLORS;
   const process = deck.process;
   const columns: Array<{ key: string; title: string; titlePath?: string; caption?: string; summary?: string; listLabel?: string; items: string[]; listPath: string; output?: string }> = [
-    { key: "problem", title: "The Problem", items: process.problems, listPath: "process.problems" },
+    { key: "problem", title: PROCESS_COLUMN_LABELS[kind].first, items: process.problems, listPath: "process.problems" },
     ...process.stages.map((stage, index) => ({
       key: `stage-${index}`,
       title: stage.step,
@@ -470,11 +494,11 @@ export function ProcessSlide({ deck }: { deck: Deck }) {
       listPath: `process.stages.${index}.items`,
       output: stage.output,
     })),
-    { key: "payoff", title: "The Payoff", items: process.payoff, listPath: "process.payoff" },
+    { key: "payoff", title: PROCESS_COLUMN_LABELS[kind].last, items: process.payoff, listPath: "process.payoff" },
   ];
 
   return (
-    <Slide page={6} note={<T path="process.duration_note">{process.duration_note}</T>}>
+    <Slide page={5} note={<T path="process.duration_note">{process.duration_note}</T>}>
       <div style={{ position: "absolute", top: "5.2cqw", left: "4.4cqw", right: "4.4cqw" }}>
         <Heading><T path="process.heading">{process.heading}</T></Heading>
         <p style={{ margin: "0.7cqw 0 0", fontSize: "1.1cqw", color: "#1F2A44" }}><T path="process.intro">{process.intro}</T></p>
@@ -527,8 +551,8 @@ export function ProcessSlide({ deck }: { deck: Deck }) {
 
 export function PayoffSlide({ deck }: { deck: Deck }) {
   return (
-    <Slide dark page={7}>
-      <Art art="keyhole" style={{ right: 0, top: "8%", width: "32%", height: "76%" }} />
+    <Slide dark page={6}>
+      <Art slot="payoff" style={{ right: 0, top: "8%", width: "32%", height: "76%" }} />
       <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", width: "58%" }}>
         <Heading dark><T path="payoff.heading">{deck.payoff.heading}</T></Heading>
         <p style={{ margin: "1.2cqw 0 0", fontSize: "1.3cqw", lineHeight: 1.5, color: "rgba(255,255,255,0.92)" }}><T path="payoff.intro">{deck.payoff.intro}</T></p>
@@ -552,7 +576,7 @@ export function PayoffSlide({ deck }: { deck: Deck }) {
 
 export function KickoffSlide({ deck }: { deck: Deck }) {
   return (
-    <Slide page={8}>
+    <Slide page={7}>
       <div style={{ position: "absolute", top: "8.4cqw", left: "7.2cqw", right: "7.2cqw" }}>
         <Heading><T path="kickoff.heading">{deck.kickoff.heading}</T></Heading>
         <p style={{ margin: "1cqw 0 0", fontSize: "1.3cqw", lineHeight: 1.5, color: "#1F2A44" }}><T path="kickoff.intro">{deck.kickoff.intro}</T></p>
@@ -580,14 +604,25 @@ export function CtaSlide({ deck }: { deck: Deck }) {
       <div style={{ position: "absolute", top: "12cqw", left: "7.2cqw", right: "7.2cqw", maxWidth: "68%" }}>
         <Heading dark><T path="cta.heading">{deck.cta.heading}</T></Heading>
         <p style={{ margin: "1.2cqw 0 0", fontSize: "1.3cqw", lineHeight: 1.55, color: "rgba(255,255,255,0.92)" }}><T path="cta.body">{deck.cta.body}</T></p>
-        <a
-          href={deck.cta.primary_url}
-          target="_blank"
-          rel="noreferrer"
-          style={{ display: "inline-block", marginTop: "1.8cqw", padding: "1cqw 2cqw", borderRadius: "999px", background: "#FFFFFF", color: BLUE, fontSize: "1.2cqw", fontWeight: 700, textDecoration: "none" }}
-        >
-          <T path="cta.primary_label">{deck.cta.primary_label}</T>
-        </a>
+        {/* Two ways to answer. Booking a time suits a reader who is ready;
+            replying suits one who has a question first, and asking them to
+            copy an address out of the footer to do that loses the reply. */}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.9cqw", marginTop: "1.8cqw" }}>
+          <a
+            href={deck.cta.primary_url}
+            target="_blank"
+            rel="noreferrer"
+            style={{ display: "inline-block", padding: "1cqw 2cqw", borderRadius: "999px", background: "#FFFFFF", color: BLUE, fontSize: "1.2cqw", fontWeight: 700, textDecoration: "none" }}
+          >
+            <T path="cta.primary_label">{deck.cta.primary_label}</T>
+          </a>
+          <a
+            href={`mailto:${deck.cta.email}?subject=${encodeURIComponent(`Re: ${deck.cover.title}`)}`}
+            style={{ display: "inline-block", padding: "1cqw 2cqw", borderRadius: "999px", background: "transparent", color: "#FFFFFF", fontSize: "1.2cqw", fontWeight: 700, textDecoration: "none", boxShadow: "inset 0 0 0 0.12cqw rgba(255,255,255,0.75)" }}
+          >
+            <T path="cta.secondary_label">{deck.cta.secondary_label}</T>
+          </a>
+        </div>
         <p style={{ margin: "1.4cqw 0 0", fontSize: "1.05cqw", color: "rgba(255,255,255,0.85)" }}>
           {deck.cta.primary_url}
           <br />
@@ -671,7 +706,6 @@ export const PROPOSAL_SLIDE_LABELS = [
   "Title",
   "Who We Are",
   "The Big Picture",
-  "Rewind",
   "The Opportunities",
   "Our Process",
   "The Payoff",
@@ -685,7 +719,6 @@ export default function ProposalDeckView({ deck, brandName, createdAt, coverUrl,
       <CoverSlide deck={deck} brandName={brandName} createdAt={createdAt} coverUrl={coverUrl} />
       <WhoWeAreSlide deck={deck} />
       <BigPictureSlide deck={deck} />
-      <RewindSlide deck={deck} />
       <OpportunitiesSlide deck={deck} />
       <ProcessSlide deck={deck} />
       <PayoffSlide deck={deck} />

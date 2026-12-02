@@ -1,3 +1,4 @@
+import { contentDisposition } from "@/lib/content-disposition";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-api-auth";
 import { glashMaybeOne } from "@/lib/glashdb/postgres";
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   return new NextResponse(new Uint8Array(pdf), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${proposalFileName(proposal)}"`,
+      "Content-Disposition": contentDisposition(proposalFileName(proposal), "attachment"),
       "Cache-Control": "private, no-store",
     },
   });

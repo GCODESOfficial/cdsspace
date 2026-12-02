@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Plus, FileText, Search, CheckCircle2, Clock, Send, Trash2, X, Check, Copy, Share2, Mail, Loader2, BellRing, RotateCcw, ShieldCheck } from "lucide-react";
 import FinanceShell, { glassCard } from "@/components/finance/FinanceShell";
@@ -34,11 +35,29 @@ const STATUS: Record<string, string> = {
   cancelled: "bg-slate-100 text-slate-600 ring-1 ring-slate-200",
 };
 
+/**
+ * The invoice views. Sentence case, exact statuses, counts that match the list
+ * underneath them rather than an approximation of it.
+ */
+const VIEWS: Array<{ value: string; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "draft", label: "Drafts" },
+  { value: "sent", label: "Sent" },
+  // Every status the ledger stores has a view. Leaving one out would hide
+  // those invoices from anyone browsing by state.
+  { value: "partially_paid", label: "Part paid" },
+  { value: "paid", label: "Paid" },
+  { value: "overdue", label: "Overdue" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
 export default function InvoicesPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const router = useRouter();
+  const [view, setView] = useState<string>("all");
   const [working, setWorking] = useState(false);
   const [emailingId, setEmailingId] = useState<string | null>(null);
   const [remindingId, setRemindingId] = useState<string | null>(null);
@@ -182,38 +201,24 @@ export default function InvoicesPage() {
     load(true);
   };
 
-  const bulkDuplicate = async () => {
-    setWorking(true);
-    try {
-      for (const id of selected) {
-        const res = await fetch(`/api/admin/finance/invoices/${id}`);
-        const { invoice, items } = await res.json();
-        
-        // Prepare duplication payload
-        const payload = {
-          ...invoice,
-          id: undefined,
-          invoice_number: undefined,
-          created_at: undefined,
-          public_token: undefined,
-          status: "draft",
-          items: items.map((it: any) => ({
-            name: it.name, description: it.description, quantity: it.quantity, unit_price: it.unit_price, position: it.position
-          }))
-        };
-        
-        await fetch("/api/admin/finance/invoices", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-      }
-      appAlert(`Duplicated ${selected.size} invoice(s) as drafts.`);
-    } catch (e) {
-      console.error("Duplication failed", e);
-      appAlert("Failed to duplicate some invoices");
+  /**
+   * Duplicating opens a new invoice loaded with the original's details.
+   *
+   * It used to create the record silently and report success whether or not
+   * the server had accepted it, which is how "Duplicated 1 invoice" and "no
+   * duplicate could be created" could both be wrong. Nothing is written until
+   * the copy is saved, so the client, the items, the dates and everything else
+   * can be changed first, and a failure is impossible to miss because the
+   * invoice simply is not there yet.
+   */
+  const bulkDuplicate = () => {
+    const [first, ...rest] = Array.from(selected);
+    if (!first) return;
+    if (rest.length) {
+      appToast({ message: `Opening a copy of the first of ${selected.size}. Duplicate the others one at a time.`, kind: "info" });
     }
-    setWorking(false); clearSelection(); load();
+    clearSelection();
+    router.push(`/admin/finance/invoices/new?from=${encodeURIComponent(first)}`);
   };
 
   const bulkShare = async () => {
@@ -307,10 +312,15 @@ export default function InvoicesPage() {
     }
   };
 
-  const filtered = rows.filter((r) =>
+  const searched = rows.filter((r) =>
     r.invoice_number.toLowerCase().includes(search.toLowerCase()) ||
     r.client_name.toLowerCase().includes(search.toLowerCase())
   );
+  // Each view is an exact match on the stored status. A draft is a row whose
+  // status is "draft" and nothing else, so what the count promises is what
+  // the list shows.
+  const filtered = view === "all" ? searched : searched.filter((r) => r.status === view);
+  const countFor = (status: string) => (status === "all" ? searched.length : searched.filter((r) => r.status === status).length);
   const pendingValidation = showArchived ? [] : filtered.filter((row) => (row.invoice_payment_submissions || []).some((submission) => submission.status === "pending"));
   const tableRows = filtered;
 
@@ -336,20 +346,45 @@ export default function InvoicesPage() {
       actions={
         <Link href="/admin/finance/invoices/new">
           <Button className="h-11 rounded-xl bg-[#0A4FE8] px-5 shadow-lg shadow-blue-600/20 hover:bg-[#083FC2]">
-            <Plus className="w-4 h-4 mr-1.5" /> New Invoice
+            <Plus className="w-4 h-4 mr-1.5" /> New invoice
           </Button>
         </Link>
       }
     >
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
-        <StatCard icon={FileText} label="Total Invoices" value={String(rows.length)} accent="bg-[#0A4FE8]" />
+        <StatCard icon={FileText} label="Total invoices" value={String(rows.length)} accent="bg-[#0A4FE8]" />
         <StatCard icon={CheckCircle2} label={`Paid · ${displayCurrency}`} value={formatMoney(totals.paid, displayCurrency)} accent="from-emerald-500 to-teal-500" />
         <StatCard icon={Clock} label={`Outstanding · ${displayCurrency}`} value={formatMoney(totals.outstanding, displayCurrency)} accent="from-amber-500 to-orange-500" />
       </div>
 
-      <div className={`${glassCard} p-4 mb-6 flex items-center gap-3`}>
-        <Search className="w-5 h-5 text-gray-400 ml-2" />
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by invoice number or client…" className="flex-1 bg-transparent outline-none text-sm" />
+      {/* Drafts, and the other states, each reachable on their own. A
+          duplicate lands in Drafts, which is where someone goes looking for
+          the copy they just made. */}
+      <div className="mb-4 flex flex-wrap gap-1.5">
+        {VIEWS.map((entry) => {
+          const count = countFor(entry.value);
+          return (
+            <button
+              key={entry.value}
+              type="button"
+              onClick={() => { setView(entry.value); clearSelection(); }}
+              aria-pressed={view === entry.value}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold transition ${
+                view === entry.value ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-[#0A4FE8] hover:text-[#0A4FE8]"
+              }`}
+            >
+              {entry.label}
+              <span className={`text-[11px] font-bold ${view === entry.value ? "text-white/80" : "text-slate-400"}`}>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className={`${glassCard} p-4 mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-3`}>
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <Search className="w-5 h-5 shrink-0 text-gray-400 ml-2" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by invoice number or client…" className="min-w-0 flex-1 bg-transparent outline-none text-sm" />
+        </div>
         {isSuperAdmin && <button type="button" onClick={() => { const next = !showArchived; setShowArchived(next); clearSelection(); load(next); }} className={`shrink-0 rounded-xl px-3 py-2 text-[11px] font-semibold ${showArchived ? "bg-[#0A4FE8] text-white" : "border border-slate-200 bg-white text-slate-600"}`}>{showArchived ? "View active" : "View archived"}</button>}
       </div>
 
@@ -360,8 +395,14 @@ export default function InvoicesPage() {
           <div className="w-14 h-14 rounded-2xl bg-emerald-50 grid place-items-center mx-auto mb-4">
             <FileText className="w-7 h-7 text-emerald-600" />
           </div>
-          <h3 className="text-lg font-semibold text-gray-900">No invoices yet</h3>
-          <p className="text-gray-500 mt-1">Create your first invoice to get started.</p>
+          {/* An empty view is not an empty ledger, and saying so stops a
+              filtered list reading as a missing one. */}
+          <h3 className="text-lg font-semibold text-gray-900">
+            {view === "all" ? "No invoices yet" : `Nothing in ${VIEWS.find((entry) => entry.value === view)?.label.toLowerCase() || "this view"}`}
+          </h3>
+          <p className="text-gray-500 mt-1">
+            {view === "all" ? "Create your first invoice to get started." : "Switch to All to see every invoice."}
+          </p>
         </div>
       ) : (
         <>
@@ -375,30 +416,30 @@ export default function InvoicesPage() {
             </section>
           )}
           {selected.size > 0 && (
-            <div className={`${glassCard} p-3 mb-4 flex items-center gap-3 border border-blue-200 bg-blue-50/60`}>
-              <div className="flex items-center gap-2 px-2">
+            <div className={`${glassCard} p-3 mb-4 flex flex-col gap-3 border border-blue-200 bg-blue-50/60 sm:flex-row sm:items-center`}>
+              <div className="flex shrink-0 items-center gap-2 px-2">
                 <span className="w-7 h-7 rounded-lg bg-blue-600 text-white text-xs font-bold grid place-items-center">{selected.size}</span>
                 <span className="text-sm font-medium text-gray-700">selected</span>
               </div>
-              <div className="flex items-center gap-2 ml-auto flex-wrap">
-                <button disabled={working} onClick={() => bulkPatch("paid")} className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100 transition disabled:opacity-50 inline-flex items-center gap-1.5">
-                  <Check className="w-3.5 h-3.5" /> Mark Paid
+              <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                <button disabled={working} onClick={() => bulkPatch("paid")} className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100 transition disabled:opacity-50 inline-flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5" /> Mark paid
                 </button>
-                <button disabled={working} onClick={() => bulkPatch("sent")} className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100 transition disabled:opacity-50 inline-flex items-center gap-1.5">
-                  <Send className="w-3.5 h-3.5" /> Mark Sent
+                <button disabled={working} onClick={() => bulkPatch("sent")} className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100 transition disabled:opacity-50 inline-flex items-center gap-1.5">
+                  <Send className="w-3.5 h-3.5" /> Mark sent
                 </button>
-                <button disabled={working} onClick={() => bulkPatch("cancelled")} className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-slate-50 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100 transition disabled:opacity-50">
+                <button disabled={working} onClick={() => bulkPatch("cancelled")} className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-slate-50 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100 transition disabled:opacity-50">
                   Cancel
                 </button>
-                <div className="w-[1px] h-6 bg-gray-200 mx-1" />
-                <button disabled={working} onClick={bulkDuplicate} className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50 inline-flex items-center gap-1.5">
+                <div className="hidden h-6 w-[1px] bg-gray-200 mx-1 sm:block" />
+                <button disabled={working} onClick={bulkDuplicate} className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50 inline-flex items-center gap-1.5">
                   <Copy className="w-3.5 h-3.5" /> Duplicate
                 </button>
-                <button disabled={working} onClick={bulkEmail} className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50 inline-flex items-center gap-1.5">
+                <button disabled={working} onClick={bulkEmail} className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50 inline-flex items-center gap-1.5">
                   <Mail className="w-3.5 h-3.5" /> Email
                 </button>
-                <button disabled={working} onClick={bulkShare} className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50 inline-flex items-center gap-1.5">
-                  <Share2 className="w-3.5 h-3.5" /> Copy Messages
+                <button disabled={working} onClick={bulkShare} className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50 inline-flex items-center gap-1.5">
+                  <Share2 className="w-3.5 h-3.5" /> Copy messages
                 </button>
                 {isSuperAdmin && !showArchived && <button disabled={working} onClick={bulkDelete} className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-red-50 text-red-700 ring-1 ring-red-200 hover:bg-red-100 transition disabled:opacity-50 inline-flex items-center gap-1.5">
                   <Trash2 className="w-3.5 h-3.5" /> Delete
@@ -411,9 +452,9 @@ export default function InvoicesPage() {
           )}
 
           <div className={`${glassCard} overflow-x-auto`}>
-            <table className="w-full min-w-[820px] table-fixed text-sm">
+            <table className="w-full min-w-[960px] table-fixed text-sm">
               <thead className="bg-white/50">
-                <tr className="text-left text-[11px] uppercase tracking-wider text-gray-500">
+                <tr className="text-left text-[11px] font-semibold text-gray-500">
                   <th className="pl-5 pr-2 py-4 w-10">
                     <input
                       type="checkbox"
@@ -452,11 +493,11 @@ export default function InvoicesPage() {
                         {pendingVerification ? (
                           <span className="whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200" title={`Submitted ${formatFinanceDate(pendingVerification.submitted_at)}`}>Payment submitted</span>
                         ) : (
-                          <span className={`text-[10px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-full ${STATUS[r.status] ?? STATUS.draft}`}>{r.status}</span>
+                          <span className={`whitespace-nowrap text-[10px] font-semibold px-2.5 py-1 rounded-full ${STATUS[r.status] ?? STATUS.draft}`}>{r.status.replace(/_/g, " ").replace(/^./, (letter) => letter.toUpperCase())}</span>
                         )}
                       </td>
                       <td className="px-5 py-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                           {showArchived ? (
                             <button type="button" onClick={() => void restoreInvoice(r.id)} className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#0A4FE8] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#083FC2]"><RotateCcw className="h-3.5 w-3.5" />Restore</button>
                           ) : pendingVerification?.method === "paystack" ? (
@@ -484,7 +525,7 @@ export default function InvoicesPage() {
                               onClick={() => void remindPayment(r)}
                               disabled={remindingId === r.id}
                               title="Send payment reminder by client chat and email"
-                              className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-700 ring-1 ring-amber-200 transition hover:bg-amber-100 disabled:opacity-50"
+                              className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200 transition hover:bg-amber-100 disabled:opacity-50"
                             >
                               {remindingId === r.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <BellRing className="h-3.5 w-3.5" />} Reminder
                             </button>
@@ -493,7 +534,7 @@ export default function InvoicesPage() {
                             onClick={() => emailInvoice(r.id)}
                             disabled={emailingId === r.id || !r.client_email || Number(r.total) <= 0 || r.status === "cancelled"}
                             title={!r.client_email || Number(r.total) <= 0 ? "Complete and save the invoice before emailing it" : "Email the saved invoice to the client"}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 transition disabled:opacity-50"
                           >
                             {emailingId === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />} Email
                           </button>}

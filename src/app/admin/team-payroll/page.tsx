@@ -253,7 +253,7 @@ export default function AdminTeamPayrollPage() {
             title="Team Payroll"
             subtitle="Create, approve, and track payroll entries for every team member."
             actions={
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <Button
                         variant="outline"
                         className="h-11 px-4 rounded-xl relative"
@@ -390,9 +390,10 @@ export default function AdminTeamPayrollPage() {
                 </div>
             ) : (
                 <div className={`${glassCard} overflow-hidden`}>
-                    <table className="w-full text-sm">
+                    <div className="overflow-x-auto">
+                    <table className="w-full min-w-[920px] text-sm">
                         <thead className="bg-white/50">
-                            <tr className="text-left text-[11px] uppercase tracking-wider text-gray-500">
+                            <tr className="text-left text-[11px] text-gray-500">
                                 <th className="px-5 py-4">Member</th>
                                 <th className="px-5 py-4">Period</th>
                                 <th className="px-5 py-4">Net</th>
@@ -433,7 +434,7 @@ export default function AdminTeamPayrollPage() {
                                     </td>
                                     <td className="px-5 py-4">
                                         <span
-                                            className={`text-[10px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-full ${
+                                            className={`text-[10px] font-semibold px-2.5 py-1 rounded-full ${
                                                 STATUS_STYLES[e.status] ?? STATUS_STYLES.pending
                                             }`}
                                         >
@@ -450,7 +451,7 @@ export default function AdminTeamPayrollPage() {
                                             {e.status === "pending" && (
                                                 <button
                                                     onClick={() => approve(e)}
-                                                    className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100 transition"
+                                                    className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100 transition"
                                                 >
                                                     Approve
                                                 </button>
@@ -458,7 +459,7 @@ export default function AdminTeamPayrollPage() {
                                             {e.status !== "paid" && e.status !== "cancelled" && (
                                                 <button
                                                     onClick={() => markPaid(e)}
-                                                    className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100 transition"
+                                                    className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100 transition"
                                                 >
                                                     Mark Paid
                                                 </button>
@@ -483,6 +484,7 @@ export default function AdminTeamPayrollPage() {
                             ))}
                         </tbody>
                     </table>
+                    </div>
                 </div>
             )}
 
@@ -938,19 +940,19 @@ function BankRequestsModal({
                                         {r.team_members?.department ?? "-"} · {new Date(r.created_at).toLocaleString()}
                                     </div>
                                 </div>
-                                <span className="text-[10px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 ring-1 ring-amber-200">
+                                <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 ring-1 ring-amber-200">
                                     {r.status}
                                 </span>
                             </div>
                             <div className="grid grid-cols-2 gap-3 text-[12.5px]">
                                 <div>
-                                    <p className="text-gray-400 text-[10px] uppercase tracking-wider mb-0.5">Current</p>
+                                    <p className="text-gray-400 text-[10px] mb-0.5">Current</p>
                                     <p className="font-medium">{r.team_members?.bank_name ?? "-"}</p>
                                     <p className="font-mono text-gray-600">{r.team_members?.account_number ?? "-"}</p>
                                     <p className="text-gray-500">{r.team_members?.account_name ?? "-"}</p>
                                 </div>
                                 <div>
-                                    <p className="text-gray-400 text-[10px] uppercase tracking-wider mb-0.5">Proposed</p>
+                                    <p className="text-gray-400 text-[10px] mb-0.5">Proposed</p>
                                     <p className="font-medium">{r.bank_name ?? "-"}</p>
                                     <p className="font-mono text-gray-600">{r.account_number ?? "-"}</p>
                                     <p className="text-gray-500">{r.account_name ?? "-"}</p>
@@ -1031,7 +1033,7 @@ function Field({
 }) {
     return (
         <div className={className}>
-            <Label className="text-[11px] uppercase tracking-wider text-gray-500 font-bold">{label}</Label>
+            <Label className="text-[11px] text-gray-500 font-bold">{label}</Label>
             <div className="mt-1.5">{children}</div>
         </div>
     );

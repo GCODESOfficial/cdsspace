@@ -23,6 +23,7 @@ export type ClientModuleKey =
     | "orders"
     | "invoices"
     | "book_session"
+    | "developer"
     | "settings";
 
 export interface ClientModuleDefinition {
@@ -47,6 +48,13 @@ export const CLIENT_MODULES: ClientModuleDefinition[] = [
         group: "Overview",
         route: "/dashboard",
         core: true,
+    },
+    {
+        key: "developer",
+        label: "Developer",
+        description: "API keys for the CDS Space tools. Only shown to a client who has asked for one.",
+        group: "Communication & files",
+        route: "/dashboard/developer",
     },
     {
         key: "intelligence",

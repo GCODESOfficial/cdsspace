@@ -223,23 +223,24 @@ export default function EditWorkPage() {
 
       // Build the full desired image set (in current order). New images (with a
       // `file`) get uploaded; existing images keep their URL.
-      const images = await Promise.all(
-        projectImages.map(async (image, index) => {
-          const imageUrl = image.file
-            ? await uploadViaServer(image.file as File, "works")
-            : (image.image_url || image.originalUrl)
-          return {
-            image_url: imageUrl,
-            position: image.position ?? index,
-            transformations: {
-              ...(image.transformations || {}),
-              size: image.size ?? image.transformations?.size ?? { width: 100, height: 100 },
-              isFullWidth: image.isFullWidth ?? image.transformations?.isFullWidth ?? false,
-              spanRows: image.spanRows ?? image.transformations?.spanRows ?? 1,
-            },
-          }
-        }),
-      )
+      // One upload at a time. Opening every upload together saturated the
+      // connection and the ones that lost the race failed outright.
+      const images: Array<{ image_url: string | null | undefined; position: number; transformations: Record<string, unknown> }> = []
+      for (const [index, image] of projectImages.entries()) {
+        const imageUrl = image.file
+          ? await uploadViaServer(image.file as File, "works")
+          : (image.image_url || image.originalUrl)
+        images.push({
+          image_url: imageUrl,
+          position: image.position ?? index,
+          transformations: {
+            ...(image.transformations || {}),
+            size: image.size ?? image.transformations?.size ?? { width: 100, height: 100 },
+            isFullWidth: image.isFullWidth ?? image.transformations?.isFullWidth ?? false,
+            spanRows: image.spanRows ?? image.transformations?.spanRows ?? 1,
+          },
+        })
+      }
 
       const res = await fetch(`/api/admin/works/${workId}`, {
         method: "PUT",
@@ -271,12 +272,21 @@ export default function EditWorkPage() {
 
   // Upload one file through the server route (service-role storage, RLS-proof).
   const uploadViaServer = async (file: File, folder: "covers" | "works"): Promise<string> => {
+    // As on the upload page, the portfolio keeps the original file.
+    const prepared = file
     const fd = new FormData()
-    fd.append("file", file)
+    fd.append("file", prepared)
     fd.append("folder", folder)
-    const res = await fetch("/api/admin/works/upload", { method: "POST", body: fd })
+
+    let res: Response
+    try {
+      res = await fetch("/api/admin/works/upload", { method: "POST", body: fd })
+    } catch {
+      const size = (prepared.size / 1048576).toFixed(1)
+      throw new Error(`${file.name} (${size}MB) did not reach the server. Check your connection and try again, or use a smaller file.`)
+    }
     const data = await res.json().catch(() => ({}))
-    if (!res.ok || !data?.ok) throw new Error(data?.error || `Failed to upload ${file.name}`)
+    if (!res.ok || !data?.ok) throw new Error(data?.error || `${file.name} could not be uploaded.`)
     return data.url as string
   }
 
@@ -535,7 +545,7 @@ export default function EditWorkPage() {
         <aside className="min-w-0">
           <div className="xl:sticky xl:top-[86px]">
             <div className="mb-2 flex items-center justify-between gap-3">
-              <p className="text-xs font-semibold uppercase text-slate-400">Live preview</p>
+              <p className="text-xs font-semibold text-slate-400">Live preview</p>
               <p className="text-[11px] text-slate-400">
                 {heroUrl ? "Hero chosen the way the live page chooses it" : "Add an image to set the hero"}
               </p>
@@ -548,7 +558,7 @@ export default function EditWorkPage() {
                     {title || "Untitled project"}
                   </h2>
                   {category && (
-                    <span className="hidden shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-700 sm:inline-block">
+                    <span className="hidden shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 sm:inline-block">
                       Completed
                     </span>
                   )}

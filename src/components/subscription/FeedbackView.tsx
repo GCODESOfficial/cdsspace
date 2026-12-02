@@ -48,14 +48,15 @@ export const FeedbackView = ({
         <div className="w-full h-full bg-[#f4f6fb] overflow-y-auto premium-scrollbar px-5 lg:px-10 pb-10">
             {/* Header / Top Action Bar - Matches Detail View Style */}
             <div className="mt-6 lg:mt-8 bg-white border border-brand-stroke rounded-[16px] p-5 lg:px-8 lg:py-6 flex flex-row items-center justify-between gap-5 sticky top-5 z-50 shadow-sm">
-                <div className="flex items-center gap-4 lg:gap-6">
+                <div className="flex min-w-0 flex-1 items-center gap-4 lg:gap-6">
                     <button
+                        aria-label="Go back"
                         onClick={onBack}
                         className="w-10 h-10 lg:w-12 lg:h-12 flex items-center justify-center hover:bg-brand-bg rounded-full transition-all cursor-pointer group shrink-0"
                     >
                         <ArrowLeft size={24} className="text-brand-navy group-hover:-translate-x-1 transition-transform" />
                     </button>
-                    <div className="flex flex-col">
+                    <div className="flex min-w-0 flex-col">
                         <h1 className="text-brand-navy text-[18px] lg:text-[24px] font-bold leading-tight">
                             {mode === "revision" ? "Give Feedback" : "Approve Design"}
                         </h1>
@@ -222,7 +223,7 @@ export const FeedbackView = ({
                 <div className="w-full xl:w-[434px] shrink-0">
                     <div className="bg-white rounded-[24px] border border-brand-stroke p-6 lg:p-8 flex flex-col gap-6 shadow-sm sticky top-32">
                         <h2 className="text-brand-navy text-[18px] font-bold">Current Design</h2>
-                        <div className="relative w-full h-[486px] rounded-[16px] overflow-hidden border border-brand-stroke/30">
+                        <div className="relative w-full h-[320px] sm:h-[420px] xl:h-[486px] rounded-[16px] overflow-hidden border border-brand-stroke/30">
                             <Image
                                 src={request.previewImage}
                                 alt="Current Design"

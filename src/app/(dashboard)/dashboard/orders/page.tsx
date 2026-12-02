@@ -103,7 +103,7 @@ export default function ClientOrdersPage() {
   const types = ["all", "design", "banner", "merch", "recurring"];
 
   return (
-    <div className="p-6 lg:p-8 max-w-[1400px] mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-[1400px] mx-auto">
       {/* Header */}
       <div className="mb-8">
         <h1 className="text-[28px] lg:text-[34px] font-bold text-brand-navy tracking-tight">My Orders</h1>
@@ -111,7 +111,7 @@ export default function ClientOrdersPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-2 gap-3 mb-8 sm:grid-cols-4 sm:gap-4">
         {[
           { label: "Total", value: stats.total, icon: ShoppingBag, bg: "bg-blue-50", color: "text-brand-blue" },
           { label: "Pending", value: stats.pending, icon: Clock, bg: "bg-amber-50", color: "text-amber-500" },
@@ -130,12 +130,12 @@ export default function ClientOrdersPage() {
 
       {/* Filters + Table */}
       <div className="bg-white/80 backdrop-blur-xl rounded-2xl border border-white/70 shadow-[0_10px_40px_rgba(15,40,90,0.05)] overflow-hidden">
-        <div className="px-6 py-4 border-b border-brand-stroke/10 flex items-center gap-2">
+        <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-brand-stroke/10 flex items-center gap-2 overflow-x-auto">
           {types.map(t => (
             <button
               key={t}
               onClick={() => setTypeFilter(t)}
-              className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition ${
+              className={`shrink-0 whitespace-nowrap px-3 py-2.5 sm:py-1.5 rounded-lg text-[12px] font-medium transition ${
                 typeFilter === t
                   ? "bg-brand-blue text-white"
                   : "bg-[#F5F7FA] text-brand-body/60 hover:text-brand-navy"
@@ -156,7 +156,8 @@ export default function ClientOrdersPage() {
             <p className="text-brand-body/50 text-sm">No orders yet</p>
           </div>
         ) : (
-          <table className="w-full">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px]">
             <thead>
               <tr className="border-b border-brand-stroke/10">
                 {["Title", "Type", "Status", "Date", ""].map(h => (
@@ -195,6 +196,7 @@ export default function ClientOrdersPage() {
               })}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </div>

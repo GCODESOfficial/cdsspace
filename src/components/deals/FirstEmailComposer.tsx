@@ -12,8 +12,37 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Loader2, Mail, Plus, RefreshCw, Search, Send, X } from "lucide-react";
 import { friendlyCompanyName } from "@/lib/ai/cds-voice";
 import type { ProspectResearch } from "@/components/deals/ProspectResearchPanel";
+import { BusinessHoursBadge, outsideHours } from "@/components/deals/BusinessHoursBadge";
+import { clockStatus, resolveCompanyClock, waitLabel, type CompanyClock } from "@/lib/business-hours";
+import { appConfirm } from "@/lib/app-notify";
+
+/** "3 days ago", for the line that says we have written before. */
+function timeAgo(when: string | null | undefined): string {
+  if (!when) return "";
+  const then = new Date(when).getTime();
+  if (!Number.isFinite(then)) return "";
+  const days = Math.floor((Date.now() - then) / 86_400_000);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 14) return `${days} days ago`;
+  if (days < 60) return `${Math.round(days / 7)} weeks ago`;
+  return `${Math.round(days / 30)} months ago`;
+}
+
+/** Where a researched company operates, for the working-hours check. */
+function companyClock(company: ProspectResearch): CompanyClock | null {
+  return resolveCompanyClock({
+    city: company.city,
+    country: company.hq_country || company.country,
+    // Registry contact entries carry phone numbers with their dialling code.
+    phones: (company.dns_contacts || []).map((entry) => entry.value).filter((value) => /^\+|^00/.test(String(value || "").trim())),
+    domain: company.domain || company.website,
+  });
+}
 
 type HuntedEmail = { email: string; source_url: string; kind: string; channel: string; on_domain: boolean };
+/** An address built from a pattern and put to the company's mail server. */
+type GuessedEmail = { email: string; basis: string; kind: "role" | "person"; state: "valid" | "unknown"; detail: string; person?: string };
 type AuditFinding = { area: "ai_search" | "website" | "social" | "video"; title: string; detail: string; severity: "high" | "medium" | "low"; evidence: string };
 type AiAudit = { findings: AuditFinding[]; strengths: string[]; checked: string[]; unreachable: boolean };
 type Compose = {
@@ -25,7 +54,7 @@ type Compose = {
   hunting: boolean;
   sending: boolean;
   preview: boolean;
-  hunt: { found: HuntedEmail[]; added: number; visited: string[]; channels: string[] } | null;
+  hunt: { found: HuntedEmail[]; added: number; visited: string[]; channels: string[]; guesses: GuessedEmail[]; guessNote: string } | null;
   rewriting: boolean;
   audit: AiAudit | null;
   showAudit: boolean;
@@ -37,6 +66,11 @@ type Compose = {
   previewLoading: boolean;
   /** What the writer understood about the company before it wrote. */
   reasoning: { essence: string; observation: string; why_it_matters: string } | null;
+  /** Writing the second email rather than the first. */
+  followUp: boolean;
+  drafting: boolean;
+  /** The proposal travelling with this email as a PDF, if any. */
+  attachProposalId: string;
 };
 
 
@@ -64,8 +98,8 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
   const [compose, setCompose] = useState<Compose | null>(() => ({
       company,
       recipients: recipientsFor(company),
-      subject: company.outreach_subject || `A few observations on ${friendlyCompanyName(company.company_name)}`,
-      message: company.outreach_email || "",
+      subject: company.last_outreach_at ? "" : (company.outreach_subject || `A few observations on ${friendlyCompanyName(company.company_name)}`),
+      message: company.last_outreach_at ? "" : (company.outreach_email || ""),
       manual: "",
       hunting: false,
       sending: false,
@@ -80,6 +114,11 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
       previewHtml: "",
       previewLoading: false,
       reasoning: null,
+      // A company we have already written to opens straight into a follow-up,
+      // because sending the first email again is almost never what is meant.
+      followUp: Boolean(company.last_outreach_at),
+      drafting: false,
+      attachProposalId: "",
     }));
 
   const post = async (body: Record<string, unknown>) => {
@@ -89,6 +128,26 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
     return json;
   };
 
+
+  /**
+   * Writes the second email from the first. The draft is asked for rather than
+   * written on open, because it costs a model call and because the person may
+   * want to attach the proposal first: what is attached changes what it says.
+   */
+  const draftFollowUp = async () => {
+    if (!compose) return;
+    patchCompose({ drafting: true, error: "" });
+    try {
+      const json = await post({
+        action: "draft_follow_up",
+        id: compose.company.id,
+        attach_proposal_id: compose.attachProposalId || "",
+      });
+      patchCompose({ drafting: false, subject: json.subject || "", message: json.message || "", previewHtml: "" });
+    } catch (error) {
+      patchCompose({ drafting: false, error: error instanceof Error ? error.message : "The follow-up could not be written." });
+    }
+  };
 
   /** Uploads the optional cover at once, so only its storage path is held. */
   const uploadCover = async (file: File) => {
@@ -135,7 +194,23 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
         // Everything found is put on the line, because the reviewer removes what
         // does not belong far faster than they retype what does.
         const merged = Array.from(new Set([...current.recipients, ...found.map((entry) => entry.email)]));
-        return { ...current, hunting: false, recipients: merged, hunt: { found, added: json.added || 0, visited: json.visited || [], channels: json.channels || [] } };
+        // Only what was read off a page goes on the line. A guess, even one
+        // the mail server accepted, is offered for the person to add: the
+        // difference between found and likely is the whole point of showing
+        // them apart.
+        return {
+          ...current,
+          hunting: false,
+          recipients: merged,
+          hunt: {
+            found,
+            added: json.added || 0,
+            visited: json.visited || [],
+            channels: json.channels || [],
+            guesses: json.guesses || [],
+            guessNote: json.guess_note || "",
+          },
+        };
       });
       onChanged?.();
     } catch (error) {
@@ -182,6 +257,17 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
   const sendOutreach = async () => {
     if (!compose) return;
     if (!compose.recipients.length) { patchCompose({ error: "Add at least one address to send to." }); return; }
+    const clock = companyClock(compose.company);
+    if (clock && outsideHours(clock)) {
+      const status = clockStatus(clock);
+      const local = status.local.map((entry) => `${entry.weekday} ${entry.time}${status.local.length > 1 ? ` ${entry.label}` : ""}`).join(", ");
+      const go = await appConfirm({
+        title: "They are not at work right now",
+        message: `It is ${local} in ${clock.place}.${status.nextOpen ? ` Their working day starts in ${waitLabel(new Date(), status.nextOpen)}.` : ""} An email now waits under their overnight mail and may only get an out-of-office reply. Send anyway?`,
+        confirmLabel: "Send anyway",
+      });
+      if (!go) return;
+    }
     patchCompose({ sending: true, error: "" });
     try {
       const json = await post({
@@ -191,6 +277,7 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
         subject: compose.subject,
         message: compose.message,
         cover_storage_path: compose.cover?.path || "",
+        attach_proposal_id: compose.attachProposalId || "",
       });
       const failed = (json.failed || []).length;
       onClose();
@@ -218,6 +305,7 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
       onSend={sendOutreach}
       onUploadCover={uploadCover}
       onTogglePreview={togglePreview}
+      onDraftFollowUp={draftFollowUp}
     />
   );
 }
@@ -232,7 +320,7 @@ export function FirstEmailComposer({ company, onClose, onSent, onChanged }: {
  * was found some other way.
  */
 function ComposeEmailModal({
-  compose, onClose, onPatch, onHunt, onRewrite, onAddManual, onSend, onUploadCover, onTogglePreview,
+  compose, onClose, onPatch, onHunt, onRewrite, onAddManual, onSend, onUploadCover, onTogglePreview, onDraftFollowUp,
 }: {
   compose: Compose;
   onClose: () => void;
@@ -243,6 +331,8 @@ function ComposeEmailModal({
   onSend: () => void;
   onUploadCover: (file: File) => void;
   onTogglePreview: () => void;
+  /** Writes the second email from the first. */
+  onDraftFollowUp: () => void;
 }) {
   const { company, recipients, hunt } = compose;
   const busy = compose.hunting || compose.sending || compose.rewriting || compose.uploadingCover;
@@ -337,6 +427,86 @@ function ComposeEmailModal({
                 <p className="mt-1 text-xs text-slate-500">
                   Searched: {hunt.channels.join(", ") || "the open web"}. Try a social account instead, or add an address by hand.
                 </p>
+              )}
+
+              {/* Built from the usual mailbox names and from the people
+                  research found, then put to the company's own mail server.
+                  Kept apart from what was read off a page, and never added to
+                  the line on their own: an address the server merely failed to
+                  reject is still a guess. */}
+              {hunt.guesses.length > 0 && (
+                <div className="mt-3 border-t border-slate-200 pt-2.5">
+                  <p className="text-xs font-semibold text-slate-600">Likely addresses</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">{hunt.guessNote || "Built from the usual mailbox names and the people we found."}</p>
+                  <ul className="mt-2 space-y-1">
+                    {hunt.guesses.map((guess) => (
+                      <li key={guess.email} className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                        <button
+                          type="button"
+                          onClick={() => onPatch({ recipients: Array.from(new Set([...compose.recipients, guess.email])) })}
+                          disabled={compose.recipients.includes(guess.email)}
+                          className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-[#0A4FE8] disabled:opacity-50"
+                        >
+                          {compose.recipients.includes(guess.email) ? "Added" : "Use"}
+                        </button>
+                        <span className="font-semibold text-[#07133B]">{guess.email}</span>
+                        {guess.state === "valid" ? (
+                          <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700">their mail server accepted it</span>
+                        ) : (
+                          <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700">unconfirmed</span>
+                        )}
+                        <span className="text-[11px] text-slate-500">{guess.basis}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* A company we have written to before. The first email is shown so
+              the person can see what was already said, and the follow-up is
+              written from it rather than from the research again. */}
+          {compose.company.last_outreach_at && (
+            <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#0A4FE8]">
+                  Already written to {timeAgo(compose.company.last_outreach_at)}
+                  {(compose.company.outreach_count || 0) > 1 ? ` (${compose.company.outreach_count} emails)` : ""}
+                </p>
+                <button
+                  type="button"
+                  onClick={onDraftFollowUp}
+                  disabled={compose.drafting}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#0A4FE8] px-2.5 py-1.5 text-xs font-semibold text-[#0A4FE8] disabled:opacity-60"
+                >
+                  {compose.drafting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  {compose.drafting ? "Writing" : "Write the follow-up"}
+                </button>
+              </div>
+              {compose.company.last_outreach_subject && (
+                <p className="mt-1.5 text-xs text-slate-600">
+                  Last subject: {compose.company.last_outreach_subject}
+                </p>
+              )}
+              {/* The proposal is what a follow-up has to offer, so it is chosen
+                  before the email is written: it changes what the email says. */}
+              {(compose.company.proposals || []).length > 0 && (
+                <label className="mt-2.5 block">
+                  <span className="mb-1 block text-xs font-semibold text-slate-600">Attach a proposal as a PDF</span>
+                  <select
+                    value={compose.attachProposalId}
+                    onChange={(event) => onPatch({ attachProposalId: event.target.value, previewHtml: "" })}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm text-slate-700"
+                  >
+                    <option value="">Do not attach one</option>
+                    {(compose.company.proposals || []).map((proposal) => (
+                      <option key={proposal.id} value={proposal.id}>
+                        {proposal.title || "Untitled proposal"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               )}
             </div>
           )}
@@ -453,7 +623,10 @@ function ComposeEmailModal({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 px-5 py-4">
+        <div className="border-t border-slate-100 px-5 pt-4">
+          <BusinessHoursBadge clock={companyClock(compose.company)} />
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-4">
           <a
             href={`mailto:${encodeURIComponent(recipients[0] || "")}?cc=${encodeURIComponent(recipients.slice(1).join(","))}&subject=${encodeURIComponent(compose.subject)}&body=${encodeURIComponent(compose.message)}`}
             className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:border-[#0A4FE8]"

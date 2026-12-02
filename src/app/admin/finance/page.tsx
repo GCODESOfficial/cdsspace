@@ -239,9 +239,9 @@ export default function FinanceHome() {
                   <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-green-600 grid place-items-center shadow-lg shadow-emerald-500/20">
                     <TrendingUp className="w-5 h-5 text-white" />
                   </div>
-                  <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">REVENUE</span>
+                  <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">Revenue</span>
                 </div>
-                <p className="text-3xl font-bold text-gray-900 tabular-nums">{formatMoney(stats.totalRevenue, displayCurrency)}</p>
+                <p className="text-2xl sm:text-3xl font-bold text-gray-900 tabular-nums">{formatMoney(stats.totalRevenue, displayCurrency)}</p>
                 <p className="text-sm text-gray-500 mt-1">Paid invoices plus recorded inflow</p>
               </div>
             </div>
@@ -254,9 +254,9 @@ export default function FinanceHome() {
                   <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-red-500 to-rose-600 grid place-items-center shadow-lg shadow-red-500/20">
                     <TrendingDown className="w-5 h-5 text-white" />
                   </div>
-                  <span className="text-[11px] font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded-md">EXPENSES</span>
+                  <span className="text-[11px] font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded-md">Expenses</span>
                 </div>
-                <p className="text-3xl font-bold text-gray-900 tabular-nums">{formatMoney(stats.totalExpenses, displayCurrency)}</p>
+                <p className="text-2xl sm:text-3xl font-bold text-gray-900 tabular-nums">{formatMoney(stats.totalExpenses, displayCurrency)}</p>
                 <p className="text-sm text-gray-500 mt-1">Spend, contractors & payroll</p>
               </div>
             </div>
@@ -269,10 +269,10 @@ export default function FinanceHome() {
                     <DollarSign className="w-5 h-5 text-white" />
                   </div>
                   <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${stats.netProfit >= 0 ? "text-blue-600 bg-blue-50" : "text-amber-600 bg-amber-50"}`}>
-                    {stats.netProfit >= 0 ? "NET PROFIT" : "NET LOSS"}
+                    {stats.netProfit >= 0 ? "Net profit" : "Net loss"}
                   </span>
                 </div>
-                <p className={`text-3xl font-bold tabular-nums ${stats.netProfit >= 0 ? "text-gray-900" : "text-amber-600"}`}>
+                <p className={`text-2xl sm:text-3xl font-bold tabular-nums ${stats.netProfit >= 0 ? "text-gray-900" : "text-amber-600"}`}>
                   {stats.netProfit >= 0 ? "" : "-"}{formatMoney(Math.abs(stats.netProfit), displayCurrency)}
                 </p>
                 <p className="text-sm text-gray-500 mt-1">Revenue minus expenses</p>
@@ -281,8 +281,8 @@ export default function FinanceHome() {
           </div>
 
           {/* Secondary Metrics Row */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-            <MiniMetric icon={<Briefcase className="w-4 h-4 text-blue-600" />} label="Total Projects" value={stats.totalProjects} sub={`${stats.activeProjects} active · ${stats.completedProjects} done`} bg="bg-blue-50" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <MiniMetric icon={<Briefcase className="w-4 h-4 text-blue-600" />} label="Total projects" value={stats.totalProjects} sub={`${stats.activeProjects} active · ${stats.completedProjects} done`} bg="bg-blue-50" />
             <MiniMetric icon={<FileText className="w-4 h-4 text-emerald-600" />} label="Invoices" value={stats.totalInvoices} sub={`${stats.paidInvoices} paid · ${stats.pendingInvoices} pending`} bg="bg-emerald-50" />
             <MiniMetric icon={<Users className="w-4 h-4 text-violet-600" />} label="Contractors" value={stats.totalContractors} sub={`${stats.totalEmployees} employees`} bg="bg-violet-50" />
             <MiniMetric icon={<ArrowDownToLine className="w-4 h-4 text-emerald-600" />} label="Inflow" value={formatMoney(stats.totalInflow, displayCurrency)} sub="Positive funds" bg="bg-emerald-50" valueIsString />
@@ -375,7 +375,7 @@ export default function FinanceHome() {
             <div className={`${glassCard} p-6`}>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-emerald-600" /> Recent Invoices
+                  <FileText className="w-4 h-4 text-emerald-600" /> Recent invoices
                 </h3>
                 <Link href="/admin/finance/invoices" className="text-xs text-blue-600 hover:underline">View all</Link>
               </div>
@@ -384,12 +384,12 @@ export default function FinanceHome() {
               ) : (
                 <div className="space-y-2">
                   {stats.recentInvoices.map((inv) => (
-                    <div key={inv.id} className="flex items-center justify-between p-2.5 rounded-xl hover:bg-blue-50/40 transition">
-                      <div className="min-w-0">
+                    <div key={inv.id} className="flex items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-blue-50/40 transition">
+                      <div className="min-w-0 flex-1">
                         <p className="text-[13px] font-medium text-gray-900 truncate">{inv.client_name}</p>
                         <p className="text-[11px] text-gray-400">{formatFinanceDate(inv.issue_date)}</p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-2">
                         <span className="text-right text-[13px] font-semibold tabular-nums text-gray-700">
                           {formatMoney(display(inv.total, inv.currency), displayCurrency)}
                           {inv.currency !== displayCurrency && <small className="block text-[9px] font-medium text-slate-400">Original: {formatMoney(inv.total, inv.currency)}</small>}
@@ -398,7 +398,7 @@ export default function FinanceHome() {
                           inv.status === "paid" ? "bg-emerald-50 text-emerald-600"
                             : inv.status === "overdue" ? "bg-red-50 text-red-600"
                             : "bg-amber-50 text-amber-600"
-                        }`}>{inv.status.toUpperCase()}</span>
+                        }`}>{inv.status.replace(/_/g, " ").replace(/^./, (letter) => letter.toUpperCase())}</span>
                       </div>
                     </div>
                   ))}
@@ -410,7 +410,7 @@ export default function FinanceHome() {
             <div className={`${glassCard} p-6`}>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-                  <Receipt className="w-4 h-4 text-rose-600" /> Recent Expenses
+                  <Receipt className="w-4 h-4 text-rose-600" /> Recent expenses
                 </h3>
                 <Link href="/admin/finance/expenditures" className="text-xs text-blue-600 hover:underline">View all</Link>
               </div>
@@ -419,8 +419,8 @@ export default function FinanceHome() {
               ) : (
                 <div className="space-y-2">
                   {stats.recentExpenses.map((exp) => (
-                    <div key={exp.id} className="flex items-center justify-between p-2.5 rounded-xl hover:bg-rose-50/40 transition">
-                      <div className="min-w-0">
+                    <div key={exp.id} className="flex items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-rose-50/40 transition">
+                      <div className="min-w-0 flex-1">
                         <p className="text-[13px] font-medium text-gray-900 truncate">{exp.title}</p>
                         <p className="text-[11px] text-gray-400">{new Date(exp.spent_on).toLocaleDateString()}</p>
                       </div>
@@ -437,7 +437,7 @@ export default function FinanceHome() {
       )}
 
       {/* Quick Access Sections */}
-      <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Quick Access</h3>
+      <h3 className="text-sm font-semibold text-gray-400 mb-4">Quick access</h3>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {SECTIONS.map((s) => (
           <Link key={s.href} href={s.href} className="group">
@@ -472,7 +472,7 @@ function MiniMetric({
     <div className={`${glassCard} p-4`}>
       <div className="flex items-center gap-2 mb-2">
         <div className={`w-7 h-7 rounded-lg ${bg} grid place-items-center`}>{icon}</div>
-        <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">{label}</span>
+        <span className="text-[11px] font-semibold text-gray-400">{label}</span>
       </div>
       <p className={`font-bold text-gray-900 tabular-nums ${valueIsString ? "text-xl" : "text-2xl"}`}>{value}</p>
       <p className="text-[11px] text-gray-400 mt-0.5">{sub}</p>
