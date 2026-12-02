@@ -14,7 +14,7 @@ import { clearClientDashboardSessionCookie, setClientDashboardSessionCookie } fr
 import { clearMarketerDashboardSessionCookie } from '@/lib/marketer-dashboard-session'
 import { validateClientAccountInvite } from '@/lib/client-directory-server'
 import { glashMaybeOne, glashQuery } from '@/lib/glashdb/postgres'
-import { signupSchema } from '@/lib/validations/auth'
+import { isBlankPhone, signupSchema } from '@/lib/validations/auth'
 import { resendClientLoginChallenge, startClientLogin, verifyClientLoginChallenge } from '@/lib/client-login-flow'
 import { revokeAllClientMobileSessions } from '@/lib/client-mobile-session'
 import { verifyNewAccountEmail } from '@/lib/email-verification-policy'
@@ -161,7 +161,7 @@ export async function signup(formData: AuthFormData) {
         email_confirm: false,
         user_metadata: {
             full_name: validated.data.fullName,
-            phone_number: validated.data.phoneNumber,
+            phone_number: isBlankPhone(validated.data.phoneNumber) ? null : validated.data.phoneNumber!.trim(),
             company_name: validated.data.companyName,
             client_invite_id: invite?.id || null,
         },

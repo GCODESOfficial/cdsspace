@@ -162,7 +162,7 @@ export const SignUpForm = ({
 
                 {/* Phone number: Node 6809:22603 */}
                 <div className="flex flex-col gap-1.5 2xl:gap-2">
-                    <label className="text-brand-body text-[13px] lg:text-[14px] 2xl:text-[15px] font-medium">Phone number</label>
+                    <label className="text-brand-body text-[13px] lg:text-[14px] 2xl:text-[15px] font-medium">Phone number <span className="text-brand-mute">(optional)</span></label>
                     <Controller
                         control={control}
                         name="phoneNumber"
