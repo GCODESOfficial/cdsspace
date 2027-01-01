@@ -1,11 +1,7 @@
 name: Agents
 
 on:
-  schedule:
-    # Every fifteen minutes. The endpoint is cheap when nothing is due, and
-    # each agent paces itself from its own interval, so this only has to be
-    # more frequent than the most frequent agent.
-    - cron: "*/15 * * * *"
+  # Scheduled by GlashDB cron (scripts/glash-cron-setup.mjs); kept here for manual runs.
   workflow_dispatch:
 
 jobs:

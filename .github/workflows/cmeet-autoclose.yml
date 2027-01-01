@@ -7,10 +7,7 @@ name: cMeet auto-close
 # the background safety net for rooms nobody is looking at.)
 
 on:
-  schedule:
-    # Every 5 minutes (UTC). Note: GitHub schedules are best-effort and can be
-    # delayed by a few minutes under load - fine for a 30-minute idle window.
-    - cron: "*/5 * * * *"
+  # Scheduled by GlashDB cron (scripts/glash-cron-setup.mjs); kept here for manual runs.
   workflow_dispatch: {}
 
 jobs:

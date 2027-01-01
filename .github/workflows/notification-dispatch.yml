@@ -6,8 +6,7 @@ name: Notification dispatch
 # minutes so nothing stays trapped in the in-app bell.
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
+  # Scheduled by GlashDB cron (scripts/glash-cron-setup.mjs); kept here for manual runs.
   workflow_dispatch: {}
 
 jobs:

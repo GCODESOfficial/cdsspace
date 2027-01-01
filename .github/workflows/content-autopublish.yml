@@ -6,10 +6,7 @@ name: Content auto-publish
 # per-item "Auto-schedule" entries whose time has arrived.
 
 on:
-  schedule:
-    # Every 5 minutes (UTC). GitHub schedules are best-effort and can be delayed
-    # a few minutes under load - fine for content scheduling.
-    - cron: "*/5 * * * *"
+  # Scheduled by GlashDB cron (scripts/glash-cron-setup.mjs); kept here for manual runs.
   workflow_dispatch: {}
 
 jobs:
