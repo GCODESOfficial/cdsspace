@@ -6,8 +6,7 @@ name: Invoice auto cancel
 # date and are never touched.
 
 on:
-  schedule:
-    - cron: "15 1 * * *"
+  # Scheduled by GlashDB cron (scripts/glash-cron-setup.mjs); kept here for manual runs.
   workflow_dispatch: {}
 
 jobs:

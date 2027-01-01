@@ -1,8 +1,7 @@
 name: Scheduled client mailings
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
+  # Scheduled by GlashDB cron (scripts/glash-cron-setup.mjs); kept here for manual runs.
   workflow_dispatch: {}
 
 jobs:

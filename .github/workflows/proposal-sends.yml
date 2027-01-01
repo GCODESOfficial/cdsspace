@@ -6,8 +6,7 @@ name: Scheduled proposal sends
 # close enough to "when they open" for an email.
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
+  # Scheduled by GlashDB cron (scripts/glash-cron-setup.mjs); kept here for manual runs.
   workflow_dispatch: {}
 
 jobs:

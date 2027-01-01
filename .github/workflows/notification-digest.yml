@@ -6,8 +6,7 @@ name: Notification digest
 # group related messages into one conversation per recipient.
 
 on:
-  schedule:
-    - cron: "*/10 * * * *"
+  # Scheduled by GlashDB cron (scripts/glash-cron-setup.mjs); kept here for manual runs.
   workflow_dispatch: {}
 
 jobs:

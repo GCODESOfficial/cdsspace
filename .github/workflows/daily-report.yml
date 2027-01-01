@@ -4,8 +4,7 @@ name: Daily report
 # (Africa/Lagos, UTC+1) which is 22:59 UTC.
 
 on:
-  schedule:
-    - cron: "59 22 * * *"
+  # Scheduled by GlashDB cron (scripts/glash-cron-setup.mjs); kept here for manual runs.
   workflow_dispatch: {}
 
 jobs:

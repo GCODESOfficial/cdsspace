@@ -1,15 +1,7 @@
 name: Agent prospect research
 
 on:
-  schedule:
-    # Every five minutes, which is as often as GitHub allows. Research is the
-    # one step where time spent is work done: each company means reading a
-    # real website and asking a model about it, so the queue moves at the rate
-    # this is allowed to run rather than at the rate it is asked to.
-    #
-    # The general agents sweep runs every fifteen minutes and would hold
-    # research to a third of this. It gets its own schedule for that reason.
-    - cron: "*/5 * * * *"
+  # Scheduled by GlashDB cron (scripts/glash-cron-setup.mjs); kept here for manual runs.
   workflow_dispatch:
 
 jobs:
